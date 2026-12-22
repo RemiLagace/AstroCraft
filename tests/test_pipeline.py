@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 import pytest
 import synth
+from astropy.io import fits
 from conftest import job, make_project
 
 from astrocraft import develop, glow, pipeline
@@ -551,3 +552,18 @@ def test_le_grain_ne_teinte_pas_le_ciel(palette):
 
     grain = colour(noisy)
     assert np.abs(grain.mean((0, 1)) - colour(clean).mean((0, 1))).max() < 0.012
+
+
+@pytest.mark.parametrize("shape", [(1, 37, 53), (3, 300, 41), (1, 720, 1)])
+def test_fits_ecrit_comme_astropy(tmp_path, shape):
+    """Même fichier, octet pour octet, que celui de la bibliothèque astropy."""
+    data = np.random.default_rng(1).normal(0, 1, shape).astype(np.float32)
+    pipeline.write_fits(tmp_path / "a.fit", data, FILTER="Ha", LIVETIME=12.5)
+    with fits.open(tmp_path / "a.fit") as hdus:
+        hdus.verify("exception")
+        header = hdus[0].header
+        flipped = data[:, ::-1]
+        np.testing.assert_array_equal(hdus[0].data, flipped[0] if len(data) == 1 else flipped)
+        fits.PrimaryHDU(hdus[0].data, header).writeto(tmp_path / "b.fit")
+    assert (tmp_path / "a.fit").read_bytes() == (tmp_path / "b.fit").read_bytes()
+    assert not list(tmp_path.glob("*.tmp"))

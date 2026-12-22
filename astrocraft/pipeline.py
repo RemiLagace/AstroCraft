@@ -135,7 +135,14 @@ def write_fits(path: Path, data: np.ndarray, **keys) -> None:
     header["CREATOR"] = "AstroCraft"
     data = data[:, ::-1]
     tmp = path.with_suffix(".tmp")
-    fits.PrimaryHDU(data[0] if len(data) == 1 else data, header).writeto(tmp, overwrite=True)
+    # Les pixels sont écrits ici, par bandes : astropy met vingt fois plus de temps
+    head = fits.PrimaryHDU(data[0] if len(data) == 1 else data, header).header.tostring()
+    with open(tmp, "wb") as f:
+        f.write(head.encode("ascii"))
+        for plane in data:
+            for y in range(0, len(plane), 256):
+                f.write(plane[y : y + 256].astype(">f4").tobytes())
+        f.write(bytes(-data.size * 4 % 2880))  # un fichier FITS se complète par blocs
     os.replace(tmp, path)
 
 
