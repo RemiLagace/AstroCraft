@@ -448,6 +448,8 @@
   "filter.R": "R (rouge)",
   "filter.G": "G (vert)",
   "filter.B": "B (bleu)",
+  "filter.LP": "LP (nébuleuses)",
+  "filter.IR": "IR (couleurs naturelles)",
   "filter.RGB": "Caméra couleur",
   "filter.Mono": "Sans filtre",
   "develop.title": "Embellir votre image",

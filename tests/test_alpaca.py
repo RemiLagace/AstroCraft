@@ -39,7 +39,9 @@ class FakeScope:
         self.tracking = self.parked = False
         self.slew_time, self.error, self.sensor, self.offsets = 0.1, None, 2, (1, 0)
         self.wheel, self.focus, self.focus_goal = 0, 1000, 1000
-        self.exposure = None
+        self.exposure, self.names, self.gain = None, ["L", "Ha"], 0
+        self.label, self.server_name = "Faux", "Faux Seestar"
+        self.focusing = False
         # Valeur = 1000·x + y : toute erreur d'axe se voit
         x, y = np.meshgrid(np.arange(WIDTH), np.arange(HEIGHT), indexing="ij")
         self.image = (1000 * x + y).astype(np.int32)
@@ -74,13 +76,14 @@ class FakeScope:
                 "binx": 1, "biny": 1, "startx": 0, "starty": 0, "exposuremin": 0.001,
                 "exposuremax": 600, "maxadu": 65535, "sensortype": self.sensor,
                 "bayeroffsetx": self.offsets[0], "bayeroffsety": self.offsets[1],
-                "ccdtemperature": 12.34, "pixelsizex": 2.9, "pixelsizey": 2.9,
+                "ccdtemperature": 12.34, "gain": self.gain, "gains": [],
+                "pixelsizex": 2.9, "pixelsizey": 2.9,
                 "camerastate": 2 if self.exposure and time.monotonic() < self.exposure else 0,
                 "imageready": bool(self.exposure and time.monotonic() >= self.exposure),
                 "lastexposurestarttime": time.strftime("%Y-%m-%dT%H:%M:%S.5", time.gmtime())},
-            "filterwheel": lambda: {"names": ["L", "Ha"], "position": self.wheel},
+            "filterwheel": lambda: {"names": self.names, "position": self.wheel},
             "focuser": lambda: {"absolute": True, "maxstep": 5000, "maxincrement": 300,
-                                "position": self.focus, "ismoving": False},
+                                "position": self.focus, "ismoving": self.focusing},
         }[kind]()
         if member not in values:
             raise KeyError(member)
@@ -109,12 +112,18 @@ class FakeScope:
             self.exposure = time.monotonic() + float(p["Duration"])
         elif member == "abortexposure":
             self.exposure = None
+        elif member == "gain":
+            self.gain = int(p["Gain"])
         elif member == "position":
             self.wheel = int(p["Position"])
         elif member == "move":
             assert abs(int(p["Position"]) - self.focus) <= 300
             self.focus = int(p["Position"])
-        elif member != "halt":
+        elif member == "halt":
+            if not self.focusing:  # vu sur un vrai Seestar S50 Pro
+                self.focus = 5000
+            self.focusing = False
+        else:
             raise KeyError(member)
 
     def image_bytes(self, transaction):
@@ -154,9 +163,9 @@ class Handler(BaseHTTPRequestHandler):
                 if parts[:2] == ["management", "v1"]:
                     out["Value"] = {
                         "configureddevices": [
-                            {"DeviceName": f"Faux {k}", "DeviceType": k, "DeviceNumber": 0,
+                            {"DeviceName": f"{scope.label} {k}", "DeviceType": k, "DeviceNumber": 0,
                              "UniqueID": f"id-{k}"} for k in scope.kinds],
-                        "description": {"ServerName": "Faux Seestar"}}[parts[2]]
+                        "description": {"ServerName": scope.server_name}}[parts[2]]
                 else:
                     _, _, kind, number, member = parts
                     assert number == "0"
@@ -382,8 +391,11 @@ def test_unreachable(serve, rig):
     assert e.value.code == "alpaca_no_device"
 
 
-def test_discovery(serve, rig, monkeypatch):
-    _, port = serve()
+@pytest.mark.parametrize(("server_name", "shown"), [
+    ("Faux Seestar", "Faux Seestar"), ("ASCOM Alpaca", "Faux")])
+def test_discovery(serve, rig, monkeypatch, server_name, shown):
+    scope, port = serve()
+    scope.server_name = server_name
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.bind(("127.0.0.1", 0))
         s.settimeout(3)
@@ -399,7 +411,7 @@ def test_discovery(serve, rig, monkeypatch):
 
         threading.Thread(target=reply, daemon=True).start()
         found = rig.discover()
-    assert found == [{"host": "127.0.0.1", "port": port, "name": "Faux Seestar", "devices": [
+    assert found == [{"host": "127.0.0.1", "port": port, "name": shown, "devices": [
         {"type": "mount", "name": "Faux Telescope"}, {"type": "camera", "name": "Faux Camera"},
         {"type": "wheel", "name": "Faux FilterWheel"},
         {"type": "focuser", "name": "Faux Focuser"}]}]
@@ -464,3 +476,49 @@ def test_sun_on_path(rig, monkeypatch):
     with pytest.raises(UserError) as e:
         rig.goto("Sh2-124")
     assert e.value.code == "sun_on_path"
+
+
+@pytest.mark.parametrize(("label", "before", "after"), [
+    ("Seestar S50 Pro_ab12 Telephoto", 0, 150), ("Seestar S50_ab12", 0, 80),
+    ("Seestar S50 Pro_ab12 Telephoto", 200, 200), ("Autre", 0, 0)])
+def test_gain_du_seestar(serve, rig, label, before, after):
+    """Il démarre à 0, très bruité ; un gain déjà choisi est respecté."""
+    scope, port = serve()
+    scope.absent, scope.label, scope.gain = set(), label, before
+    rig.connect("alpaca", "127.0.0.1", port)
+    assert scope.gain == after
+
+
+def test_position_opaque_de_la_roue(serve, rig, tmp_path, monkeypatch):
+    """« Dark » bouche la caméra : jamais proposée, et quittée avant toute photo."""
+    monkeypatch.setenv("ASTROCRAFT_HOME", str(tmp_path))
+    scope, port = serve()
+    scope.names = ["Dark", "IR", "LP"]
+    s = rig.connect("alpaca", "127.0.0.1", port)
+    assert s["filters"] == ["IR", "LP"] and s["filter"] is None and s["mount"]["altaz"]
+    with pytest.raises(UserError, match="unknown_filter"):
+        rig.take_shot(0.05, "Dark")
+    rig.take_shot(0.05)
+    assert wait(rig, idle)["filter"] == "IR" and scope.wheel == 1
+    rig.take_shot(0.05, "LP")
+    assert wait(rig, idle)["filter"] == "LP" and scope.wheel == 2
+    rig.take_shot(0.05)  # filtre utilisable : laissé en place
+    assert wait(rig, idle)["filter"] == "LP"
+    scope.wheel = 0
+    wait(rig, lambda s: s["filter"] is None)
+    rig.start_session(ProjectStore().create("dark"), "Sh2-124", [{"exposure": 0.05, "count": 1}])
+    assert wait(rig, idle)["session"]["state"] == "done" and scope.wheel == 1
+
+
+def test_arret_sans_perdre_la_mise_au_point(serve, rig):
+    """« halt » sur un moteur immobile l'envoie en butée : seulement s'il bouge."""
+    scope, port = serve()
+    rig.connect("alpaca", "127.0.0.1", port)
+    rig.stop()
+    assert "halt" not in scope.calls and scope.focus == 1000
+    scope.focusing = True
+    rig.stop()
+    assert "halt" in scope.calls
+    scope.calls.clear()
+    rig.disconnect()
+    assert "halt" not in scope.calls and scope.focus == 1000

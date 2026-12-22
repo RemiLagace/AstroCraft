@@ -147,9 +147,9 @@ et `optics` (0..100, netteté optique : étape LOURDE, un changement rend `heavy
 - `GET /api/rig` →
   ```
   {connected, driver: null|"simulator"|"indi"|"alpaca", names: {mount, camera, wheel, focuser},
-   mount: null | {ra, dec, altitude, azimuth, tracking, slewing, parked},     # degrés J2000
+   mount: null | {ra, dec, altitude, azimuth, tracking, slewing, parked, altaz},     # degrés J2000
    camera: null | {width, height, temperature, exposing, exposure_left},
-   filters: [noms] , filter: nom|null,
+   filters: [noms] , filter: nom|null,     # sans la position qui bouche la caméra (« Dark »)
    focuser: null | {position, max, moving},
    session: null | {state: running|done|stopped|error, target, plan: [{filter, exposure, count, done}],
                     frames, remaining, last: {hfd, stars, name}, error: null|{code, params}},

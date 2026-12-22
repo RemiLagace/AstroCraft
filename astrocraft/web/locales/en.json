@@ -448,6 +448,8 @@
   "filter.R": "R (red)",
   "filter.G": "G (green)",
   "filter.B": "B (blue)",
+  "filter.LP": "LP (nebulae)",
+  "filter.IR": "IR (natural colours)",
   "filter.RGB": "Colour camera",
   "filter.Mono": "No filter",
   "develop.title": "Enhance your image",

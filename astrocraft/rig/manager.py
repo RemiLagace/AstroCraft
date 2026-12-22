@@ -38,7 +38,8 @@ log = logging.getLogger(__name__)
 SUN_LIMIT = 20.0  # degrés : en deçà, le Soleil peut détruire la caméra et blesser un œil
 MERIDIAN_LIMIT = 0.25  # heures après le méridien : au-delà, le tube peut toucher le trépied
 EXPOSURE = (0.001, 3600.0)
-COUNT = (1, 1000)
+COUNT = (1, 5000)  # 4 heures de poses de 10 s : 1440
+OPAQUE = {"dark", "opaque"}  # position de la roue qui bouche la caméra
 RETRIES = 2  # poses ratées de suite tolérées : une nuit ne s'arrête pas pour un raté
 MIN_FREE = 500_000_000  # octets à laisser sur le disque
 PREVIEW = 1600  # largeur maximale de l'aperçu
@@ -98,10 +99,12 @@ class RigManager:
                 out["error"] = {"code": "rig_connection_lost", "params": {}}
             return out
         raw = driver.status()
-        out.update(driver=driver.name, names=driver.names(), filters=filters,
+        out.update(driver=driver.name, names=driver.names(),
+                   filters=[f for f in filters if not _opaque(f)],
                    focuser=raw["focuser"])
         if raw["filter"] is not None and 0 <= raw["filter"] < len(filters):
-            out["filter"] = filters[raw["filter"]]
+            current = filters[raw["filter"]]
+            out["filter"] = None if _opaque(current) else current
         if mount := raw["mount"]:
             place = self._location()
             altitude = azimuth = None
@@ -111,7 +114,8 @@ class RigManager:
             # Entre l'ordre et la réponse de la monture, l'interface doit déjà voir le mouvement
             moving = mount["slewing"] or bool(activity and activity.kind in ("slew", "park"))
             out["mount"] = {**mount, "ra": round(mount["ra"], 5), "dec": round(mount["dec"], 5),
-                            "slewing": moving, "altitude": altitude, "azimuth": azimuth}
+                            "slewing": moving, "altitude": altitude, "azimuth": azimuth,
+                            "altaz": not driver.meridian}
         if camera := raw["camera"]:
             left = 0.0
             if exposing:
@@ -419,16 +423,19 @@ class RigManager:
 
     def _filter_index(self, name) -> int | None:
         """Position dans la roue ; None = laisser le filtre en place."""
-        if not name:
-            return None
         if not self._filters:  # pas de roue : le filtre a été vissé à la main
             return None
+        usable = [i for i, f in enumerate(self._filters) if not _opaque(f)]
+        if not name:
+            current = self._need().status()["filter"]
+            blocked = current is not None and current not in usable
+            return usable[0] if blocked and usable else None
         wanted = canonical_filter(str(name), False)
-        for i, f in enumerate(self._filters):
-            if f == name:
+        for i in usable:
+            if self._filters[i] == name:
                 return i
-        for i, f in enumerate(self._filters):
-            if canonical_filter(f, False) == wanted:
+        for i in usable:
+            if canonical_filter(self._filters[i], False) == wanted:
                 return i
         raise UserError("unknown_filter", filter=str(name)[:40])
 
@@ -628,6 +635,10 @@ class RigManager:
                     raise
                 log.warning("pose ratée, nouvel essai")
         raise AssertionError
+
+
+def _opaque(name: str) -> bool:
+    return name.strip().lower() in OPAQUE
 
 
 def _as_uint16(a: np.ndarray) -> np.ndarray:

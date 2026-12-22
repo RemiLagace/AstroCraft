@@ -299,18 +299,22 @@ function noteShot() {
 
 const NARROW = ['Ha', 'OIII', 'SII'];
 const BROAD = ['L', 'R', 'G', 'B'];
-const pick = (names) => names.filter((n) => (S.rig.filters || []).includes(n));
-const bothKinds = () => pick(NARROW).length > 0 && pick(BROAD).length > 0;
+// Télescope intelligent : une caméra couleur et deux filtres, un pour chaque genre d'image
+const SMART = { narrow: ['LP'], broad: ['IR'] };
+const wheel = (names) => names.filter((n) => (S.rig.filters || []).includes(n));
+const pick = (kind) => (wheel([...NARROW, ...BROAD]).length ? wheel(kind === 'narrow' ? NARROW : BROAD) : wheel(SMART[kind]));
+const bothKinds = () => pick('narrow').length > 0 && pick('broad').length > 0;
 
 function makePlan() {
   if (!C.kind || !bothKinds()) {
-    C.kind = pick(NARROW).length && (!bothKinds() || C.target?.filters === 'narrow') ? 'narrow' : 'broad';
+    C.kind = pick('narrow').length && (!bothKinds() || C.target?.filters === 'narrow') ? 'narrow' : 'broad';
   }
   const simulated = S.rig.driver === 'simulator';
   C.minutes ??= simulated ? 30 : 60;
-  let filters = pick(C.kind === 'narrow' ? NARROW : BROAD);
+  let filters = pick(C.kind);
   if (!filters.length) filters = [S.rig.filter || S.rig.filters?.[0] || null];
-  const seconds = C.kind === 'narrow' && !simulated ? 180 : 60;
+  // Sur une monture altazimutale, le ciel tourne dans l'image : une longue pose file dans les coins
+  const seconds = S.rig.mount?.altaz ? 10 : C.kind === 'narrow' && !simulated ? 180 : 60;
   C.plan = filters.map((filter) => ({
     filter, exposure: seconds, count: Math.max(3, Math.round((C.minutes * 60) / filters.length / seconds)),
   }));
@@ -331,7 +335,7 @@ function shootStage() {
     onchange: (e) => { row[key] = Math.min(Math.max(1, Math.round(Number(e.target.value)) || 1), max); e.target.value = row[key]; tell(); },
   });
   const table = () => h('table.plan', h('thead', h('tr', h('th', t('plan.filter')), h('th', t('plan.count')), h('th', t('plan.exposure')))),
-    h('tbody', C.plan.map((row) => h('tr', h('td', row.filter || t('plan.nofilter')), h('td', cell(row, 'count', 999)), h('td', cell(row, 'exposure', 1800))))));
+    h('tbody', C.plan.map((row) => h('tr', h('td', row.filter || t('plan.nofilter')), h('td', cell(row, 'count', 5000)), h('td', cell(row, 'exposure', 1800))))));
   const custom = h('div', table());
   const change = (changes) => { Object.assign(C, changes); makePlan(); custom.replaceChildren(table()); tell(); };
   tell();

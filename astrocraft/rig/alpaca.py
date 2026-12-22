@@ -12,6 +12,7 @@ import itertools
 import json
 import logging
 import math
+import os
 import random
 import re
 import socket
@@ -54,6 +55,11 @@ NOT_IMPLEMENTED, NOT_CONNECTED = 0x400, 0x407
 KINDS = {"telescope": "mount", "camera": "camera", "filterwheel": "wheel", "focuser": "focuser"}
 # Version d'interface à partir de laquelle existe Connect(), qui ne bloque pas (Platform 7)
 ASYNC_CONNECT = {"telescope": 4, "camera": 4, "focuser": 4, "filterwheel": 3}
+
+# Gain donné à une caméra restée à zéro : là où son bruit de lecture chute. Le Seestar démarre à 0.
+# S50 Pro : mesuré (4 fois moins de bruit à 150 qu'à 0, rien de gagné avant 120). Autres : 80,
+# la valeur de leur application.
+GAINS = (("seestar s50 pro", 150), ("seestar", 80))
 
 # Codes de type d'ImageBytes
 TYPES = {1: "<i2", 2: "<i4", 3: "<f8", 4: "<f4", 5: "<u8", 6: "u1", 7: "<i8", 8: "<u2", 9: "<u4"}
@@ -250,6 +256,8 @@ def discover(timeout: float = 1.5, port: int | None = None) -> list[dict]:
     for (host, number), name, devices in answers:
         same = (number, *sorted(d["id"] for d in devices)) if any(d["id"] for d in devices) else (
             host, number)
+        if "alpaca" in name.lower():  # nom passe-partout (Seestar) : le début commun des appareils
+            name = os.path.commonprefix([d["name"] for d in devices]).strip(" -_") or name
         useful = [{"type": KINDS[d["type"]], "name": d["name"]} for d in devices
                   if d["type"] in KINDS]
         if same in seen or not useful:  # même serveur vu par deux cartes réseau
@@ -405,6 +413,7 @@ class AlpacaDriver(Driver):
                 c.put(member, **{name: value})
             except AlpacaError as e:
                 log.info("%s refusé : %s", name, e)
+        self._set_gain()
         self._header = {"INSTRUME": c.name, "ROWORDER": "TOP-DOWN"}
         if self.mount:
             self._header["TELESCOP"] = self.mount.name
@@ -420,6 +429,17 @@ class AlpacaDriver(Driver):
         # Mètres dans ASCOM, millimètres dans les en-têtes FITS
         if self.mount and (focal := self.mount.number("focallength")):
             self._header["FOCALLEN"] = round(focal * 1000, 1)
+
+    def _set_gain(self) -> None:
+        """Règle le gain d'une caméra connue, sauf si quelqu'un l'a déjà choisi."""
+        c = self.camera
+        gain = next((g for name, g in GAINS if name in c.name.lower()), None)
+        if gain is None or c.number("gain") != 0 or c.optional("gains"):
+            return
+        try:
+            c.put("gain", Gain=gain)
+        except AlpacaError as e:
+            log.info("gain refusé : %s", e)
 
     def _locate(self, location) -> None:
         """Donne lieu et heure à la monture, seulement si elle se trompe.
@@ -641,13 +661,23 @@ class AlpacaDriver(Driver):
             quiet(self.mount, "abortslew")
             self.stop_tracking()  # après : l'arrêt d'un mouvement peut rétablir le suivi
 
+        def freeze():
+            # « halt » lance le moteur immobile d'un Seestar jusqu'en butée : la mise au point
+            # serait perdue à chaque arrêt. Dans le doute (pas de réponse), on arrête.
+            try:
+                if self.focuser.optional("ismoving", True) is False:
+                    return
+            except OSError as e:
+                log.debug("ismoving : %s", e)
+            quiet(self.focuser, "halt")
+
         orders = []
         if self.mount:
             orders.append(still)
         if self.camera:
             orders.append(self._abort_exposure)
         if self.focuser:
-            orders.append(lambda: quiet(self.focuser, "halt"))
+            orders.append(freeze)
         # En parallèle : un appareil muet ne doit pas retarder l'arrêt des autres
         threads = [threading.Thread(target=o, daemon=True) for o in orders]
         for t in threads:

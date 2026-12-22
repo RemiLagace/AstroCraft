@@ -70,7 +70,7 @@ Confidentialité et sécurité. L'app n'a pas d'icône dans le Dock : tout se pa
 | | État |
 |---|---|
 | Photos de Seestar S50 et S30 Pro, Dwarf mini, Stellina, ASIAIR + ASI533, caméras mono | Essayées avec de vrais fichiers publics |
-| Pilotage Alpaca et INDI | Essayé avec les simulateurs officiels seulement, **jamais sur un vrai télescope** |
+| Pilotage Alpaca et INDI | Simulateurs officiels. Sur un vrai télescope, un seul Seestar S50 Pro : branchement, photo d'essai, filtres et mise au point ; **le pointage et une séance sous le ciel n'ont jamais été essayés** |
 | Windows | Tests et exécutable essayés sur un seul ordinateur (Windows 11, machine virtuelle), avec de vraies photos de caméras mono ; pas de télescope |
 | macOS | Tests et app essayés sur un seul Mac (Apple Silicon, macOS 27), avec de vraies photos de caméras mono ; ni télescope, ni Mac Intel |
 

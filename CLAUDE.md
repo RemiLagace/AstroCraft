@@ -64,6 +64,8 @@ ASTROCRAFT_HOME=$PWD/.devdata uv run astrocraft --port 8655 --no-browser
   l'image sort en miroir. Vérifier avec un relevé du ciel avant d'ajouter un cas à `fitsio.bottom_up`.
 - **Retrait des étoiles** : le vérifier sur l'image entière, près d'une étoile saturée et dans un amas
   serré ; un petit extrait cache des défauts.
+- **Seestar et « halt »** : reçu par un moteur de mise au point immobile, cet ordre l'envoie en butée. Ne l'envoyer
+  que si `ismoving`. Sa caméra démarre aussi à gain 0 (`GAINS` dans `alpaca.py`).
 - **« Mon mélange »** (`CUSTOM`) part du rendu exact de la palette `base` et n'y ajoute que des écarts. Une
   nouvelle palette doit avoir ses parts dans `palette_mix`.
 
@@ -91,4 +93,5 @@ Une session par ordinateur (Linux, Windows, macOS), sans GitHub Actions.
   la console.
 - Windows : tests et exécutable essayés sur une seule machine virtuelle, avec de vraies photos mono.
 - macOS : tests et app essayés sur un seul Mac Apple Silicon, avec de vraies photos mono.
-- Jamais essayé : un vrai télescope. Ne pas laisser croire le contraire.
+- Télescope : un seul vrai (Seestar S50 Pro, Alpaca) pour le branchement, les photos d'essai, les filtres et la
+  mise au point. Jamais essayé : pointage, suivi, séance sous le ciel, INDI réel. Ne pas laisser croire le contraire.

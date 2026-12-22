@@ -67,7 +67,7 @@ everything happens in the browser.
 | | Status |
 |---|---|
 | Photos from Seestar S50 and S30 Pro, Dwarf mini, Stellina, ASIAIR + ASI533, mono cameras | Tried with real public files |
-| Alpaca and INDI control | Tried with the official simulators only, **never on a real telescope** |
+| Alpaca and INDI control | Official simulators. On real hardware, a single Seestar S50 Pro: connection, test photos, filters and focus; **pointing and a session under the sky have never been tried** |
 | Windows | Tests and program tried on one computer only (Windows 11, virtual machine), with real photos from mono cameras; no telescope |
 | macOS | Tests and app tried on one Mac only (Apple silicon, macOS 27), with real photos from mono cameras; no telescope, no Intel Mac |
 

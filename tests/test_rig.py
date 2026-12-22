@@ -176,7 +176,7 @@ def test_bad_input(rig, project):
     for bad in (0, -1, 3601, float("inf"), None, "5"):
         assert code(rig.take_shot, bad) == "invalid_exposure"
     assert code(rig.take_shot, 1, "Zut") == "unknown_filter"
-    for count in (0, 1001, 1.5, None):
+    for count in (0, 5001, 1.5, None):
         plan = [{"filter": "Ha", "exposure": 60, "count": count}]
         assert code(rig.start_session, project, TARGET, plan) == "invalid_count"
     assert code(rig.start_session, project, TARGET, []) == "invalid_plan"
