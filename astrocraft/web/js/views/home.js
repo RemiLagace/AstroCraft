@@ -76,15 +76,16 @@ export function pickFolder(done, title = t('browse.title')) {
 
   function drawShortcuts({ shortcuts: all, mount_first: mountFirst }) {
     shortcuts.replaceChildren(...all.map((s) => h('button', {
-      type: 'button', class: s.path === here.path ? 'on' : '', onclick: () => open(s.path),
+      type: 'button', class: s.path === here.path ? 'on' : '', title: s.name, onclick: () => open(s.path),
     }, icon(s.name ? 'drive' : 'folder', 17), h('span', s.name ?? label('browse', s.code)))),
     mountFirst ? h('p.muted', t('browse.mount')) : '');
   }
-  /** De retour du gestionnaire de fichiers : la clé ouverte là-bas doit apparaître sans rien cliquer. */
+  /** De retour du gestionnaire de fichiers : la clé ouverte ou retirée là-bas se voit sans rien cliquer. */
   async function again() {
     if (!here?.mount_first) return;
     const { path } = here;
-    const next = await get(`browse?path=${encodeURIComponent(path)}`).catch(() => null);
+    const next = await get(`browse?path=${encodeURIComponent(path)}`)
+      .catch(() => get('browse?path=')).catch(() => null); // dossier parti avec sa clé
     if (next && here.path === path) drawShortcuts(next);
   }
 

@@ -24,7 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WORK = ROOT / "dist" / "cache" / "check"
-BASE = "essai-rust"  # la branche commune, où tout est fusionné
+BASE = "main"  # la branche commune, où tout est fusionné
 RUST = "1.100.1"  # la même version que dans linux/inside.sh et macos/build.sh
 NETWORK = ["test_alpaca.py", "test_devices.py", "test_indi.py", "test_rig.py", "test_start.py"]
 

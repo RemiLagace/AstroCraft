@@ -71,15 +71,15 @@ ASTROCRAFT_HOME=$PWD/.devdata uv run astrocraft --port 8655 --no-browser
 
 Une session par ordinateur (Linux, Windows, macOS), sans GitHub Actions.
 
-- La branche commune est `essai-rust`, jusqu'à sa fusion dans `main` (`BASE` dans `packaging/check.py`).
+- La branche commune est `main` (`BASE` dans `packaging/check.py`).
   Personne n'y pousse directement : une branche courte par sujet.
 - Le code commun (calcul, interface) se fait sous Linux, sauf demande de l'utilisateur ou défaut qui se voit
   sur un autre système. Prévenir les autres avant de toucher à `packaging/astrocraft.spec`, `start.py`,
   `licenses.py` ou `check.py`.
-- Avant une fusion : intégrer `essai-rust` dans la branche, pousser, puis lancer `packaging/check.py` sur
+- Avant une fusion : intégrer `main` dans la branche, pousser, puis lancer `packaging/check.py` sur
   chaque système, dans une copie à part (il remplace le programme de `dist/`). On fusionne quand les trois
   rapports donnent « RÉUSSI » pour le même commit, et que l'utilisateur est d'accord.
-- Fusionner exactement ce commit (`git merge --ff-only`). Si `essai-rust` a avancé, recommencer.
+- Fusionner exactement ce commit (`git merge --ff-only`). Si `main` a avancé, recommencer.
 - Documentation seule (`docs/`, `README*`, `CLAUDE.md`) : l'accord de l'utilisateur suffit.
 - Le script ne voit ni l'interface, ni un vrai double-clic, ni de vraies photos : cela reste à essayer.
 

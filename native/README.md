@@ -1,4 +1,4 @@
-# Moteur compilé (essai)
+# Moteur compilé
 
 Lecture et analyse des photos, alignement et rejet, netteté, retrait des étoiles, en Rust. Facultatif : sans
 ce module, le même calcul se fait avec NumPy et OpenCV. Seul le tirage du grain ajouté
