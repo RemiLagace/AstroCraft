@@ -239,6 +239,20 @@ def test_etapes_lourdes_sans_valeur_negative(built, view):
         assert image.min() >= 0 and image.max() <= 1
 
 
+def test_export_sans_etoiles_ni_reglages_sans_pixel_blanc(built):
+    """Toutes les étapes du ciel sautées et les étoiles à zéro : le noir reste noir."""
+    dev = developer(built, "Ha", "OIII")
+    recipe = {"stars": 0, "off": ["denoise", "detail", "colour", "tone"]}
+    # Il faut des négatifs avant la dernière étape, sinon le test ne prouve rien
+    dark = dev._preview_state("light", dev.recipe(recipe))["sky"] < -0.001
+    assert dark.sum() > 20
+    preview, _ = dev.preview(recipe)
+    assert preview.min() >= 0 and preview.max() <= 1
+    full = dev.full(recipe, lambda p: None)
+    assert dev.scale == 1 and full.shape == dark.shape
+    assert full[dark].max() == 0
+
+
 @pytest.mark.parametrize("view", ["stack", "optics"])
 def test_etapes_lourdes_sans_etoile_trouee(tmp_path, view):
     """Une étoile bien plus vive que la nébuleuse reste pleine : ni centre ni anneau noir."""
