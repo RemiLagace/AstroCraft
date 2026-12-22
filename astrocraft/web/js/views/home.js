@@ -71,9 +71,10 @@ export function pickFolder(done, title = t('browse.title')) {
   const folders = h('ul.folders', { tabindex: -1 });
   const problem = h('p.problem', { role: 'alert' });
   const count = h('p.count', { role: 'status' });
-  const choose = primary(t('browse.choose'), () => { box.close(); done(here.path); });
+  const choose = primary(t('browse.choose'), pick);
   let here = null;
 
+  const read = (path) => get(`browse?path=${encodeURIComponent(path ?? '')}`);
   function drawShortcuts({ shortcuts: all, mount_first: mountFirst }) {
     shortcuts.replaceChildren(...all.map((s) => h('button', {
       type: 'button', class: s.path === here.path ? 'on' : '', title: s.name, onclick: () => open(s.path),
@@ -84,15 +85,36 @@ export function pickFolder(done, title = t('browse.title')) {
   async function again() {
     if (!here?.mount_first) return;
     const { path } = here;
-    const next = await get(`browse?path=${encodeURIComponent(path)}`)
-      .catch(() => get('browse?path=')).catch(() => null); // dossier parti avec sa clé
-    if (next && here.path === path) drawShortcuts(next);
+    try {
+      const next = await read(path);
+      if (here.path === path) drawShortcuts(next);
+    } catch (e) {
+      if (here.path === path) await open(null, errorText(e)); // dossier parti avec sa clé
+    }
+  }
+  /** Le dossier affiché a pu disparaître depuis : le savoir avant de fermer et de créer un projet. */
+  async function pick() {
+    if (!here) return;
+    const { path } = here;
+    choose.disabled = true;
+    try {
+      await read(path);
+    } catch (e) {
+      await open(null, errorText(e));
+      return;
+    } finally {
+      choose.disabled = false;
+    }
+    if (!box.open) return; // fenêtre fermée pendant l'attente
+    localStorage.setItem('folder', path);
+    box.close();
+    done(path);
   }
 
   async function open(path, trouble = '') {
     let next;
     try {
-      next = await get(`browse?path=${encodeURIComponent(path ?? '')}`);
+      next = await read(path);
     } catch (e) {
       problem.textContent = errorText(e);
       // Le dernier dossier choisi était sur une clé retirée : le dire, et montrer autre chose
@@ -115,7 +137,6 @@ export function pickFolder(done, title = t('browse.title')) {
     { wide: true, onclose: () => window.removeEventListener('focus', again) });
   window.addEventListener('focus', again);
   open(localStorage.getItem('folder'));
-  choose.addEventListener('click', () => localStorage.setItem('folder', here.path));
 }
 
 export async function openRecipe(file) {
