@@ -2,6 +2,7 @@
 //! équivalent dans `astrocraft/stacking.py`, qui sert de référence aux tests.
 
 mod background;
+mod blur;
 mod combine;
 mod decode;
 mod detect;
@@ -10,6 +11,7 @@ mod grain;
 mod halo;
 mod lines;
 mod odd;
+mod sharpen;
 mod simd;
 mod warp;
 
@@ -236,6 +238,36 @@ fn halo_radii<'py>(
     Ok(py.detach(|| halo::radii(a, sky, width, &stars, noise)))
 }
 
+/// Ajoute à `out` les tuiles demandées, rendues plus nettes et pondérées par `ramp`.
+#[pyfunction]
+#[pyo3(name = "sharpen")]
+#[allow(clippy::too_many_arguments)]
+fn sharpen_tiles<'py>(
+    py: Python<'py>,
+    a: PyReadonlyArray2<'py, f32>,
+    sky: PyReadonlyArray2<'py, f32>,
+    stars: Vec<[f64; 2]>,
+    tiles: Vec<(isize, isize)>,
+    ramp: PyReadonlyArray1<'py, f32>,
+    rounds: usize,
+    noise: f64,
+    level: f32,
+    mix: f32,
+    saturated: f32,
+    mut out: PyReadwriteArray2<'py, f32>,
+) -> PyResult<()> {
+    let (height, width) = same(&[a.shape(), sky.shape(), out.shape()])?;
+    let (a, sky, ramp, out) = (a.as_slice()?, sky.as_slice()?, ramp.as_slice()?, out.as_slice_mut()?);
+    let tile = ramp.len() as isize;
+    let outside = |at: isize, n: usize| at + tile <= 0 || at >= n as isize;
+    if tiles.iter().any(|&(y, x)| outside(y, height) || outside(x, width)) {
+        return Err(bad("tuile hors de l'image"));
+    }
+    let settings = sharpen::Settings { tile: ramp.len(), rounds, noise, level, mix, saturated };
+    py.detach(|| sharpen::sharpen(a, sky, width, &stars, &tiles, ramp, &settings, out));
+    Ok(())
+}
+
 #[pymodule]
 fn astrocraft_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(clipped_mean, m)?)?;
@@ -248,6 +280,7 @@ fn astrocraft_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(fill_holes, m)?)?;
     m.add_function(wrap_pyfunction!(make_grain, m)?)?;
     m.add_function(wrap_pyfunction!(patch, m)?)?;
+    m.add_function(wrap_pyfunction!(sharpen_tiles, m)?)?;
     m.add_function(wrap_pyfunction!(halo_radii, m)?)?;
     m.add_function(wrap_pyfunction!(warp_frame, m)?)
 }

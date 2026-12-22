@@ -3,6 +3,7 @@
 //! Le hasard dépend seulement de la graine, de la couche et de la ligne : le résultat est le même
 //! quel que soit le nombre de cœurs.
 
+use crate::blur::{extend, kernel, mirror};
 use crate::dispatch;
 use rayon::prelude::*;
 use std::sync::OnceLock;
@@ -57,18 +58,6 @@ fn random_row(seed: u64, layer: usize, row: usize, out: &mut [f32]) {
             *o = table[(bits >> (16 * j)) as u16 as usize];
         }
     }
-}
-
-/// Noyau gaussien, de même étendue que celui d'OpenCV ; vide si `sigma` est nul.
-fn kernel(sigma: f64) -> Vec<f32> {
-    if sigma <= 0.0 {
-        return vec![1.0];
-    }
-    let half = ((sigma * 8.0 + 1.0).round() as i32 | 1) / 2;
-    let raw: Vec<f64> =
-        (-half..=half).map(|x| (-(x * x) as f64 / (2.0 * sigma * sigma)).exp()).collect();
-    let sum: f64 = raw.iter().sum();
-    raw.iter().map(|v| (v / sum) as f32).collect()
 }
 
 /// Somme pondérée de lignes décalées : flou d'une ligne, dans un sens ou dans l'autre.
@@ -127,11 +116,6 @@ pub fn grain(seed: u64, width: usize, layers: &[(f64, f32)], out: &mut [f32]) {
 fn soft_body(hole: &[u8], width: usize, first: usize, k: &[f32], out: &mut [f32]) {
     let height = hole.len() / width;
     let half = k.len() / 2;
-    let mirror = |v: isize, n: usize| -> usize {
-        let last = n as isize - 1;
-        let v = v.abs();
-        (if v > last { (2 * last - v).max(0) } else { v }) as usize
-    };
     let mut wide = vec![0.0f32; width + 2 * half];
     for (r, out) in out.chunks_exact_mut(width).enumerate() {
         wide.fill(0.0);
@@ -141,10 +125,7 @@ fn soft_body(hole: &[u8], width: usize, first: usize, k: &[f32], out: &mut [f32]
                 *o += k * v as f32;
             }
         }
-        for i in 0..half {
-            wide[i] = wide[half + mirror(i as isize - half as isize, width)];
-            wide[half + width + i] = wide[half + mirror((width + i) as isize, width)];
-        }
+        extend(&mut wide, half, width);
         weigh(k, |i| i, &wide, out);
     }
 }

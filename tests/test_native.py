@@ -209,3 +209,30 @@ def test_photo_corrigee_sans_relecture(monkeypatch, tmp_path):
         assert len(whole) == (3 if bayer else 1)
         np.testing.assert_array_equal(whole, frame.read(0, 200, 0, 300))
         frame.close()
+
+
+@pytest.mark.parametrize("shape", [(900, 1100), (760, 815), (700, 640)])
+@pytest.mark.parametrize("amount", [30, 100])
+def test_nettete_identique(monkeypatch, shape, amount):
+    """Tuiles entières ou entamées, étoile saturée et bords compris."""
+    a = field(*shape, count=700)
+    yy, xx = np.mgrid[0 : shape[0], 0 : shape[1]]
+    a += (4 * np.exp(-((xx - 300) ** 2 + (yy - 200) ** 2) / 60)).astype(np.float32)
+    a = np.minimum(a, 1.2)
+    slow, fast = both(monkeypatch, lambda: stars.sharpen_optics(a, amount))
+    assert np.abs(slow - a).max() > 0.05  # la netteté a bien agi
+    assert np.abs(slow - fast).max() < 0.05 * NOISE
+
+
+def test_nettete_annulable(monkeypatch):
+    """L'avancement est annoncé en route, et une annulation arrête le calcul."""
+    monkeypatch.setattr(stars, "native", native)
+    seen = []
+
+    def report(p):
+        seen.append(p)
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        stars.sharpen_optics(field(900, 1100, count=700), 50, report)
+    assert len(seen) == 1 and 0 < seen[0] <= 1

@@ -200,12 +200,26 @@ def sharpen_optics(a: np.ndarray, amount: float, report=lambda p: None) -> np.nd
     rounds = int(round(4 + 14 * amount / 100))
     mix = min(1.0, 0.35 + 0.65 * amount / 100)
     out = np.zeros_like(a)
-    weight = np.zeros_like(a)
     step = TILE - 2 * PAD
     tiles = [(y, x) for y in range(-PAD, h - PAD, step) for x in range(-PAD, w - PAD, step)]
     ramp = np.minimum(np.arange(TILE) + 0.5, TILE - np.arange(TILE) - 0.5)
     ramp = np.clip((ramp - PAD / 4) / PAD, 1e-3, 1).astype(np.float32)
     saturated = float(a.max()) * 0.85
+    if native:
+        a = np.ascontiguousarray(a)
+        for n in range(0, len(tiles), 48):  # par lots : l'avancement et l'annulation suivent
+            native.sharpen(a, sky, good[:, :2].tolist(), tiles[n : n + 48], ramp, rounds, noise,
+                           level, mix, saturated, out)
+            report(min(1.0, (n + 48) / len(tiles)))
+        down, across = np.zeros(h, np.float32), np.zeros(w, np.float32)
+        for total, size in ((down, h), (across, w)):
+            for at in range(-PAD, size - PAD, step):
+                part = total[max(at, 0) : at + TILE]
+                part += ramp[max(-at, 0) :][: len(part)]
+        out /= down[:, None]
+        out /= across
+        return out
+    weight = np.zeros_like(a)
 
     def work(tile):
         y, x = tile

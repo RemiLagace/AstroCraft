@@ -1,6 +1,6 @@
 # Moteur compilé (essai)
 
-Lecture et analyse des photos, alignement et rejet, retrait des étoiles, en Rust. Facultatif : sans
+Lecture et analyse des photos, alignement et rejet, netteté, retrait des étoiles, en Rust. Facultatif : sans
 ce module, le même calcul se fait avec NumPy et OpenCV. Seul le tirage du grain ajouté
 sous les étoiles change. `ASTROCRAFT_NATIVE=0` force le calcul en Python.
 

@@ -25,7 +25,7 @@ from .fitsio import FitsImage
 from .jobs import Job
 from .project import Project, write_json
 
-OPTICS_VERSION = 4
+OPTICS_VERSION = 5
 STARLESS_VERSION = 6
 CACHE_LIMIT = int(float(os.environ.get("ASTROCRAFT_CACHE_GB", 15)) * 1e9)
 

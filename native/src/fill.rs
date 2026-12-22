@@ -1,5 +1,6 @@
 //! Remplit les trous à partir du voisinage, du plus fin au plus grossier (pyramide d'images).
 
+use crate::blur::mirror;
 use crate::dispatch;
 use rayon::prelude::*;
 
@@ -11,12 +12,6 @@ struct Level {
     /// Somme pondérée des pixels connus, puis part de pixels connus
     values: Vec<f32>,
     weights: Vec<f32>,
-}
-
-fn mirror(v: isize, n: usize) -> usize {
-    let last = n as isize - 1;
-    let v = v.abs();
-    (if v > last { 2 * last - v } else { v }) as usize
 }
 
 /// Réduit de moitié une ligne déjà réduite en hauteur.
