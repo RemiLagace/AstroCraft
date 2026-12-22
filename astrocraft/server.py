@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from pydantic import BaseModel, Field
 
 from . import (
+    COMMIT,
     __version__,
     archives,
     defects,
@@ -123,7 +124,7 @@ def info():
         except ValueError:
             continue
         locales.append({"code": path.stem, "name": name})
-    return {"version": __version__, "locales": locales, "home": str(home()),
+    return {"version": __version__, "commit": COMMIT, "locales": locales, "home": str(home()),
             "quit": hasattr(app.state, "quit"),
             "auto_quit": getattr(app.state, "auto_quit", False)}
 

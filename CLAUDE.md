@@ -15,6 +15,7 @@ uv run astrocraft                          # http://127.0.0.1:8642/ ; --port, --
 uv run pytest tests/test_pipeline.py -k melange
 uv run pytest                              # tout : quelques minutes
 uv run ruff check .                        # lignes de 100 caractères au plus
+uv run --no-project packaging/check.py      # style, tests et exécutable, avec un rapport
 sh packaging/linux/build.sh                # exécutable Linux dans dist/ (podman) : une minute
 powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1   # zip Windows dans dist/ : deux minutes
 sh packaging/macos/build.sh                # app macOS (.dmg) dans dist/ : deux minutes
@@ -65,6 +66,17 @@ ASTROCRAFT_HOME=$PWD/.devdata uv run astrocraft --port 8655 --no-browser
   serré ; un petit extrait cache des défauts.
 - **« Mon mélange »** (`CUSTOM`) part du rendu exact de la palette `base` et n'y ajoute que des écarts. Une
   nouvelle palette doit avoir ses parts dans `palette_mix`.
+
+## Trois systèmes
+
+Une session par ordinateur (Linux, Windows, macOS), sans GitHub Actions.
+
+- Une branche courte par sujet. Personne ne pousse directement sur la branche commune.
+- Le code commun (calcul, interface) se fait sous Linux ; Windows et macOS s'occupent de ce qui leur est
+  propre. Prévenir les autres avant de toucher à `packaging/astrocraft.spec`, `start.py` ou `licenses.py`.
+- Avant une fusion, chaque système récupère la branche et lance `packaging/check.py`. On fusionne quand les
+  trois rapports donnent le même commit et « RÉUSSI », et que l'utilisateur est d'accord.
+- Le script ne voit ni l'interface, ni un vrai double-clic, ni de vraies photos : cela reste à essayer.
 
 ## Vérifier
 

@@ -1,4 +1,6 @@
 # Recette PyInstaller : un dossier avec Python, les bibliothèques et AstroCraft.
+import os
+import subprocess
 import sys
 from importlib.metadata import version
 from pathlib import Path
@@ -8,11 +10,18 @@ from PyInstaller.utils.hooks import collect_submodules
 ROOT = Path(SPECPATH).parent
 PACKAGE = ROOT / "astrocraft"
 
+# Le programme sait de quel commit il vient. linux/build.sh le donne : son conteneur n'a pas git
+commit = os.environ.get("ASTROCRAFT_COMMIT") or subprocess.run(
+    ["git", "describe", "--always", "--dirty", "--abbrev=7", "--exclude=*"], cwd=ROOT,
+    capture_output=True, text=True, check=True).stdout.strip()
+Path(workpath, "commit.txt").write_text(commit, encoding="utf-8")
+
 found = Analysis(
     [str(ROOT / "packaging" / "start.py")],
     pathex=[str(ROOT)],
     datas=[(str(PACKAGE / "web"), "astrocraft/web"),
-           (str(PACKAGE / "rig" / "targets.json"), "astrocraft/rig")],
+           (str(PACKAGE / "rig" / "targets.json"), "astrocraft/rig"),
+           (str(Path(workpath, "commit.txt")), "astrocraft")],
     # SciPy charge ces modules par leur nom : PyInstaller ne les voit pas
     hiddenimports=["astrocraft_native", *collect_submodules("scipy._external.array_api_compat")],
     excludes=["tkinter", "matplotlib", "IPython", "pytest", "PIL", "pandas"],

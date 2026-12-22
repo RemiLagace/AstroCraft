@@ -13,7 +13,7 @@ import webbrowser
 
 import uvicorn
 
-from . import __version__
+from . import COMMIT, __version__
 from .engine import native
 
 PORT = 8642
@@ -77,7 +77,8 @@ def main() -> None:
     parser.add_argument("--no-browser", action="store_true")
     engine = "Rust" if native else "Python"
     parser.add_argument("--version", action="version",
-                        version=f"AstroCraft {__version__} ({engine})")
+                        version=" ".join(filter(None, (
+                            "AstroCraft", __version__, COMMIT, f"({engine})"))))
     args = parser.parse_args()
     logging.basicConfig(level=logging.WARNING)
     host = "127.0.0.1"

@@ -7,6 +7,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 engine=$(command -v podman || command -v docker)
 mkdir -p dist/cache
+commit=$(git describe --always --dirty --abbrev=7 "--exclude=*")
 exec "$engine" run --rm --security-opt label=disable \
-    -v "$PWD:/source:ro" -v "$PWD/dist:/dist" \
+    -e "ASTROCRAFT_COMMIT=$commit" -v "$PWD:/source:ro" -v "$PWD/dist:/dist" \
     quay.io/pypa/manylinux_2_28_x86_64 sh /source/packaging/linux/inside.sh
