@@ -19,8 +19,15 @@ from .errors import UserError
 from .fitsio import FitsImage
 from .jobs import Job
 
+try:  # boucles compilées, facultatives : sans elles, le même calcul se fait en NumPy et OpenCV
+    import astrocraft_native as native
+except ImportError:
+    native = None
+if os.environ.get("ASTROCRAFT_NATIVE") == "0":
+    native = None
+
 ORDER = ["Ha", "L", "RGB", "G", "R", "B", "OIII", "SII", "Mono"]  # choix de la référence
-VERSION = 10  # à augmenter si le résultat du calcul change : invalide le cache
+VERSION = 11  # à augmenter si le résultat du calcul change : invalide le cache
 ANALYSIS = 9  # idem, quand la mesure de chaque pose change
 REJECTION = {"soft": (4.5, 4.0), "normal": (3.5, 3.0), "strong": (3.0, 2.4)}
 GRID = (12, 16)  # mesures du fond de ciel par pose
@@ -363,8 +370,15 @@ def clipped_mean(cube: np.ndarray, weights: np.ndarray, noise_floor: float,
     `used` reçoit le nombre de poses gardées par pixel.
     """
     n = cube.shape[0]
-    weights = weights.astype(np.float32)[:, None]
     shape = cube.shape[1:]
+    if native:
+        count = np.empty(shape, np.uint16) if used is None or not used.flags.c_contiguous else used
+        out = native.clipped_mean(cube.reshape(n, -1), weights.astype(np.float32), noise_floor,
+                                  limits, count.reshape(-1))
+        if used is not None and count is not used:
+            used[...] = count
+        return out.reshape(shape)
+    weights = weights.astype(np.float32)[:, None]
     flat = cube.reshape(n, -1)
     valid = np.isfinite(flat)
     if n >= 3:
@@ -400,10 +414,11 @@ def clipped_mean(cube: np.ndarray, weights: np.ndarray, noise_floor: float,
     return result.reshape(shape).astype(np.float32)
 
 
-def warp_strip(frame: Frame, y0: int, y1: int, width: int, noise: float):
+def warp_strip(frame: Frame, y0: int, y1: int, width: int, noise: float, out=None):
     """Portion de la pose qui tombe dans les lignes y0..y1 de la référence.
 
-    Rend (image (C, h, w), pixels touchés par une trace de satellite ou None).
+    Rend (image (C, h, w), pixels touchés par une trace de satellite ou None). L'image est
+    écrite dans `out` s'il est donné.
     """
     im = frame.image
     shape = (y1 - y0, width)
@@ -416,20 +431,16 @@ def warp_strip(frame: Frame, y0: int, y1: int, width: int, noise: float):
     sx0, sx1 = np.clip([sx0, sx1], 0, im.width)
     sy0, sy1 = np.clip([sy0, sy1], 0, im.height)
     channels = len(frame.sky)
-    out = np.full((channels, *shape), np.nan, np.float32)
+    if out is None:
+        out = np.empty((channels, *shape), np.float32)
     if sx1 - sx0 < 8 or sy1 - sy0 < 8:
+        out[...] = np.nan
         return out, None
     source = frame.read(sy0, sy1, sx0, sx1)
     move_in = np.array([[1, 0, sx0], [0, 1, sy0], [0, 0, 1]], float)
     move_out = np.array([[1, 0, 0], [0, 1, -y0], [0, 0, 1]], float)
     m = move_out @ frame.matrix @ move_in
     size = (shape[1], shape[0])
-    # Zone vraiment couverte par la pose (3 px de retrait : bords de l'interpolation)
-    inside = np.zeros((sy1 - sy0, sx1 - sx0), np.uint8)
-    inside[max(0, 3 - sy0) : im.height - 3 - sy0, max(0, 3 - sx0) : im.width - 3 - sx0] = 1
-    missing = cv2.warpPerspective(inside, m, size, flags=cv2.INTER_NEAREST,
-                                  borderMode=cv2.BORDER_CONSTANT, borderValue=0) == 0
-    any_missing = bool(missing.any())
     streak = trails.trail_mask(frame.trails, sy0, sy1, sx0, sx1)
     if frame.clouds is not None:
         veiled = clouds.cloud_mask(frame.clouds, im.height, im.width, sy0, sy1, sx0, sx1)
@@ -447,6 +458,19 @@ def warp_strip(frame: Frame, y0: int, y1: int, width: int, noise: float):
         streak = cv2.warpPerspective(streak.astype(np.uint8), m, size, flags=cv2.INTER_NEAREST,
                                      borderMode=cv2.BORDER_CONSTANT, borderValue=0) > 0
         streak = streak if streak.any() else None
+    # Zone vraiment couverte par la pose (3 px de retrait : bords de l'interpolation)
+    top, end = max(0, 3 - sy0), im.height - 3 - sy0
+    left, right = max(0, 3 - sx0), im.width - 3 - sx0
+    if native:
+        native.warp(source, np.linalg.inv(m).ravel().tolist(), y0, im.height,
+                    [int(v) for v in (top, end, left, right)], 15 * noise, frame.gain,
+                    frame.offset.astype(np.float32).tolist(), out)
+        return out, streak
+    inside = np.zeros((sy1 - sy0, sx1 - sx0), np.uint8)
+    inside[top:end, left:right] = 1
+    missing = cv2.warpPerspective(inside, m, size, flags=cv2.INTER_NEAREST,
+                                  borderMode=cv2.BORDER_CONSTANT, borderValue=0) == 0
+    any_missing = bool(missing.any())
     u = (2 * np.arange(width, dtype=np.float32) / width - 1)[None]
     v = (2 * np.arange(y0, y1, dtype=np.float32) / im.height - 1)[:, None]
     box = np.ones((3, 3), np.uint8)
@@ -490,7 +514,7 @@ def integrate(frames: list[Frame], reference: Frame, job: Job, report, limits):
         streaks = {}
         for i, f in enumerate(frames):
             job.check()
-            cube[i], streak = warp_strip(f, y0, y1, width, float(f.noise.mean()))
+            _, streak = warp_strip(f, y0, y1, width, float(f.noise.mean()), cube[i])
             if streak is not None:
                 streaks[i] = streak
         if streaks:
