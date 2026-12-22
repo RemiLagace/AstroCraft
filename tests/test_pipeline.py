@@ -213,6 +213,51 @@ def test_petites_etoiles_pas_plus_blanches_dans_l_apercu(built, monkeypatch):
     assert np.abs(extra).mean() < 0.04
 
 
+@pytest.mark.parametrize("palette", ["HOO", "MONO"])
+@pytest.mark.parametrize("view", ["stack", "optics"])
+def test_etapes_lourdes_fideles_a_la_loupe(built, monkeypatch, view, palette):
+    """Pile brute et netteté optique : pas d'étoiles plus blanches que dans la loupe 1:1."""
+    monkeypatch.setattr(develop, "PREVIEW", 150)
+    dev = developer(built, "Ha", "OIII")
+    recipe = {"palette": palette}
+    preview = np.clip(dev.preview(recipe, view)[0], 0, 1)
+    full = np.clip(dev.loupe(recipe, 0.5, 0.5, 10**6, 10**6, view), 0, 1).astype(np.float32)
+    small = cv2.resize(full, preview.shape[1::-1], interpolation=cv2.INTER_AREA)
+    y = small.mean(axis=2)
+    where = y > np.median(y) + 0.1
+    assert where.sum() > 100
+    extra = np.abs(preview - small)
+    assert extra[where].mean() < 0.005
+    assert np.percentile(extra[where], 95) < 0.03
+
+
+@pytest.mark.parametrize("view", ["stack", "optics", "starless"])
+def test_etapes_lourdes_sans_valeur_negative(built, view):
+    """Un négatif deviendrait une couleur vive dans le JPEG."""
+    dev = developer(built, "Ha", "OIII")
+    for image in (dev.preview({}, view)[0], dev.loupe({}, 0.5, 0.5, 10**6, 10**6, view)):
+        assert image.min() >= 0 and image.max() <= 1
+
+
+@pytest.mark.parametrize("view", ["stack", "optics"])
+def test_etapes_lourdes_sans_etoile_trouee(tmp_path, view):
+    """Une étoile bien plus vive que la nébuleuse reste pleine : ni centre ni anneau noir."""
+    sky = 0.03 + synth.nebula(400, 300, 0.05) + np.random.default_rng(1).normal(
+        0, synth.NOISE, (300, 400)).astype(np.float32)
+    full = synth.add_stars(sky.copy(), np.array([[200.0, 150.0, 8.0]]), fwhm=6)
+    for kind, data in (("starless", sky), ("full", full), ("stack", full)):
+        synth.write(tmp_path / f"{kind}.fit", data, floating=True)
+    dev = develop.Developer([{"filter": "Ha", "margin": 4, "starless": "starless.fit",
+                              "full": "full.fit", "stack": "stack.fit"}], tmp_path)
+    recipe = {"palette": "MONO", "autocrop": 0}
+    y0, _, x0, _ = dev.box(dev.recipe(recipe))
+    for image in (dev.preview(recipe, view)[0], dev.loupe(recipe, 0.5, 0.5, 10**6, 10**6, view)):
+        y = np.clip(image, 0, 1).mean(axis=2)
+        profile = y[150 - y0, 200 - x0 : 200 - x0 + 14]
+        assert profile[0] > 0.95
+        assert np.diff(profile).max() < 0.05  # l'éclat ne remonte jamais en s'éloignant
+
+
 @pytest.mark.parametrize("step", [2, 3, 6])
 def test_les_paquets_gardent_toute_la_lumiere(step):
     light = np.random.default_rng(1).random((step * 7 + 1, step * 9 + 1)).astype(np.float32)

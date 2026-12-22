@@ -951,10 +951,10 @@ class Developer:
             self._small = small
         return self._small
 
-    def _packets(self, name: str) -> list[np.ndarray]:
+    def _packets(self, name: str, view="optics") -> list[np.ndarray]:
         """Lumière des étoiles prise à pleine taille, comme à l'export, puis rangée en paquets."""
-        starless, full, c = self.images[name]
-        noise, s = self.noise(name), self.scale
+        (starless, c), (full, _) = self.heavy[name]["starless"], self.heavy[name][view]
+        noise, s = self.noise(name, view), self.scale
         height, width = self.height // s, self.width // s
         out = [np.empty((height, width), np.float32) for _ in shares(s)]
         side = max(1, 512 // s)
@@ -974,13 +974,13 @@ class Developer:
             list(pool.map(work, tiles))
         return out
 
-    def noise(self, name: str) -> float:
+    def noise(self, name: str, view="optics") -> float:
         """Bruit d'un pixel d'origine dans une pile."""
         def compute():
-            _, full, c = self.images[name]
+            im, c = self.heavy[name][view]
             y, x = self.height // 4, self.width // 4
-            return pixel_noise(full.read(c, y, 3 * y, x, 3 * x))
-        return self._memo(("noise", name), compute)
+            return pixel_noise(im.read(c, y, 3 * y, x, 3 * x))
+        return self._memo(("noise", name, view), compute)
 
     def _auto_border(self) -> tuple[int, int, int, int]:
         """Bords sombres (vignettage non corrigé), en pixels d'origine : haut, bas, g., d."""
@@ -1142,23 +1142,48 @@ class Developer:
     def _heavy_view(self, r, view: str, region=None) -> np.ndarray:
         """Résultat d'une étape lourde, avec la palette et la lumière de l'image finale.
 
-        Mêmes mesures globales que le rendu normal : d'une étape à l'autre, seul change ce
-        que l'étape a fait.
+        Mêmes mesures globales et même chemin que le rendu normal : d'une étape à l'autre, seul
+        change ce que l'étape a fait. Les étoiles ont leur couche ici aussi : l'étirement du ciel,
+        lu sur un voisinage lissé, les trouerait.
         """
-        area = self._area(r, region)
-        x = {}
-        for n in Palette.names(r, self.images):
-            im, c = self.heavy[n][view]
-            if region is None:
-                a = self._memo(("small", view, n), lambda im=im, c=c: self._shrink(im, c))
-                a = a[area.y0 : area.y1, area.x0 : area.x1]
-            else:
-                a = im.read(c, *region)
-            x[n] = (a, a)
+        if region is None:
+            area = self._area(r)
+            box = np.s_[area.y0 : area.y1, area.x0 : area.x1]
+            x = {n: tuple(a[box] for a in self._memo(
+                    ("small", view, n), lambda n=n: self._heavy_small(n, view)))
+                 for n in Palette.names(r, self.images)}
+        else:
+            y0, y1, x0, x1 = region
+            a, b = max(0, y0 - OVERLAP), min(self.height, y1 + OVERLAP)
+            c, d = max(0, x0 - OVERLAP), min(self.width, x1 + OVERLAP)
+            area, x = self._area(r, (a, b, c, d)), {}
+            for n in Palette.names(r, self.images):
+                (im, k), (starless, _) = self.heavy[n][view], self.heavy[n]["starless"]
+                full = im.read(k, a, b, c, d)
+                x[n] = (full, full) if view == "starless" else (full - star_light(
+                    starless.read(k, a, b, c, d), full, self.noise(n, view)), full)
         for step in ("gradient", "palette", "light"):
             local = {**r, **self._settings(step, r)}
             x = NODES[step].apply(x, local, self._stats(step, r, area.step), area)
-        return x["sky"]
+        out = Stars.apply(x, {"stars": 100, "starcolour": 50}, None, area)["sky"]
+        return out if region is None else out[y0 - a : y1 - a, x0 - c : x1 - c]
+
+    def _heavy_small(self, name: str, view: str) -> tuple[np.ndarray, ...]:
+        """Pile réduite d'une étape lourde : (sans étoiles, complète, *paquets), grain compris."""
+        full = self._shrink(*self.heavy[name][view])
+        if view == "starless":
+            return full, full
+        if self.scale == 1:
+            starless = self._shrink(*self.heavy[name]["starless"])
+            return full - star_light(starless, full, self.noise(name, view)), full
+        if view == "optics":  # déjà rangés pour l'aperçu normal
+            first, _, *planes = self.small()[name]
+            parts = [a - first for a in planes]
+        else:
+            parts = self._packets(name, view)
+        sizes = shares(self.scale)
+        sky = full - sum(np.float32(n / sum(sizes)) * a for n, a in zip(sizes, parts, strict=True))
+        return sky, full, *(sky + a for a in parts)
 
     def steps(self, raw: dict, width: int) -> list[tuple[str, bytes]]:
         """Une vignette par étape : l'image telle qu'elle est après cette étape."""
