@@ -828,9 +828,10 @@ class Stars:
     @staticmethod
     def apply(x, r, stats, area):
         amount = r["stars"] / 100
-        if not amount:
-            return x
+        # Dernière étape : un négatif resté jusqu'ici deviendrait presque blanc en 16 bits
         sky, layers = np.clip(x["sky"], 0, 1), []
+        if not amount:
+            return {**x, "sky": sky}
         for layer in x["stars"]:
             layer = layer.astype(np.float32, copy=False)
             y = layer.mean(axis=2)[..., None]
