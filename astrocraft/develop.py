@@ -35,6 +35,8 @@ from .stars import pixel_noise
 VERSION = 9
 PREVIEW = 1600  # plus grand côté de l'aperçu
 OVERLAP = 96  # recouvrement des tuiles : plus que la portée du plus grand filtre
+REACH = 24  # portée de `star_light`
+PACKETS = (0.06, 0.22)  # aperçu : parts des pixels les plus vifs, étirées séparément
 LAYERS = 5  # détails de 1, 2, 4, 8 et 16 px
 
 # palette -> filtres requis ; l'ordre est celui des préférences automatiques.
@@ -319,23 +321,71 @@ def wavelet(a: np.ndarray) -> tuple[list[np.ndarray], np.ndarray]:
     return layers, current
 
 
-def only_stars(sky: np.ndarray, full: np.ndarray, noise: float) -> np.ndarray:
-    """Image complète sans le grain : seul ce qui dépasse du bruit compte comme étoile."""
+def ramp(x: np.ndarray, low: float, high: float) -> np.ndarray:
+    """`smoothstep`, écrit à la place de `x`."""
+    x -= np.float32(low)
+    x *= np.float32(1 / (high - low))
+    np.clip(x, 0, 1, out=x)
+    rest = 3 - 2 * x
+    x *= x
+    x *= rest
+    return x
+
+
+def star_light(sky: np.ndarray, full: np.ndarray, noise: float) -> np.ndarray:
+    """Lumière des étoiles sans le grain : seul ce qui dépasse du bruit compte.
+
+    Chaque pixel dépend de ses voisins jusqu'à REACH. Calculs faits sur place : de grands tableaux
+    provisoires feraient attendre les fils les uns après les autres.
+    """
+    def size(a):
+        a = cv2.GaussianBlur(a, (0, 0), 0.9)
+        return np.abs(a, out=a)
+
     light = full - sky
-    level = cv2.GaussianBlur(light, (0, 0), 0.9)
+    sure = ramp(cv2.GaussianBlur(light, (0, 0), 0.9), 0.8 * noise, 3.0 * noise)
     # Un halo est pâle mais étendu : vu plus large, il sort du bruit et s'éteint en douceur
-    wide = cv2.GaussianBlur(light, (0, 0), 4.0)
-    sure = np.maximum(smoothstep(level, 0.8 * noise, 3.0 * noise),
-                      smoothstep(wide, 0.15 * noise, 1.5 * noise))
+    wide = ramp(cv2.GaussianBlur(light, (0, 0), 4.0), 0.15 * noise, 1.5 * noise)
+    np.maximum(sure, wide, out=sure)
     # Dans les halos, le grain se verrait autour de l'étoile une fois celui du ciel adouci : la
     # lumière n'y garde que les détails qui dépassent nettement du bruit
     soft = cv2.medianBlur(light, 5)  # une médiane : un flou ferait déborder le cœur en anneau
     smooth = cv2.GaussianBlur(soft, (0, 0), 3.0)
-    smooth += (soft - smooth) * smoothstep(np.abs(cv2.GaussianBlur(soft - smooth, (0, 0), 0.9)),
-                                           0.6 * noise, 1.8 * noise)
-    detail = light - smooth
-    clear = smoothstep(np.abs(cv2.GaussianBlur(detail, (0, 0), 0.9)), 2 * noise, 6 * noise)
-    return sky + (smooth + detail * clear) * sure
+    soft -= smooth
+    soft *= ramp(size(soft), 0.6 * noise, 1.8 * noise)
+    smooth += soft
+    light -= smooth
+    light *= ramp(size(light), 2 * noise, 6 * noise)
+    light += smooth
+    light *= sure
+    return light
+
+
+def only_stars(sky: np.ndarray, full: np.ndarray, noise: float) -> np.ndarray:
+    """Image complète sans le grain."""
+    return sky + star_light(sky, full, noise)
+
+
+def shares(step: int) -> list[int]:
+    """Taille des paquets de pixels d'origine d'un pixel d'aperçu, du plus vif au reste."""
+    sizes, left = [], step * step
+    for part in PACKETS:
+        if left > 1:
+            sizes.append(max(1, round(part * step * step)))
+            left -= sizes[-1]
+    return [*sizes, left]
+
+
+def packets(light: np.ndarray, step: int) -> list[np.ndarray]:
+    """Lumière des étoiles réduite : une image par paquet, moyenne de ses pixels d'origine."""
+    h, w = light.shape[0] // step, light.shape[1] // step
+    blocks = light[: h * step, : w * step].reshape(h, step, w, step).swapaxes(1, 2)
+    blocks = np.sort(blocks.reshape(h, w, step * step), axis=2)
+    out, end = [], step * step
+    for size in shares(step):
+        out.append(blocks[..., end - size : end].mean(axis=2))
+        end -= size
+    return out
 
 
 def dark_border(profile: np.ndarray, level: float) -> tuple[int, int]:
@@ -423,7 +473,13 @@ class View:
 
 
 # Entre les étapes circule un dictionnaire. Avant « lumière » : {pile: (sans étoiles, complet)}
-# en linéaire. Après : {"sky": image RVB sans étoiles, "stars": couche d'étoiles RVB}.
+# en linéaire. Après : {"sky": image RVB sans étoiles, "stars": [couches d'étoiles RVB]}.
+#
+# Éclaircir une moyenne donne plus que la moyenne des pixels éclaircis : réduites d'abord, les
+# petites étoiles seraient bien plus blanches dans l'aperçu qu'à l'export. L'aperçu réduit ajoute
+# donc à chaque pile une image complète par paquet de pixels (voir `packets`) :
+# {pile: (sans étoiles, complet, *paquets)}. Chacune a sa couche d'étoiles, et `Stars` en fait la
+# moyenne. Les mesures ne lisent que `complet`.
 
 class Gradient:
     @staticmethod
@@ -538,7 +594,7 @@ class Light:
     def measure(x, r, area):
         target = sky_target(r)
         limits = {}
-        for n, (sky, _) in x.items():
+        for n, (sky, *_) in x.items():
             med = float(np.median(sky))
             low = sky[sky <= med]  # le bruit se lit du côté sombre, sans la nébuleuse
             sigma = 1.4826 * float(np.median(med - low)) or 1e-6
@@ -629,7 +685,6 @@ class Light:
         calm = {n: cv2.GaussianBlur(x[n][0], (0, 0), sigma) if sigma > 0.3 else x[n][0]
                 for n in stats}
         smooth, gain = tones(calm)
-        lit = {n: calm[n] + (x[n][1] - x[n][0]) for n in stats}
         sky, _ = tones(calm, gain, x)
         if model(r) in ("BLUEGOLD", "GOLD", "FORAXX"):
             # Soustraire des filtres ou garder le plus fort des deux transforme leur grain en
@@ -638,17 +693,25 @@ class Light:
             soft, sharp = stretched(calm), stretched(calm, x)
             grain = sum(np.float32(np.mean(mix[n])) * (sharp[n] - soft[n]) for n in stats)
             sky = np.minimum(smooth, 1) + grain[..., None]
+        plain = r
         if model(r) == "BLUEGOLD":  # retirer un gaz fausserait la couleur des étoiles
             plain = {**r, "palette": "SHO"}
-            smooth, full = tones(calm, r=plain)[0], tones(lit, r=plain)[0]
-        else:
-            full, _ = tones(lit)
-        # Couche d'étoiles telle que « écran(ciel, étoiles) » redonne l'image complète
-        smooth, full = np.maximum(smooth, 0), np.maximum(full, 0)
-        layer = np.clip((full - smooth) / np.maximum(1 - smooth, 0.02), 0, 1)
-        if model(r) not in BROAD:  # liseré magenta typique des étoiles en bande étroite
-            layer[..., 1] = np.maximum(layer[..., 1], (layer[..., 0] + layer[..., 2]) / 2)
-        return {"sky": sky, "stars": layer}
+            smooth = tones(calm, r=plain)[0]
+        smooth = np.maximum(smooth, 0)
+
+        def layer(k):
+            """Couche d'étoiles telle que « écran(ciel, étoiles) » redonne l'image complète."""
+            full = tones({n: calm[n] + (x[n][k] - x[n][0]) for n in stats}, r=plain)[0]
+            out = np.clip((np.maximum(full, 0) - smooth) / np.maximum(1 - smooth, 0.02), 0, 1)
+            if model(r) not in BROAD:  # liseré magenta typique des étoiles en bande étroite
+                out[..., 1] = np.maximum(out[..., 1], (out[..., 0] + out[..., 2]) / 2)
+            return out
+
+        planes = len(x[next(iter(stats))])
+        if planes == 2:
+            return {"sky": sky, "stars": [layer(1)]}
+        # float16 : ces couches restent en mémoire à chaque changement de lumière
+        return {"sky": sky, "stars": [layer(k).astype(np.float16) for k in range(2, planes)]}
 
 
 class Denoise:
@@ -767,12 +830,18 @@ class Stars:
         amount = r["stars"] / 100
         if not amount:
             return x
-        layer, sky = x["stars"], np.clip(x["sky"], 0, 1)
-        y = layer.mean(axis=2)[..., None]
-        layer = y + (layer - y) * np.float32(r["starcolour"] / 50)
-        if amount < 1:  # baisser le curseur efface d'abord les petites, puis amincit les grosses
-            layer = np.clip(layer, 0, 1) ** np.float32(1 + 1.2 * (1 - amount)) * amount**0.6
-        layer = np.clip(layer, 0, 1)
+        sky, layers = np.clip(x["sky"], 0, 1), []
+        for layer in x["stars"]:
+            layer = layer.astype(np.float32, copy=False)
+            y = layer.mean(axis=2)[..., None]
+            layer = y + (layer - y) * np.float32(r["starcolour"] / 50)
+            if amount < 1:  # le curseur efface d'abord les petites, puis amincit les grosses
+                layer = np.clip(layer, 0, 1) ** np.float32(1 + 1.2 * (1 - amount)) * amount**0.6
+            layers.append(np.clip(layer, 0, 1))
+        layer = layers[0]
+        if len(layers) > 1:
+            layer = sum(np.float32(n / area.step**2) * a
+                        for n, a in zip(shares(area.step), layers, strict=True))
         return {**x, "sky": 1 - (1 - sky) * (1 - layer)}
 
 
@@ -871,12 +940,39 @@ class Developer:
                     a = im.read(c)[: self.height // s * s, : self.width // s * s]
                     out.append(cv2.resize(a, (a.shape[1] // s, a.shape[0] // s),
                                           interpolation=cv2.INTER_AREA) if s > 1 else a)
-                noise = pixel_noise(out[1])
-                return name, (out[0], only_stars(*out, noise))
+                planes = out[0], only_stars(*out, pixel_noise(out[1]))
+                return name, planes
 
             with ThreadPoolExecutor(3) as pool:
-                self._small = dict(pool.map(shrink, self.images.items()))
+                small = dict(pool.map(shrink, self.images.items()))
+            if s > 1:
+                for name, planes in small.items():
+                    small[name] = *planes, *(planes[0] + a for a in self._packets(name))
+            self._small = small
         return self._small
+
+    def _packets(self, name: str) -> list[np.ndarray]:
+        """Lumière des étoiles prise à pleine taille, comme à l'export, puis rangée en paquets."""
+        starless, full, c = self.images[name]
+        noise, s = self.noise(name), self.scale
+        height, width = self.height // s, self.width // s
+        out = [np.empty((height, width), np.float32) for _ in shares(s)]
+        side = max(1, 512 // s)
+
+        def work(tile):
+            y, x = tile
+            yy, xx = min(y + side, height), min(x + side, width)
+            y0, x0 = max(0, y * s - REACH), max(0, x * s - REACH)
+            region = y0, min(self.height, yy * s + REACH), x0, min(self.width, xx * s + REACH)
+            light = star_light(starless.read(c, *region), full.read(c, *region), noise)
+            inner = light[y * s - y0 : yy * s - y0, x * s - x0 : xx * s - x0]
+            for a, part in zip(out, packets(inner, s), strict=True):
+                a[y:yy, x:xx] = part
+
+        tiles = [(y, x) for y in range(0, height, side) for x in range(0, width, side)]
+        with ThreadPoolExecutor(min(8, os.cpu_count() or 2)) as pool:
+            list(pool.map(work, tiles))
+        return out
 
     def noise(self, name: str) -> float:
         """Bruit d'un pixel d'origine dans une pile."""
@@ -889,7 +985,7 @@ class Developer:
     def _auto_border(self) -> tuple[int, int, int, int]:
         """Bords sombres (vignettage non corrigé), en pixels d'origine : haut, bas, g., d."""
         m = max(1, self.margin // self.scale + 1)
-        views = [cv2.medianBlur(sky[m:-m, m:-m], 5) for sky, _ in self.small().values()]
+        views = [cv2.medianBlur(sky[m:-m, m:-m], 5) for sky, *_ in self.small().values()]
 
         levels = [float(np.median(a)) for a in views]
 

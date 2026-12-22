@@ -54,6 +54,8 @@ ASTROCRAFT_HOME=$PWD/.devdata uv run astrocraft --port 8655 --no-browser
 - **Aperçu et export doivent avoir les mêmes couleurs.** L'aperçu, réduit, n'a presque pas de bruit ; la
   pleine taille en a beaucoup. Couper les valeurs négatives ou prendre un maximum avant la réduction du
   bruit teinte le ciel à l'export. Toujours comparer les deux sur de vraies photos.
+- **Réduire, puis éclaircir, blanchit les petites étoiles.** L'aperçu doit éclaircir d'abord, comme l'export :
+  voir `packets` dans `develop.py`. Le défaut ne se voit bien que sur une grande image très étoilée.
 - **Même hasard dans tous les filtres = points colorés.** Le grain ajouté sous les étoiles retirées doit
   différer d'un filtre à l'autre.
 - **Sens des lignes FITS.** Sans `ROWORDER`, certains appareils et services ne suivent pas la convention, et

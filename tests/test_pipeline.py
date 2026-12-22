@@ -196,6 +196,34 @@ def test_apercu_fidele_a_l_export(scaled):
     assert np.abs(small.mean(axis=(0, 1)) - preview.mean(axis=(0, 1))).max() < 0.01
 
 
+def test_petites_etoiles_pas_plus_blanches_dans_l_apercu(built, monkeypatch):
+    """Une étoile plus petite qu'un pixel d'aperçu doit y garder l'éclat qu'elle a à l'export."""
+    monkeypatch.setattr(develop, "PREVIEW", 150)
+    dev = developer(built, "Ha", "OIII")
+    assert dev.scale >= 5
+    preview, _ = dev.preview({})
+    full = dev.full({}, lambda p: None).astype(np.float32) / 65535
+    small = cv2.resize(full, preview.shape[1::-1], interpolation=cv2.INTER_AREA)
+    # Les pixels à étoiles : ceux que l'image sans étoiles n'éclaire pas autant
+    sky, _ = dev.preview({"stars": 0})
+    where = (small - sky).mean(axis=2) > 0.05
+    assert where.sum() > 100
+    extra = (preview - small)[where]
+    assert abs(extra.mean()) < 0.02
+    assert np.abs(extra).mean() < 0.04
+
+
+@pytest.mark.parametrize("step", [2, 3, 6])
+def test_les_paquets_gardent_toute_la_lumiere(step):
+    light = np.random.default_rng(1).random((step * 7 + 1, step * 9 + 1)).astype(np.float32)
+    parts, sizes = develop.packets(light, step), develop.shares(step)
+    assert sum(sizes) == step**2 and min(sizes) > 0 and len(parts) == len(sizes)
+    mean = sum(n * a for n, a in zip(sizes, parts, strict=True)) / step**2
+    np.testing.assert_allclose(mean, cv2.resize(light[: step * 7, : step * 9], (9, 7),
+                                                interpolation=cv2.INTER_AREA), rtol=1e-5)
+    assert (parts[0] >= parts[-1]).all()
+
+
 def test_loupe_egale_export(scaled):
     """La loupe 1:1 montre exactement la zone correspondante de l'export."""
     full = scaled.full({}, lambda p: None).astype(np.float32) / 65535
