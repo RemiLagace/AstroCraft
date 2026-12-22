@@ -19,7 +19,7 @@ photos ─► calibration ─► empilement ─► netteté ─► sans étoiles
 | `stacking.py` | Calibration, normalisation, rejet et moyenne |
 | `presence.py` | Ferme AstroCraft quelques minutes après le dernier onglet |
 | `engine.py` | Charge le moteur compilé s'il est installé |
-| `packaging/` | Exécutable : recette PyInstaller, licences, AppImage pour Linux (`linux/build.sh`) et zip pour Windows (`windows/build.ps1`) |
+| `packaging/` | Exécutable : recette PyInstaller, licences, AppImage pour Linux (`linux/build.sh`), zip pour Windows (`windows/build.ps1`) et app pour macOS (`macos/build.sh`) |
 | `native/` | Facultatif, en Rust : lecture (`fitsio.py`), étoiles et pixels défectueux (`register.py`), traînées (`trails.py`), alignement et rejet (`stacking.py`), netteté et retrait des étoiles (`stars.py`) |
 | `stars.py` | Netteté optique et retrait des étoiles |
 | `pipeline.py` | Graphe des étapes lourdes et cache |

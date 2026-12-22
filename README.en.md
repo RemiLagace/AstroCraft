@@ -34,6 +34,15 @@ any 64-bit (x86) Linux computer and double-click it; if needed, first allow it t
 C++". On another 64-bit (x86) Windows computer, extract the whole zip file, then open `astrocraft.exe` in the
 `AstroCraft` folder. The program is not signed: Windows may show a warning the first time.
 
+### An app, nothing to install (Mac)
+
+`sh packaging/macos/build.sh` makes `dist/AstroCraft-…-macos-arm64.dmg`. You need uv,
+[Rust](https://rustup.rs) and the Xcode tools (`xcode-select --install`). Open this file and drag AstroCraft
+to Applications. The app suits Macs with the same processor (Apple silicon or Intel) as the one that made
+it; the macOS version it needs is shown when it is made. It is not signed by a developer known to Apple: on
+another Mac, you must allow it once in System Settings → Privacy & Security. The app has no Dock icon:
+everything happens in the browser.
+
 ## What it does
 
 - **Sort**: recognises photos, darks, flats and bias frames; spots blurred, cloudy or shaken photos.
@@ -60,7 +69,7 @@ C++". On another 64-bit (x86) Windows computer, extract the whole zip file, then
 | Photos from Seestar S50 and S30 Pro, Dwarf mini, Stellina, ASIAIR + ASI533, mono cameras | Tried with real public files |
 | Alpaca and INDI control | Tried with the official simulators only, **never on a real telescope** |
 | Windows | Tests and program tried on one computer only (Windows 11, virtual machine), with real photos from mono cameras; no telescope |
-| macOS | Not tried yet (developed on Linux) |
+| macOS | Tests and app tried on one Mac only (Apple silicon, macOS 27), with real photos from mono cameras; no telescope, no Intel Mac |
 
 The first time you use a real telescope, stay beside it and keep the stop button within reach.
 **Never point a telescope at the Sun without a solar filter.**

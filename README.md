@@ -37,6 +37,15 @@ en C++ ». Sur un autre ordinateur Windows 64 bits (x86), extrayez tout le fichi
 `astrocraft.exe` dans le dossier `AstroCraft`. Le programme n'est pas signé : Windows peut afficher un
 avertissement au premier lancement.
 
+### Une app, sans rien installer (Mac)
+
+`sh packaging/macos/build.sh` fabrique `dist/AstroCraft-…-macos-arm64.dmg`. Il faut uv,
+[Rust](https://rustup.rs) et les outils de Xcode (`xcode-select --install`). Ouvrez ce fichier et glissez
+AstroCraft dans Applications. L'app convient aux Mac de même processeur (Apple Silicon ou Intel) que celui
+qui l'a fabriquée ; la version de macOS nécessaire s'affiche à la fabrication. Elle n'est pas signée par un
+développeur reconnu d'Apple : sur un autre Mac, il faut l'autoriser une fois dans Réglages Système →
+Confidentialité et sécurité. L'app n'a pas d'icône dans le Dock : tout se passe dans le navigateur.
+
 ## Ce que fait AstroCraft
 
 - **Trier** : reconnaît photos, darks, flats et bias ; repère les photos floues, voilées ou bougées.
@@ -63,7 +72,7 @@ avertissement au premier lancement.
 | Photos de Seestar S50 et S30 Pro, Dwarf mini, Stellina, ASIAIR + ASI533, caméras mono | Essayées avec de vrais fichiers publics |
 | Pilotage Alpaca et INDI | Essayé avec les simulateurs officiels seulement, **jamais sur un vrai télescope** |
 | Windows | Tests et exécutable essayés sur un seul ordinateur (Windows 11, machine virtuelle), avec de vraies photos de caméras mono ; pas de télescope |
-| macOS | Pas encore essayé (développé sous Linux) |
+| macOS | Tests et app essayés sur un seul Mac (Apple Silicon, macOS 27), avec de vraies photos de caméras mono ; ni télescope, ni Mac Intel |
 
 Au premier essai sur un vrai télescope, restez à côté et gardez le bouton d'arrêt à portée de main.
 **Ne pointez jamais un télescope vers le Soleil sans filtre solaire.**

@@ -2,10 +2,12 @@
 
 import json
 import os
+import runpy
 import subprocess
 import sys
 import time
 import urllib.request
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -64,6 +66,31 @@ def test_deuxieme_lancement_remontre_le_premier(monkeypatch):
     monkeypatch.setattr(__main__.webbrowser, "open", shown.append)
     __main__.main()
     assert shown == ["http://127.0.0.1:8642/"]
+
+
+@pytest.mark.parametrize("platform, parent, args, detached, expected", [
+    ("darwin", 1, [], False, "relance"),  # double-clic
+    ("darwin", 1, [], True, "programme"),  # la copie relancée ne recommence pas
+    ("darwin", 500, [], False, "programme"),  # depuis un terminal
+    ("darwin", 1, ["--no-browser"], False, "programme"),
+    ("linux", 1, [], False, "programme")])
+def test_app_macos_rend_la_main(monkeypatch, platform, parent, args, detached, expected):
+    """Sinon macOS croit l'app encore ouverte, et refuse le double-clic suivant."""
+    done = []
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.setattr(sys, "argv", ["astrocraft", *args])
+    monkeypatch.setattr(os, "getppid", lambda: parent)
+    monkeypatch.setenv("SSL_CERT_FILE", "")
+    monkeypatch.delenv("ASTROCRAFT_DETACHED", raising=False)
+    if detached:
+        monkeypatch.setenv("ASTROCRAFT_DETACHED", "1")
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: done.append("relance"))
+    monkeypatch.setattr(__main__, "main", lambda: done.append("programme"))
+    try:
+        runpy.run_path(str(Path(__file__).parent.parent / "packaging" / "start.py"))
+    except SystemExit:
+        pass
+    assert done == [expected]
 
 
 @pytest.mark.parametrize("before", [None, "/opt/lib"])

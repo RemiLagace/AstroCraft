@@ -1,0 +1,7 @@
+/* Reasons macOS shows when it asks for a permission. */
+"NSLocalNetworkUsageDescription" = "AstroCraft finds and controls the telescopes on your network.";
+"NSDesktopFolderUsageDescription" = "AstroCraft reads the photos you choose and never changes them.";
+"NSDocumentsFolderUsageDescription" = "AstroCraft reads the photos you choose and never changes them.";
+"NSDownloadsFolderUsageDescription" = "AstroCraft reads the photos you choose and never changes them.";
+"NSRemovableVolumesUsageDescription" = "AstroCraft reads the photos you choose and never changes them.";
+"NSNetworkVolumesUsageDescription" = "AstroCraft reads the photos you choose and never changes them.";

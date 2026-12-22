@@ -1,7 +1,19 @@
 """Point d'entrée de l'exécutable."""
 
 import os
+import subprocess
 import sys
+
+# macOS ne lance pas deux fois une app déjà ouverte : sans fenêtre à montrer, un deuxième
+# double-clic donnerait une erreur. Le programme continue donc à part, et l'app elle-même se
+# termine aussitôt ; le double-clic suivant la relance, et elle remontre la page.
+if (sys.platform == "darwin" and os.getppid() == 1 and len(sys.argv) == 1
+        and "ASTROCRAFT_DETACHED" not in os.environ):
+    subprocess.Popen([sys.executable], start_new_session=True, stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     env={**os.environ, "ASTROCRAFT_DETACHED": "1",
+                          "PYINSTALLER_RESET_ENVIRONMENT": "1"})
+    sys.exit()
 
 # L'exécutable apporte son propre OpenSSL, qui ne sait pas où ce système range ses certificats
 if sys.platform == "linux" and "SSL_CERT_FILE" not in os.environ:
