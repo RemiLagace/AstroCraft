@@ -7,8 +7,8 @@ use rayon::prelude::*;
 
 const LEVELS: usize = 4096;
 
-/// Niveau du ciel dans une case : mode estimé d'un histogramme dont on coupe les extrêmes.
-fn mode(cell: &[f32], histogram: &mut Vec<i32>) -> f64 {
+/// Niveau et bruit du ciel dans une case : mode estimé d'un histogramme dont on coupe les extrêmes.
+fn mode(cell: &[f32], histogram: &mut Vec<i32>) -> (f64, f64) {
     let stats = |low: f64, high: f64| {
         let (mut n, mut sum, mut square) = (0usize, 0.0f64, 0.0f64);
         for &v in cell {
@@ -86,7 +86,7 @@ fn mode(cell: &[f32], histogram: &mut Vec<i32>) -> f64 {
     } else {
         average
     };
-    zero + level * scale
+    (zero + level * scale, spread * scale)
 }
 
 /// Médiane des cases voisines : une case occupée par une grosse étoile suit les autres.
@@ -150,10 +150,11 @@ dispatch! {
     fn row(node: &[f64], bent: &[f64], places: &[(u32, f32)], out: &mut [f32]) => row_body
 }
 
-pub fn background(a: &[f32], width: usize, size: usize, out: &mut [f32]) {
+/// Écrit le fond dans `out` et rend le niveau et le bruit typiques de l'image.
+pub fn background(a: &[f32], width: usize, size: usize, out: &mut [f32]) -> (f64, f64) {
     let height = a.len() / width;
     let (ny, nx) = (height.div_ceil(size), width.div_ceil(size));
-    let grid: Vec<f64> = (0..ny * nx)
+    let (grid, noise): (Vec<f64>, Vec<f64>) = (0..ny * nx)
         .into_par_iter()
         .map_init(
             || (Vec::new(), Vec::new()),
@@ -166,8 +167,14 @@ pub fn background(a: &[f32], width: usize, size: usize, out: &mut [f32]) {
                 mode(cell, histogram)
             },
         )
-        .collect();
+        .unzip();
     let grid = calm(&grid, ny, nx);
+    let middle = |mut v: Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        let n = v.len();
+        if n % 2 == 1 { v[n / 2] } else { (v[n / 2 - 1] + v[n / 2]) / 2.0 }
+    };
+    let typical = (middle(grid.clone()), middle(calm(&noise, ny, nx)));
     let bent: Vec<Vec<f64>> =
         (0..nx).map(|x| bend(&(0..ny).map(|y| grid[y * nx + x]).collect::<Vec<_>>())).collect();
     let places: Vec<(u32, f32)> = (0..width)
@@ -195,4 +202,5 @@ pub fn background(a: &[f32], width: usize, size: usize, out: &mut [f32]) {
             row(&node, &bend(&node), &places, out);
         }
     });
+    typical
 }

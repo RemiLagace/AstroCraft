@@ -13,6 +13,8 @@ import numpy as np
 import sep
 from scipy.spatial import cKDTree
 
+from .engine import native
+
 MAX_STARS = 600
 MIN_MATCHES = 8
 
@@ -23,6 +25,8 @@ def odd_pixels(a: np.ndarray, colours: bool):
     Un point chaud est seul ; une étoile éclaire toujours ses voisins, même très fine. Sans ce
     tri, les points chauds, fixes sur le capteur, serviraient à l'alignement à la place du ciel.
     """
+    if native and min(a.shape) >= 8:
+        return native.odd_pixels(np.ascontiguousarray(a, np.float32), bool(colours))
     local = np.empty_like(a)
     if colours:  # chaque pixel se compare à ceux de sa couleur
         for y in (0, 1):
@@ -86,6 +90,33 @@ def fill(a: np.ndarray, where: np.ndarray, colours: bool) -> np.ndarray:
     return np.where(count > 0, total / np.maximum(count, 1), middle).astype(np.float32)
 
 
+FOUND = np.dtype([(k, np.float64) for k in ("x", "y", "peak", "a", "b", "flux", "flag")])
+
+
+def detect(a: np.ndarray, tries: list[tuple[float, int]]):
+    """Étoiles d'une image : (image sans fond, étoiles ou None, niveau du fond, bruit).
+
+    `tries` : seuils (en sigmas) et surfaces minimales à essayer l'un après l'autre ; dans un champ
+    trop dense, SEP abandonne et il faut être plus sévère. None si aucun ne convient.
+    """
+    a = np.ascontiguousarray(a, np.float32)
+    if native:
+        back, level, noise = native.background(a, 64)
+        clean = np.subtract(a, back, out=back)
+        found = native.extract(clean, tries, noise) if noise > 0 else None
+        return clean, None if found is None else found.view(FOUND)[:, 0], level, noise
+    background = sep.Background(a, bw=64, bh=64)
+    level, noise = float(background.globalback), float(background.globalrms)
+    clean = a - background.back()
+    if noise > 0:
+        for threshold, area in tries:
+            try:
+                return clean, sep.extract(clean, threshold, err=noise, minarea=area), level, noise
+            except Exception:  # champ trop dense pour ce seuil
+                continue
+    return clean, None, level, noise
+
+
 def find_stars(a: np.ndarray) -> np.ndarray:
     """Étoiles triées par éclat : colonnes x, y, flux (coordonnées de l'image reçue)."""
     a = np.ascontiguousarray(a, dtype=np.float32)
@@ -93,17 +124,8 @@ def find_stars(a: np.ndarray) -> np.ndarray:
     if binning == 2:
         a = cv2.resize(a[: a.shape[0] // 2 * 2, : a.shape[1] // 2 * 2], None, fx=0.5, fy=0.5,
                        interpolation=cv2.INTER_AREA)
-    background = sep.Background(a, bw=64, bh=64)
-    if background.globalrms <= 0:
-        return np.empty((0, 3))
-    clean = a - background.back()
-    for threshold in (8.0, 30.0, 100.0):
-        try:
-            found = sep.extract(clean, threshold, err=background.globalrms, minarea=5)
-            break
-        except Exception:  # champ trop dense pour ce seuil
-            continue
-    else:
+    clean, found, _, _ = detect(a, [(8.0, 5), (30.0, 5), (100.0, 5)])
+    if found is None:
         return np.empty((0, 3))
     found = found[(found["a"] < 12) & (found["b"] > 0.4) & (found["b"] / found["a"] > 0.4)]
     found = found[np.argsort(-found["flux"])[:MAX_STARS]]

@@ -8,7 +8,7 @@ import numpy as np
 import sep
 
 from .fitsio import FitsImage
-from .register import odd_pixels
+from .register import detect, odd_pixels
 
 WINDOW = 2048  # les étoiles sont mesurées dans un carré central de cette taille
 
@@ -23,18 +23,10 @@ LIMITS = {
 def measure_array(a: np.ndarray) -> dict:
     """Taille des étoiles (HFD), nombre, allongement et fond de ciel d'une image mono."""
     a = np.ascontiguousarray(a, dtype=np.float32)
-    background = sep.Background(a, bw=64, bh=64)
-    result = {"stars": 0, "hfd": None, "round": None,
-              "sky": float(background.globalback), "noise": float(background.globalrms)}
-    if background.globalrms <= 0:
+    clean, found, sky, noise = detect(a, [(6.0, 6), (40.0, 9)])
+    result = {"stars": 0, "hfd": None, "round": None, "sky": sky, "noise": noise}
+    if found is None:
         return result
-    try:
-        found = sep.extract(a - background.back(), 6.0, err=background.globalrms, minarea=6)
-    except Exception:  # champ surchargé : sep abandonne ; on réessaie plus sévèrement
-        try:
-            found = sep.extract(a - background.back(), 40.0, err=background.globalrms, minarea=9)
-        except Exception:
-            return result
     # On ne garde que ce qui ressemble à une étoile non saturée
     ok = (found["flag"] == 0) & (found["a"] < 15) & (found["a"] > 0.6) & (found["b"] > 0.3)
     found = found[ok]
@@ -42,7 +34,7 @@ def measure_array(a: np.ndarray) -> dict:
     if len(found) < 5:
         return result
     bright = found[np.argsort(found["flux"])[-300:]]
-    radius, _ = sep.flux_radius(a - background.back(), bright["x"], bright["y"],
+    radius, _ = sep.flux_radius(clean, bright["x"], bright["y"],
                                 6.0 * bright["a"], 0.5, normflux=bright["flux"], subpix=5)
     radius = radius[np.isfinite(radius) & (radius > 0)]
     if len(radius):

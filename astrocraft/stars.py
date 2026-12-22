@@ -89,7 +89,7 @@ def patch(image: np.ndarray, hole: np.ndarray, rng) -> np.ndarray:
 
 def background(a: np.ndarray, box: int) -> np.ndarray:
     if native:
-        return native.background(np.ascontiguousarray(a, np.float32), box)
+        return native.background(np.ascontiguousarray(a, np.float32), box)[0]
     return sep.Background(a, bw=box, bh=box, fw=3, fh=3).back(dtype=np.float32)
 
 
@@ -100,7 +100,7 @@ def catalogue(a: np.ndarray, threshold: float):
     noise = pixel_noise(a)
     band, over = 1024, 64
     if native:
-        return native.catalogue(a, threshold, noise, band, over), noise
+        return native.catalogue(a, threshold, noise, band, over)[:, :6], noise
 
     def work(y):
         y0, y1 = max(0, y - over), min(h, y + band + over)

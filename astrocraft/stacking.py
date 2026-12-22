@@ -22,7 +22,7 @@ from .jobs import Job
 
 ORDER = ["Ha", "L", "RGB", "G", "R", "B", "OIII", "SII", "Mono"]  # choix de la référence
 VERSION = 11  # à augmenter si le résultat du calcul change : invalide le cache
-ANALYSIS = 9  # idem, quand la mesure de chaque pose change
+ANALYSIS = 10  # idem, quand la mesure de chaque pose change
 REJECTION = {"soft": (4.5, 4.0), "normal": (3.5, 3.0), "strong": (3.0, 2.4)}
 GRID = (12, 16)  # mesures du fond de ciel par pose
 
@@ -244,10 +244,13 @@ def mad(a: np.ndarray) -> float:
     return 1.4826 * float(np.median(np.abs(a - np.median(a))))
 
 
-def find_defects(frame: Frame) -> None:
-    """Remplit `odd` : pixels morts du capteur et pixels isolés de cette pose (fichier ouvert)."""
+def find_defects(frame: Frame) -> np.ndarray:
+    """Remplit `odd` : pixels morts du capteur et pixels isolés de cette pose (fichier ouvert).
+
+    Rend la pose entière corrigée, comme `Frame.read`, sans relire le fichier.
+    """
     if frame.image.channels != 1:
-        return
+        return frame.read(0, frame.image.height, 0, frame.image.width)
     raw = frame.calibration.apply(frame.image.read(), 0, 0)
     colours = bool(frame.pattern)
     if frame.stuck is not None and len(frame.stuck):
@@ -258,6 +261,8 @@ def find_defects(frame: Frame) -> None:
         frame.odd = where, np.concatenate([values, others])[first]
     else:
         frame.odd = register.odd_pixels(raw, colours)
+    raw.ravel()[frame.odd[0]] = frame.odd[1]
+    return demosaic(raw, frame.pattern) if colours else raw[None]
 
 
 # Ce que l'utilisateur accepte de corriger ; `keep` = zones laissées telles quelles, en pixels du
@@ -297,8 +302,7 @@ def analyse(frame: Frame) -> None:
     frame.open()
     try:
         h, w = frame.image.height, frame.image.width
-        find_defects(frame)
-        a = frame.read(0, h, 0, w)
+        a = find_defects(frame)
         frame.stars = register.find_stars(a[1] if len(a) == 3 else a[0])
         # Bruit : différence entre pixels voisins (insensible aux étoiles et à la nébuleuse)
         frame.noise = np.array([mad(c[::7, 4::9] - c[::7, 2::9][:, : c[::7, 4::9].shape[1]])

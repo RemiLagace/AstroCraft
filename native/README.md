@@ -1,7 +1,7 @@
 # Moteur compilé (essai)
 
-Alignement et rejet de l'empilement, retrait des étoiles, en Rust. Facultatif : sans ce module,
-`stacking.py` et `stars.py` font le même calcul avec NumPy et OpenCV. Seul le tirage du grain ajouté
+Lecture et analyse des photos, alignement et rejet, retrait des étoiles, en Rust. Facultatif : sans
+ce module, le même calcul se fait avec NumPy et OpenCV. Seul le tirage du grain ajouté
 sous les étoiles change. `ASTROCRAFT_NATIVE=0` force le calcul en Python.
 
 La détection des étoiles est celle de SEP, en C (dossier `sep/`) : il faut un compilateur C.

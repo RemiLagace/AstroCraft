@@ -9,6 +9,8 @@ pour attraper aussi les traînées qui ne traversent qu'une partie de l'image.
 import cv2
 import numpy as np
 
+from .engine import native
+
 COARSE = 1024  # plus grand côté, en pixels, de l'image où l'on cherche les droites
 MAX_TRAILS = 8  # au-delà, l'image est à rejeter, pas à réparer
 # Seuil en sigmas. Les alignements fortuits d'étoiles montent à 7,9 dans un champ très dense, et ils
@@ -198,6 +200,11 @@ def _join(half, first, out, shift):
 def _best_line(z: np.ndarray, known: np.ndarray, counts: dict):
     """Tronçon de droite le plus significatif (x0, y0, x1, y1) et ses sigmas, ou None."""
     img = cv2.resize(z, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
+    if native:
+        cover = cv2.resize(known, (img.shape[1], img.shape[0]), interpolation=cv2.INTER_AREA)
+        img *= 1 / max(float(np.std(img)), 1e-6)
+        found = native.best_line(img, cover, DOUBT)
+        return None if found is None else _place(img.shape, *found)
     if not counts:
         cover = cv2.resize(known, (img.shape[1], img.shape[0]), interpolation=cv2.INTER_AREA)
         for q, view in enumerate(_views(cover)):
@@ -228,16 +235,18 @@ def _best_line(z: np.ndarray, known: np.ndarray, counts: dict):
                     row, x = divmod(k, flat.shape[1])
                     s, b = divmod(row, total.shape[1])
                     found = q, size, s, top + b * size, x - margin
-    if found is None:
-        return None
-    q, size, s, v0, x = found
+    return None if found is None else _place(img.shape, *found, best)
+
+
+def _place(shape, q, size, s, v0, x, score):
+    """Tronçon trouvé dans l'orientation `q` -> (x0, y0, x1, y1) dans l'image, et ses sigmas."""
     u = np.array([x, x + s], dtype=float)
     v = np.array([v0, v0 + size - 1], dtype=float)
     if q & 1:
-        u = (img.shape[0] if q & 2 else img.shape[1]) - 1 - u
+        u = (shape[0] if q & 2 else shape[1]) - 1 - u
     if q & 2:
         u, v = v, u
-    return tuple((np.array([u[0], v[0], u[1], v[1]]) + 0.5) * 2 - 0.5), best
+    return tuple((np.array([u[0], v[0], u[1], v[1]]) + 0.5) * 2 - 0.5), score
 
 
 def _sizes(rows: int):

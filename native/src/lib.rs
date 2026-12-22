@@ -3,10 +3,13 @@
 
 mod background;
 mod combine;
+mod decode;
 mod detect;
 mod fill;
 mod grain;
 mod halo;
+mod lines;
+mod odd;
 mod simd;
 mod warp;
 
@@ -94,24 +97,24 @@ fn same(shapes: &[&[usize]]) -> PyResult<(usize, usize)> {
     Ok((first[0], first[1]))
 }
 
-/// Fond de ciel par cases de `size` pixels.
+/// Fond de ciel par cases de `size` pixels, niveau et bruit typiques.
 #[pyfunction]
 #[pyo3(name = "background")]
-fn sky_background<'py>(py: Python<'py>, a: PyReadonlyArray2<'py, f32>, size: usize) -> PyResult<Bound<'py, PyArray2<f32>>> {
+fn sky_background<'py>(py: Python<'py>, a: PyReadonlyArray2<'py, f32>, size: usize) -> PyResult<(Bound<'py, PyArray2<f32>>, f64, f64)> {
     let (height, width) = same(&[a.shape()])?;
     if size == 0 {
         return Err(bad("case vide"));
     }
     let out = PyArray2::<f32>::zeros(py, [height, width], false);
-    {
+    let (level, noise) = {
         let (a, mut out) = (a.as_slice()?, out.readwrite());
         let out = out.as_slice_mut()?;
-        py.detach(|| background::background(a, width, size, out));
-    }
-    Ok(out)
+        py.detach(|| background::background(a, width, size, out))
+    };
+    Ok((out, level, noise))
 }
 
-/// Étoiles détectées : une ligne par étoile (x, y, éclat, a, b, flux).
+/// Étoiles détectées : une ligne par étoile (x, y, éclat, a, b, flux, alertes).
 #[pyfunction]
 fn catalogue<'py>(py: Python<'py>, a: PyReadonlyArray2<'py, f32>, threshold: f32, noise: f64, band: usize, over: usize) -> PyResult<Bound<'py, PyArray2<f64>>> {
     let (_, width) = same(&[a.shape()])?;
@@ -120,7 +123,59 @@ fn catalogue<'py>(py: Python<'py>, a: PyReadonlyArray2<'py, f32>, threshold: f32
     }
     let a = a.as_slice()?;
     let found = py.detach(|| detect::catalogue(a, width, threshold, noise, band, over));
-    PyArray1::from_vec(py, found.concat()).reshape([found.len(), 6])
+    PyArray1::from_vec(py, found.concat()).reshape([found.len(), 7])
+}
+
+/// Étoiles d'une image sans fond, au premier des seuils que SEP accepte ; None si aucun.
+#[pyfunction]
+fn extract<'py>(py: Python<'py>, a: PyReadonlyArray2<'py, f32>, tries: Vec<(f32, i32)>, noise: f64) -> PyResult<Option<Bound<'py, PyArray2<f64>>>> {
+    let (_, width) = same(&[a.shape()])?;
+    let a = a.as_slice()?;
+    let found = py.detach(|| tries.iter().find_map(|&(level, area)| detect::extract(a, width, level, noise, area)));
+    found.map(|f| PyArray1::from_vec(py, f.concat()).reshape([f.len(), 7])).transpose()
+}
+
+/// Octets d'une image FITS, une ligne par ligne -> décimaux.
+#[pyfunction]
+#[pyo3(name = "decode")]
+fn decode_fits<'py>(py: Python<'py>, raw: PyReadonlyArray2<'py, u8>, bitpix: i32, scale: f32, zero: f32) -> PyResult<Bound<'py, PyArray2<f32>>> {
+    let kind = decode::Kind::from_bitpix(bitpix).ok_or_else(|| bad("BITPIX inconnu"))?;
+    let view = raw.as_array();
+    let (height, bytes) = view.dim();
+    if height == 0 || bytes == 0 || bytes % kind.bytes() != 0 || view.strides()[1] != 1 {
+        return Err(bad("lignes morcelées"));
+    }
+    let out = PyArray2::<f32>::zeros(py, [height, bytes / kind.bytes()], false);
+    {
+        let mut out = out.readwrite();
+        let out = out.as_slice_mut()?;
+        py.detach(|| decode::decode(view, kind, scale, zero, out));
+    }
+    Ok(out)
+}
+
+/// Pixels défectueux : positions à plat, valeurs de remplacement.
+#[pyfunction]
+fn odd_pixels<'py>(py: Python<'py>, a: PyReadonlyArray2<'py, f32>, colours: bool) -> PyResult<(Bound<'py, PyArray1<i64>>, Bound<'py, PyArray1<f32>>)> {
+    let (height, width) = same(&[a.shape()])?;
+    if height < 8 || width < 8 {
+        return Err(bad("image trop petite"));
+    }
+    let a = a.as_slice()?;
+    let (places, values) = py.detach(|| odd::odd(a, width, colours));
+    Ok((PyArray1::from_vec(py, places), PyArray1::from_vec(py, values)))
+}
+
+/// Droite la plus marquée : (orientation, longueur, décalage, ligne, x, note), ou None.
+#[pyfunction]
+fn best_line<'py>(py: Python<'py>, image: PyReadonlyArray2<'py, f32>, cover: PyReadonlyArray2<'py, f32>, least: f64) -> PyResult<Option<(usize, usize, usize, usize, i64, f64)>> {
+    let (height, width) = same(&[image.shape(), cover.shape()])?;
+    if height < 32 || width < 32 {
+        return Err(bad("image trop petite"));
+    }
+    let (image, cover) = (image.as_array(), cover.as_array());
+    let found = py.detach(|| lines::best_line(image, cover, least));
+    Ok(found.map(|f| (f.view, f.size, f.shift, f.row, f.x, f.score)))
 }
 
 /// Remplit les trous (`hole` non nul) à partir du voisinage.
@@ -186,6 +241,10 @@ fn astrocraft_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(clipped_mean, m)?)?;
     m.add_function(wrap_pyfunction!(sky_background, m)?)?;
     m.add_function(wrap_pyfunction!(catalogue, m)?)?;
+    m.add_function(wrap_pyfunction!(extract, m)?)?;
+    m.add_function(wrap_pyfunction!(decode_fits, m)?)?;
+    m.add_function(wrap_pyfunction!(odd_pixels, m)?)?;
+    m.add_function(wrap_pyfunction!(best_line, m)?)?;
     m.add_function(wrap_pyfunction!(fill_holes, m)?)?;
     m.add_function(wrap_pyfunction!(make_grain, m)?)?;
     m.add_function(wrap_pyfunction!(patch, m)?)?;

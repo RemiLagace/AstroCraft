@@ -18,7 +18,7 @@ photos ─► calibration ─► empilement ─► netteté ─► sans étoiles
 | `trails.py` | Traces de satellites |
 | `stacking.py` | Calibration, normalisation, rejet et moyenne |
 | `engine.py` | Charge le moteur compilé s'il est installé |
-| `native/` | Facultatif, en Rust : alignement et rejet (`stacking.py`), retrait des étoiles (`stars.py`) |
+| `native/` | Facultatif, en Rust : lecture (`fitsio.py`), étoiles et pixels défectueux (`register.py`), traînées (`trails.py`), alignement et rejet (`stacking.py`), retrait des étoiles (`stars.py`) |
 | `stars.py` | Netteté optique et retrait des étoiles |
 | `pipeline.py` | Graphe des étapes lourdes et cache |
 | `develop.py` | Étapes légères : aperçu, loupe 1:1 et export partagent le même code |

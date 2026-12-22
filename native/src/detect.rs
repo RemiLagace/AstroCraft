@@ -50,6 +50,8 @@ struct Catalog {
     flux: *mut f32,
     cpeak: *mut f32,
     peak: *mut f32,
+    places: [*mut i64; 4],
+    flag: *mut c_short,
 }
 
 extern "C" {
@@ -62,8 +64,8 @@ extern "C" {
     fn sep_catalog_free(catalog: *mut Catalog);
 }
 
-/// x, y, éclat, demi-axes a et b, flux ; None si le champ est trop dense à ce seuil.
-fn extract(a: &[f32], width: usize, threshold: f32, noise: f64) -> Option<Vec<[f64; 6]>> {
+/// x, y, éclat, demi-axes a et b, flux, alertes de SEP ; None si le champ est trop dense à ce seuil.
+pub fn extract(a: &[f32], width: usize, threshold: f32, noise: f64, minarea: i32) -> Option<Vec<[f64; 7]>> {
     let kernel = [1.0f32, 2.0, 1.0, 2.0, 4.0, 2.0, 1.0, 2.0, 1.0];
     let null = std::ptr::null();
     let image = Image {
@@ -89,7 +91,7 @@ fn extract(a: &[f32], width: usize, threshold: f32, noise: f64) -> Option<Vec<[f
     // SAFETY : les tailles décrivent `a` et `kernel`, que SEP ne fait que lire. Le catalogue, s'il
     // est rendu, a `nobj` éléments par colonne ; il est copié avant d'être libéré.
     unsafe {
-        let status = sep_extract(&image, threshold, RELATIVE, 4, kernel.as_ptr(), 3, 3, MATCHED,
+        let status = sep_extract(&image, threshold, RELATIVE, minarea, kernel.as_ptr(), 3, 3, MATCHED,
                                  32, 0.005, 1, 1.0, &mut catalog);
         if status != 0 || catalog.is_null() {
             return None;
@@ -98,7 +100,7 @@ fn extract(a: &[f32], width: usize, threshold: f32, noise: f64) -> Option<Vec<[f
         let out = (0..c.nobj as usize)
             .map(|i| {
                 [*c.x.add(i), *c.y.add(i), *c.peak.add(i) as f64, *c.a.add(i) as f64,
-                 *c.b.add(i) as f64, *c.flux.add(i) as f64]
+                 *c.b.add(i) as f64, *c.flux.add(i) as f64, *c.flag.add(i) as f64]
             })
             .collect();
         sep_catalog_free(catalog);
@@ -106,9 +108,9 @@ fn extract(a: &[f32], width: usize, threshold: f32, noise: f64) -> Option<Vec<[f
     }
 }
 
-pub fn catalogue(a: &[f32], width: usize, threshold: f32, noise: f64, band: usize, over: usize) -> Vec<[f64; 6]> {
+pub fn catalogue(a: &[f32], width: usize, threshold: f32, noise: f64, band: usize, over: usize) -> Vec<[f64; 7]> {
     let height = a.len() / width;
-    let bands: Vec<Vec<[f64; 6]>> = (0..height.div_ceil(band))
+    let bands: Vec<Vec<[f64; 7]>> = (0..height.div_ceil(band))
         .into_par_iter()
         .map(|n| {
             let y = n * band;
@@ -117,7 +119,7 @@ pub fn catalogue(a: &[f32], width: usize, threshold: f32, noise: f64, band: usiz
             let mut clean = vec![0.0f32; part.len()];
             background(part, width, 32, &mut clean);
             clean.iter_mut().zip(part).for_each(|(c, p)| *c = p - *c);
-            let found = [1.0, 4.0, 16.0].iter().find_map(|f| extract(&clean, width, threshold * f, noise));
+            let found = [1.0, 4.0, 16.0].iter().find_map(|f| extract(&clean, width, threshold * f, noise, 4));
             let (low, high) = (y as f64, (y + band) as f64);
             found
                 .unwrap_or_default()

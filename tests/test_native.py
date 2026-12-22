@@ -2,8 +2,9 @@
 
 import numpy as np
 import pytest
+from astropy.io import fits
 
-from astrocraft import stacking, stars
+from astrocraft import fitsio, register, stacking, stars, trails
 
 native = pytest.importorskip("astrocraft_native")
 
@@ -12,8 +13,8 @@ def both(monkeypatch, run):
     """Résultat de `run` avec le calcul en Python, puis avec le moteur compilé."""
     out = []
     for engine in (None, native):
-        monkeypatch.setattr(stacking, "native", engine)
-        monkeypatch.setattr(stars, "native", engine)
+        for module in (fitsio, register, stacking, stars, trails):
+            monkeypatch.setattr(module, "native", engine)
         out.append(run())
     return out
 
@@ -134,3 +135,77 @@ def test_grain_toujours_le_meme():
     a, b, c = (native.grain(300, 200, seed, layers) for seed in (1, 1, 2))
     np.testing.assert_array_equal(a, b)
     assert abs(np.corrcoef(a.ravel(), c.ravel())[0, 1]) < 0.03
+
+
+@pytest.mark.parametrize("kind", ["u1", "i2", "u2", "i4", "f4", "f8"])
+@pytest.mark.parametrize("order", ["TOP-DOWN", "BOTTOM-UP"])
+def test_lecture_identique(monkeypatch, tmp_path, kind, order):
+    """Tous les formats de pixels, dans les deux sens, en entier ou par morceau."""
+    rng = np.random.default_rng(5)
+    data = rng.uniform(0, 1 if kind[0] == "f" else 250, (60, 71)).astype(kind)
+    if kind[0] == "f":
+        data[3, 4], data[5, 6], data[7, 8] = np.nan, np.inf, -np.inf
+    path = tmp_path / "a.fits"
+    fits.PrimaryHDU(data, fits.Header({"ROWORDER": order})).writeto(path)
+
+    def run():
+        with fitsio.FitsImage(path) as im:
+            return im.read(), im.read(0, 7, 31, 5, 64)
+
+    for slow, fast in zip(*both(monkeypatch, run), strict=True):
+        np.testing.assert_array_equal(slow, fast)
+
+
+@pytest.mark.parametrize("colours", [False, True])
+@pytest.mark.parametrize("shape", [(200, 301), (133, 90)])
+def test_memes_pixels_defectueux(monkeypatch, colours, shape):
+    """Points chauds et froids, bords, coins et paires voisines compris."""
+    a = field(*shape, count=30)
+    rng = np.random.default_rng(6)
+    y, x = rng.integers(0, shape[0], 80), rng.integers(0, shape[1], 80)
+    a[y, x] += rng.choice([-0.09, 0.05, 0.4], 80).astype(np.float32)
+    for at in ((0, 0), (0, -1), (-1, 0), (-1, -1), (1, 40), (50, 1), (50, 2)):
+        a[at] += 0.3
+    slow, fast = both(monkeypatch, lambda: register.odd_pixels(a, colours))
+    assert len(slow[0]) > 40
+    np.testing.assert_array_equal(slow[0], fast[0])
+    np.testing.assert_array_equal(slow[1], fast[1])
+
+
+def test_memes_etoiles_pour_aligner(monkeypatch):
+    a = field(900, 1000)
+    slow, fast = both(monkeypatch, lambda: register.find_stars(a))
+    assert len(slow) > 100
+    np.testing.assert_allclose(slow, fast, rtol=1e-3, atol=1e-3)
+
+
+@pytest.mark.parametrize("line", [None, (0, 100, 900, 620), (700, 0, 300, 699), (200, 50, 520, 90),
+                                  (850, 650, 60, 80)])
+def test_memes_trainees(monkeypatch, line):
+    """Une traînée dans chacune des quatre orientations, entière ou courte, et aucune."""
+    a = field()
+    if line:
+        mark = np.zeros(a.shape, np.float32)
+        trails.cv2.line(mark, line[:2], line[2:], 1.0, 3)
+        a += 2.5 * NOISE * mark
+    slow, fast = both(monkeypatch, lambda: trails.find_trails(a))
+    assert len(slow) == (line is not None)
+    np.testing.assert_allclose(slow, fast, atol=0.01)
+
+
+def test_photo_corrigee_sans_relecture(monkeypatch, tmp_path):
+    """`find_defects` rend la même image que la relecture du fichier avec ses corrections."""
+    a = field(200, 300, count=30)
+    a[40, 50] = a[41, 120] = 0.9
+    for bayer in (None, "RGGB"):
+        header = fits.Header({"ROWORDER": "TOP-DOWN"})
+        if bayer:
+            header["BAYERPAT"] = bayer
+        path = tmp_path / f"{bayer}.fits"
+        fits.PrimaryHDU(a, header).writeto(path)
+        frame = stacking.Frame({"path": str(path)}, stacking.Calibration(), stuck=np.array([700]))
+        frame.open()
+        whole = stacking.find_defects(frame)
+        assert len(whole) == (3 if bayer else 1)
+        np.testing.assert_array_equal(whole, frame.read(0, 200, 0, 300))
+        frame.close()

@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 from astropy.io import fits
 
+from .engine import native
 from .library import image_hdu
 
 
@@ -52,6 +53,15 @@ class FitsImage:
         plane = self._data[channel]
         if self._flip:
             plane = plane[::-1]
+        if native and step == 1:
+            part = plane[y0:y1, x0:x1]
+            if part.size and part.strides[1] == part.itemsize:
+                kind = part.dtype
+                part = part.astype(kind.newbyteorder(">"), copy=False)
+                bits = kind.itemsize * (-8 if kind.kind == "f" else 8)
+                if kind.kind in "if" or kind == np.uint8:
+                    return native.decode(part.view(np.uint8), bits, self._scale * self._unit,
+                                         self._zero * self._unit)
         out = np.array(plane[y0:y1:step, x0:x1:step], dtype=np.float32)  # copie native
         out *= self._scale * self._unit
         out += self._zero * self._unit
