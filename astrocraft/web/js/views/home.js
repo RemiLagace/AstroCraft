@@ -100,12 +100,12 @@ export function pickFolder(done, title = t('browse.title')) {
     try {
       await read(path);
     } catch (e) {
-      await open(null, errorText(e));
+      if (here.path === path) await open(null, errorText(e));
       return;
     } finally {
       choose.disabled = false;
     }
-    if (!box.open) return; // fenêtre fermée pendant l'attente
+    if (!box.open || here.path !== path) return; // fenêtre fermée, ou autre dossier ouvert entre-temps
     localStorage.setItem('folder', path);
     box.close();
     done(path);
