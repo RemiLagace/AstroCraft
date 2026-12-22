@@ -1,0 +1,65 @@
+# AstroCraft
+
+*[Version française](README.md)*
+
+Astrophotography from A to Z in a single free program, made for beginners:
+**capture → sort → stack → enhance → share**.
+
+AstroCraft has its own engine: it does not need Siril, PixInsight or any other astronomy software.
+Everything happens on your computer, and your original files are never modified.
+
+## Getting started
+
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/), which installs the rest.
+
+```
+uv run astrocraft
+```
+
+The interface opens in your browser. There are three ways to begin: a folder of FITS photos, a
+telescope, or the simulated telescope to try it without any equipment.
+
+## What it does
+
+- **Sort**: recognises photos, darks, flats and bias frames; spots blurred, cloudy or shaken photos.
+- **Correct**: picks the darks, flats and bias frames that suit each photo and explains why a file was
+  not used. Repairs hot pixels, dead pixels and dead columns, circles them on the photo, and lets
+  you refuse a correction.
+- **Stack**: aligns the stars (rotation and meridian flip included) and rejects satellites and planes
+  **pixel by pixel**: the rest of the photo is kept. Every trail can be checked and refused.
+- Flattens uneven glows: a circle protects your nebula, the rest of the sky is corrected.
+- Searches and downloads public images from real observatories (Las Cumbres, Hubble, James Webb, DSS).
+- Spots clouds that cover only part of a photo, and removes only that part.
+- **Enhance**: optical sharpening, noise reduction and star separation, palettes (Hubble, bicolour,
+  natural, your own mix), cropping with rotation.
+- **Go back without redoing everything**: each step has its preview, and only the steps that depend on
+  a changed setting are recalculated.
+- **Share**: JPEG, PNG, 16-bit TIFF, or wallpaper (iPhone, computer...). Every image carries its **recipe**: with the raw photos, it can
+  remake the image. It contains neither your folders nor your location.
+- **Control a telescope** through Alpaca (ASCOM) or INDI, with protection against the Sun.
+
+## What has been tried, and what has not
+
+| | Status |
+|---|---|
+| Photos from Seestar S50 and S30 Pro, Dwarf mini, Stellina, ASIAIR + ASI533, mono cameras | Tried with real public files |
+| Alpaca and INDI control | Tried with the official simulators only, **never on a real telescope** |
+| Windows and macOS | Not tried yet (developed on Linux) |
+
+The first time you use a real telescope, stay beside it and keep the stop button within reach.
+**Never point a telescope at the Sun without a solar filter.**
+
+## Contributing
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (in French): how the program is built, and how to add a
+  language, a palette, a step or a telescope.
+- [docs/API.md](docs/API.md) (in French): the contract between the server and the interface.
+
+```
+uv run pytest
+uv run ruff check .
+```
+
+## Licence
+
+[GPL-3.0 or later](LICENSE).

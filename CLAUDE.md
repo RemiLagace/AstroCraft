@@ -1,0 +1,70 @@
+# AstroCraft
+
+Astrophotographie de A à Z (capturer, trier, empiler, embellir, partager), libre et pensée pour un
+débutant complet. Serveur Python local (FastAPI, `127.0.0.1` seulement) et interface web en modules
+ES, sans étape de compilation.
+
+À lire avant de modifier le code : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (rôle de chaque fichier,
+comment ajouter une langue, une palette, une étape, un télescope) et [docs/API.md](docs/API.md) (contrat
+entre serveur et interface).
+
+## Commandes
+
+```
+uv run astrocraft                          # http://127.0.0.1:8642/ ; --port, --no-browser
+uv run pytest tests/test_pipeline.py -k melange
+uv run pytest                              # tout : quelques minutes
+uv run ruff check .                        # lignes de 100 caractères au plus
+```
+
+Les projets sont dans `~/AstroCraft`, ou dans `$ASTROCRAFT_HOME`. Pour développer, toujours travailler
+à part, jamais dans les projets de l'utilisateur :
+
+```
+ASTROCRAFT_HOME=$PWD/.devdata uv run astrocraft --port 8655 --no-browser
+```
+
+## Choix du projet
+
+- **Indépendant** : aucun appel à Siril, PixInsight, AstroWizard ou autre logiciel d'astronomie.
+  Algorithmes classiques, sans modèle d'IA à télécharger.
+- **Simple d'abord** : peu de réglages, de bonnes valeurs par défaut, des mots courants. Chaque réglage a
+  une phrase d'aide.
+- **Rien n'est refait pour rien** : changer un réglage ne recalcule que ce qui en dépend.
+- **L'utilisateur garde la main** : une correction automatique (pixels, traces, nuages) se montre sur la
+  photo et peut être refusée.
+- Licence GPL-3.0 ou ultérieure : n'ajouter que des dépendances et du code compatibles.
+
+## Règles
+
+- Commentaires, docstrings et noms de tests en français ; noms de variables et de fonctions en anglais.
+- Aucun texte visible dans le code : il va dans `web/locales/fr.json` **et** `en.json`. Le serveur
+  n'envoie que des codes (`UserError("code", **params)`).
+- Un calcul change ? Augmenter sa version, sinon d'anciens résultats restent dans le cache :
+  `VERSION` et `ANALYSIS` (`stacking.py`), `OPTICS_VERSION` et `STARLESS_VERSION` (`pipeline.py`).
+  `VERSION` de `develop.py` n'invalide aucun cache : elle signale dans la recette que le rendu a changé.
+- Les photos originales ne sont jamais modifiées. Une recette ne contient ni dossier ni position GPS.
+- Une route ou un champ changé se reporte dans `docs/API.md` ; une nouveauté visible, dans `README.md` et
+  `README.en.md`.
+
+## Pièges déjà rencontrés
+
+- **Aperçu et export doivent avoir les mêmes couleurs.** L'aperçu, réduit, n'a presque pas de bruit ; la
+  pleine taille en a beaucoup. Couper les valeurs négatives ou prendre un maximum avant la réduction du
+  bruit teinte le ciel à l'export. Toujours comparer les deux sur de vraies photos.
+- **Même hasard dans tous les filtres = points colorés.** Le grain ajouté sous les étoiles retirées doit
+  différer d'un filtre à l'autre.
+- **Sens des lignes FITS.** Sans `ROWORDER`, certains appareils et services ne suivent pas la convention, et
+  l'image sort en miroir. Vérifier avec un relevé du ciel avant d'ajouter un cas à `fitsio.bottom_up`.
+- **Retrait des étoiles** : le vérifier sur l'image entière, près d'une étoile saturée et dans un amas
+  serré ; un petit extrait cache des défauts.
+- **« Mon mélange »** (`CUSTOM`) part du rendu exact de la palette `base` et n'y ajoute que des écarts. Une
+  nouvelle palette doit avoir ses parts dans `palette_mix`.
+
+## Vérifier
+
+- Un correctif vient avec un test qui échoue sur l'ancien code.
+- Les tests fabriquent leurs photos (`tests/synth.py`). Ils ne remplacent pas un essai sur de vrais FITS.
+- Un changement d'interface se regarde dans un navigateur, en français et en anglais, sans erreur dans
+  la console.
+- Jamais essayé : un vrai télescope, Windows, macOS. Ne pas laisser croire le contraire.

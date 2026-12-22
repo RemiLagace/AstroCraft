@@ -1,0 +1,66 @@
+# AstroCraft
+
+*[English version](README.en.md)*
+
+L'astrophotographie de A à Z dans un seul logiciel libre, pensé pour les débutants :
+**capturer → trier → empiler → embellir → partager**.
+
+AstroCraft a son propre moteur : il n'a besoin ni de Siril, ni de PixInsight, ni d'aucun autre
+logiciel d'astronomie. Tout se passe sur votre ordinateur, et vos fichiers originaux ne sont
+jamais modifiés.
+
+## Démarrer
+
+Il faut [uv](https://docs.astral.sh/uv/getting-started/installation/), qui installe le reste.
+
+```
+uv run astrocraft
+```
+
+L'interface s'ouvre dans le navigateur. Trois façons de commencer : un dossier de photos FITS, un
+télescope, ou le télescope simulé pour essayer sans matériel.
+
+## Ce que fait AstroCraft
+
+- **Trier** : reconnaît photos, darks, flats et bias ; repère les photos floues, voilées ou bougées.
+- **Corriger** : choisit les darks, flats et bias qui vont avec chaque photo, et explique pourquoi un
+  fichier n'a pas servi. Répare les points chauds, les pixels
+  morts et les colonnes mortes, les entoure sur la photo, et vous laisse refuser une correction.
+- **Empiler** : aligne les étoiles (rotation et retournement au méridien compris) et rejette satellites
+  et avions **pixel par pixel** : le reste de la photo est gardé. Chaque trace se vérifie et peut être refusée.
+- Aplanit les lueurs irrégulières : un cercle protège votre nébuleuse, le reste du ciel est corrigé.
+- Cherche et télécharge des images publiques de vrais observatoires (Las Cumbres, Hubble, James Webb, DSS).
+- Repère les nuages qui ne couvrent qu'une partie d'une photo, et ne retire que cette partie.
+- **Embellir** : netteté optique, réduction du bruit et séparation des étoiles, palettes (Hubble,
+  bicolore, naturelle, votre propre mélange), recadrage avec rotation.
+- **Revenir en arrière sans tout refaire** : chaque étape a son aperçu, et seules les étapes qui
+  dépendent d'un réglage modifié sont recalculées.
+- **Partager** : JPEG, PNG, TIFF 16 bits, ou fond d'écran (iPhone, ordinateur...). Chaque image contient sa **recette** : avec les photos
+  brutes, elle permet de refaire l'image. Elle ne contient ni vos dossiers ni votre position.
+- **Piloter un télescope** par Alpaca (ASCOM) ou INDI, avec protection contre le Soleil.
+
+## Ce qui a été essayé, et ce qui ne l'a pas été
+
+| | État |
+|---|---|
+| Photos de Seestar S50 et S30 Pro, Dwarf mini, Stellina, ASIAIR + ASI533, caméras mono | Essayées avec de vrais fichiers publics |
+| Pilotage Alpaca et INDI | Essayé avec les simulateurs officiels seulement, **jamais sur un vrai télescope** |
+| Windows et macOS | Pas encore essayés (développé sous Linux) |
+
+Au premier essai sur un vrai télescope, restez à côté et gardez le bouton d'arrêt à portée de main.
+**Ne pointez jamais un télescope vers le Soleil sans filtre solaire.**
+
+## Participer
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) : comment le logiciel est construit, comment ajouter
+  une langue, une palette, une étape ou un télescope.
+- [docs/API.md](docs/API.md) : le contrat entre le serveur et l'interface.
+
+```
+uv run pytest
+uv run ruff check .
+```
+
+## Licence
+
+[GPL-3.0 ou ultérieure](LICENSE).
