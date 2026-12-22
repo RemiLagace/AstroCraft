@@ -64,7 +64,8 @@ def test_protocol_stream():
         b'<setNumberVector device="M" name="N" state="Busy"><oneNumber name="A">2</oneNumber>'
         b"</setNumberVector>")
     server = socket.create_server(("127.0.0.1", 0))
-    done = threading.Event()
+    seen, done = threading.Event(), threading.Event()
+    end = stream.index(b"<delProperty")
 
     def serve():
         peer, _ = server.accept()
@@ -72,12 +73,15 @@ def test_protocol_stream():
             peer.recv(1000)
             for i in range(0, 700, 7):
                 peer.sendall(stream[i : i + 7])
-            peer.sendall(stream[700:])
+            peer.sendall(stream[700:end])
+            seen.wait(5)  # supprimée aussitôt, la propriété T pourrait passer inaperçue
+            peer.sendall(stream[end:])
             done.wait(5)
 
     threading.Thread(target=serve, daemon=True).start()
     c = indi.Client("127.0.0.1", server.getsockname()[1])
     assert c.wait(lambda: ("M", "T") in c.vectors, 3)
+    seen.set()
     assert c.wait(lambda: (v := c.vectors.get(("M", "N"))) and v.state == "Busy", 3)
     n = c.get("M", "N")
     assert n.values["A"] == 2 and n.limits["A"] == (0, 9) and c.get("M", "T") is None
