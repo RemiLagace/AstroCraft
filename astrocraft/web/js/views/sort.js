@@ -191,10 +191,16 @@ function tile(frame) {
   const state = h('button.keep', { type: 'button', onclick: () => setKeep([frame.id], !tiles.get(frame.id).frame.keep) });
   const el = h('article.tile',
     h('button.thumb', { type: 'button', onclick: () => enlarge(frame.id), 'aria-label': t('sort.enlarge', { name: frame.name }) }, img, reason),
-    h('div.tile-foot', h('span.name', { title: frame.name }, frame.name), state));
+    h('div.tile-foot', shortName(frame.name), state));
   tiles.set(frame.id, { el, frame, state, reason });
   paint(frame);
   return el;
+}
+
+/** Les photos d'une série commencent pareil : un nom trop long perd son milieu, jamais sa fin. */
+function shortName(name) {
+  const stem = name.replace(/\.(fits?|fts)(\.fz|\.gz)?$/i, '');
+  return h('span.name', { title: name }, h('span', stem.slice(0, -12)), h('span', stem.slice(-12)));
 }
 
 function paint(frame) {

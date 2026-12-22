@@ -75,11 +75,14 @@ export function pickFolder(done, title = t('browse.title')) {
 
   async function open(path) {
     const next = await attempt(() => get(`browse?path=${encodeURIComponent(path ?? '')}`));
-    if (!next) return;
+    if (!next) {
+      if (!here && path) await open(null); // le dernier dossier choisi était sur une clé retirée
+      return;
+    }
     here = next;
     shortcuts.replaceChildren(...here.shortcuts.map((s) => h('button', {
       type: 'button', class: s.path === here.path ? 'on' : '', onclick: () => open(s.path),
-    }, icon('folder', 17), label('browse', s.code))));
+    }, icon(s.name ? 'drive' : 'folder', 17), h('span', s.name ?? label('browse', s.code)))));
     where.replaceChildren(iconButton('up', t('browse.up'), () => open(here.parent), { disabled: !here.parent }),
       h('span', { title: here.path }, h('bdi', here.path)));
     folders.replaceChildren(...here.folders.map((f) => h('li', h('button', {

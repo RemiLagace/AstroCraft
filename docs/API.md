@@ -16,8 +16,9 @@ qui reçoit le fichier brut avec `application/octet-stream`).
 - `POST /api/quit` : annule la tâche en cours, déconnecte le télescope et ferme le programme.
 - `GET /api/settings`, `PUT /api/settings` : `{language, night, latitude, longitude, indi_host, indi_port, auto_quit}`
   (`null` = non réglé). PUT partiel accepté, renvoie l'objet complet.
-- `GET /api/browse?path=` → `{path, parent, folders: [{name, path}], fits, shortcuts: [{code, path}]}`
-  (`fits` = nombre de FITS directement dans le dossier ; codes de raccourci : `home, pictures, downloads, captures`).
+- `GET /api/browse?path=` → `{path, parent, folders: [{name, path}], fits, shortcuts: [{code, path, name?}]}`
+  (`fits` = nombre de FITS directement dans le dossier ; codes de raccourci : `home, pictures, downloads, captures`,
+  et `drive` pour chaque clé USB ou autre disque, avec son nom dans `name`).
 - `GET /api/job` → tâche courante ou `null` :
   `{id, kind, project, state: running|done|error|cancelled, progress: 0..1, step: {code, params}, error, result}`.
   `kind` : `scan | build | export | archives`. `POST /api/job/cancel`.

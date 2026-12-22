@@ -226,9 +226,10 @@ dialog::backdrop { background: rgb(0 0 0 / .65); }
 .dialog-head h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .browse { display: grid; grid-template-columns: 210px 1fr; height: min(520px, 74vh); border-top: 1px solid var(--line); }
 .browse > div:last-child { display: grid; grid-template-rows: auto 1fr auto; min-width: 0; min-height: 0; }
-.shortcuts { padding: 12px 8px; border-right: 1px solid var(--line); background: var(--bg); }
+.shortcuts { overflow: auto; padding: 12px 8px; border-right: 1px solid var(--line); background: var(--bg); }
 .shortcuts button, .folders button { display: flex; gap: 10px; align-items: center; width: 100%; padding: 9px 12px; border: 0; border-radius: 6px; background: none; text-align: left; }
 .shortcuts button:hover, .folders button:hover { background: var(--hover); }
+.shortcuts span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shortcuts .on { background: var(--accent-soft); }
 .shortcuts .icon, .folders .icon { color: var(--muted); }
 .where { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
@@ -326,7 +327,9 @@ main > .panel { margin-block: 0 14px; }
 .reason { position: absolute; left: 6px; bottom: 6px; max-width: calc(100% - 12px); padding: 2px 8px; border-radius: 4px; background: rgb(0 0 0 / .8); color: var(--text); font-size: 13px; }
 .reason:empty { display: none; }
 .tile-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 5px 5px 10px; }
-.name { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name { display: flex; min-width: 0; font-size: 12px; color: var(--muted); white-space: pre; }
+.name span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.name span:last-child { flex: none; }
 .keep { display: inline-flex; align-items: center; gap: 5px; flex: none; min-height: 30px; padding: 2px 9px; border: 1px solid transparent; border-radius: 6px; background: none; font-size: 13px; color: var(--accent); }
 .keep:hover { background: var(--hover); }
 .tile.aside .thumb img { opacity: .38; }
@@ -534,6 +537,10 @@ dialog.full { width: 96vw; height: 94vh; max-height: 94vh; }
 .recipe { display: grid; gap: 10px; justify-items: start; padding-top: 20px; border-top: 1px solid var(--line); font-size: 14px; }
 
 /* ---------------------------------------------------------------- tablette */
+/* Petit écran d'ordinateur : le nom des palettes doit se voir sans défiler */
+@media (max-height: 760px) and (min-width: 901px) {
+  .palettes .sample { aspect-ratio: 5 / 2; }
+}
 @media (max-width: 1180px) {
   .brand span { display: none; }
   #top li a { padding: 0 9px; }

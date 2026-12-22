@@ -108,5 +108,5 @@ def test_errors_are_translated():
     codes |= set(re.findall(r"\"code\": \"(\w+)\"", source))
     codes |= set(re.findall(r"\"((?:invalid|no)_\w+|\w+_(?:failed|lost|busy))\"", source))
     codes |= {"no_mount", "no_camera", "no_focuser", "offline", "unknown"}
-    codes -= {"starting"}  # étape d'une tâche, pas une erreur
+    codes -= {"starting", "drive"}  # étape d'une tâche, raccourci de dossier : pas des erreurs
     assert not sorted(c for c in codes if f"err.{c}" not in ENGLISH)

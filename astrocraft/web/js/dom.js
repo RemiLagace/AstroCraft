@@ -40,6 +40,7 @@ export function svg(tag, attrs = {}, ...children) {
 
 const ICONS = {
   folder: 'M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  drive: 'M5 5h14l2 9v5H3v-5zM3 14h18M17 16.5h.01',
   telescope: 'M3 13.5 16.5 6l2.5 4.5L5.5 18zM16.5 6l2-1.2 2.6 4.6L19 10.5M11 15l-3 6M11.5 14.7 16 21M11 15v6',
   simulator: 'M3 5h18v11H3zM8 20h8M12 16v4M8 11.5l1.5-1.5M14.5 8.5h.01M12 12h.01M16 12.5h.01',
   archive: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 2.500 4 5.500 4 9s-1 6.500-4 9c-3-2.500-4-5.500-4-9s1-6.500 4-9',

@@ -17,6 +17,7 @@ photos ─► calibration ─► empilement ─► netteté ─► sans étoiles
 | `register.py` | Étoiles, pixels défectueux, alignement par triangles |
 | `trails.py` | Traces de satellites |
 | `stacking.py` | Calibration, normalisation, rejet et moyenne |
+| `drives.py` | Clés USB et autres disques, selon le système |
 | `presence.py` | Ferme AstroCraft quelques minutes après le dernier onglet |
 | `engine.py` | Charge le moteur compilé s'il est installé |
 | `packaging/` | Exécutable : recette PyInstaller, licences, AppImage pour Linux (`linux/build.sh`), zip pour Windows (`windows/build.ps1`) et app pour macOS (`macos/build.sh`). `check.py` : vérification complète sur un système |

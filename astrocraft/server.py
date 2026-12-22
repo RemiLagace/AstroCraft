@@ -23,6 +23,7 @@ from . import (
     archives,
     defects,
     develop,
+    drives,
     library,
     pipeline,
     quality,
@@ -216,6 +217,7 @@ def browse(path: str = ""):
         ("pictures", Path.home() / "Images"), ("downloads", Path.home() / "Downloads"),
         ("downloads", Path.home() / "Téléchargements"), ("captures", store.root),
     ) if p.is_dir()]
+    shortcuts += [{"code": "drive", **d} for d in drives.drives()]
     return {"path": str(here), "parent": str(here.parent) if here.parent != here else None,
             "folders": sorted(folders, key=lambda f: f["name"].lower()), "fits": count,
             "shortcuts": shortcuts}
