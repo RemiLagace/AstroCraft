@@ -17,6 +17,8 @@ import numpy as np
 import sep
 from scipy.optimize import nnls
 
+from .engine import native
+
 PSF = 31  # côté du carré où la forme des étoiles est mesurée, halo compris
 TILE, PAD = 768, 48
 
@@ -43,8 +45,15 @@ def grain_sizes(a: np.ndarray, sel=None) -> np.ndarray:
     return np.array(out)
 
 
-def grain_like(a: np.ndarray, hole: np.ndarray, rng) -> np.ndarray:
-    """Grain artificiel de même force et de même finesse que celui du ciel de l'image.
+def grain_layer(shape, sigma: float, rng) -> np.ndarray:
+    if native:
+        return native.grain(*shape, int(rng.integers(2**63)), [(sigma, 1.0)])
+    g = rng.standard_normal(shape, np.float32)
+    return cv2.GaussianBlur(g, (0, 0), sigma) if sigma else g
+
+
+def grain_recipe(a: np.ndarray, hole: np.ndarray, rng) -> list[tuple[float, float]]:
+    """Couches (flou, force) d'un grain de même force et de même finesse que celui du ciel.
 
     L'alignement des poses lie chaque pixel à ses voisins. Un grain sans ce lien paraît plus dur,
     et la réduction du bruit, réglée sur le vrai, le laisserait en petits points.
@@ -56,22 +65,31 @@ def grain_like(a: np.ndarray, hole: np.ndarray, rng) -> np.ndarray:
         clear = None
     wanted = grain_sizes(a[box], clear)
     # Mélange de grains fin, moyen et gros qui redonne les trois mesures
-    blurs = (0, 0.7, 1.5)
-
-    def layer(shape, sigma):
-        g = rng.standard_normal(shape, np.float32)
-        return cv2.GaussianBlur(g, (0, 0), sigma) if sigma else g
-
-    parts = np.column_stack([grain_sizes(layer((512, 512), s)) for s in blurs])
+    blurs = (0.0, 0.7, 1.5)
+    parts = np.column_stack([grain_sizes(grain_layer((512, 512), s, rng)) for s in blurs])
     share, _ = nnls(parts / wanted[:, None], np.ones(3))
-    out = np.zeros((h, w), np.float32)
-    for sigma, part in zip(blurs, share, strict=True):
-        if part > 0:
-            out += np.float32(np.sqrt(part)) * layer((h, w), sigma)
-    return out
+    return [(sigma, float(np.sqrt(part))) for sigma, part in zip(blurs, share, strict=True)
+            if part > 0]
+
+
+def patch(image: np.ndarray, hole: np.ndarray, rng) -> np.ndarray:
+    """Remplace les trous (`hole` = 1) par leur entourage, avec le même grain et un bord doux."""
+    filled = native.fill(image, hole) if native else fill(image, hole > 0)
+    layers = grain_recipe(filled, hole > 0, rng)
+    if native:  # tout se fait sur place, bande par bande
+        native.patch(image, hole, int(rng.integers(2**63)), layers, filled)
+        return filled
+    # Grain identique autour et dedans, sinon chaque étoile laisse une tache lisse
+    for sigma, force in layers:
+        filled += np.float32(force) * grain_layer(image.shape, sigma, rng)
+    soft = cv2.GaussianBlur(hole.astype(np.float32), (0, 0), 0.8)
+    soft[hole > 0] = 1
+    return image + soft * (filled - image)
 
 
 def background(a: np.ndarray, box: int) -> np.ndarray:
+    if native:
+        return native.background(np.ascontiguousarray(a, np.float32), box)
     return sep.Background(a, bw=box, bh=box, fw=3, fh=3).back(dtype=np.float32)
 
 
@@ -81,6 +99,8 @@ def catalogue(a: np.ndarray, threshold: float):
     a = np.ascontiguousarray(a)
     noise = pixel_noise(a)
     band, over = 1024, 64
+    if native:
+        return native.catalogue(a, threshold, noise, band, over), noise
 
     def work(y):
         y0, y1 = max(0, y - over), min(h, y + band + over)
@@ -387,26 +407,31 @@ def remove_stars(a: np.ndarray, report=lambda p: None) -> np.ndarray:
         huge = [(x, y, giant_reach(a, x, y, size)) for x, y, size in giant]
         if turn == 0:
             brightest = np.argsort(-found[:, 2])[:400]
-            for i in brightest[found[brightest, 2] > 150 * noise0]:
+            brightest = brightest[found[brightest, 2] > 150 * noise0]
+            plain = None
+            if native and len(brightest):
+                plain = native.halo_radii(result, sky, found[brightest, :3].tolist(), noise0)
+            for n, i in enumerate(brightest):
                 x, y = found[i, :2]
                 # Dans un amas, au contraire, les étoiles serrées s'effacent avec leur lueur commune
                 beside = any(np.hypot(x - gx, y - gy) < 3 * r for gx, gy, r in huge)
-                measure = halo_beside_giant if beside else halo_radius
-                radius[i] = max(radius[i], measure(result, sky, *found[i, :3], noise0))
+                if plain and not beside:
+                    halo = plain[n]
+                else:
+                    measure = halo_beside_giant if beside else halo_radius
+                    halo = measure(result, sky, *found[i, :3], noise0)
+                radius[i] = max(radius[i], halo)
+        del sky
         hole = np.zeros((h, w), np.uint8)
         for x, y, r in huge:
             cv2.circle(hole, (int(round(x)), int(round(y))), r, 1, -1)
         for (x, y), r in zip(found[:, :2], radius, strict=True):
             cv2.circle(hole, (int(round(x)), int(round(y))), int(r), 1, -1)
         if turn == 1:  # points isolés (résidus d'étoiles, pixels défectueux), clairs ou sombres
-            odd = np.abs(result - cv2.medianBlur(result, 5)) > 4.5 * noise0
-            hole |= cv2.dilate(odd.astype(np.uint8), np.ones((3, 3), np.uint8))
-        hole = hole.astype(bool)
-        filled = fill(result, hole)
-        # Grain identique autour et dedans, sinon chaque étoile laisse une tache lisse
-        filled += grain_like(np.where(hole, filled, result), hole, rng)
-        soft = cv2.GaussianBlur(hole.astype(np.float32), (0, 0), 0.8)
-        soft[hole] = 1
-        result = result + soft * (filled - result)
+            gap = cv2.absdiff(result, cv2.medianBlur(result, 5))
+            odd = cv2.compare(gap, 4.5 * noise0, cv2.CMP_GT) & 1
+            del gap
+            hole |= cv2.dilate(odd, np.ones((3, 3), np.uint8))
+        result = patch(result, hole, rng)
         report(0.5 + 0.5 * turn)
     return result

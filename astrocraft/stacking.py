@@ -15,16 +15,10 @@ import cv2
 import numpy as np
 
 from . import clouds, register, trails
+from .engine import native
 from .errors import UserError
 from .fitsio import FitsImage
 from .jobs import Job
-
-try:  # boucles compilées, facultatives : sans elles, le même calcul se fait en NumPy et OpenCV
-    import astrocraft_native as native
-except ImportError:
-    native = None
-if os.environ.get("ASTROCRAFT_NATIVE") == "0":
-    native = None
 
 ORDER = ["Ha", "L", "RGB", "G", "R", "B", "OIII", "SII", "Mono"]  # choix de la référence
 VERSION = 11  # à augmenter si le résultat du calcul change : invalide le cache
