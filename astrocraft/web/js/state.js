@@ -1,7 +1,7 @@
 // État partagé et surveillance de la tâche en cours et du télescope.
 import { get, post, put, patch, attempt } from './api.js';
 
-export const S = { info: null, settings: {}, project: null, frames: null, job: null, rig: null, lastBuild: {} };
+export const S = { closed: false, info: null, settings: {}, project: null, frames: null, job: null, rig: null, lastBuild: {} };
 
 const listeners = new Set();
 export const listen = (fn) => listeners.add(fn);
@@ -106,6 +106,7 @@ export const cancelJob = () => attempt(() => post('job/cancel'));
 
 let rigTimer = null;
 export async function pollRig() {
+  if (S.closed) return;
   clearTimeout(rigTimer);
   const before = S.rig;
   let next;

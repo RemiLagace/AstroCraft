@@ -1,5 +1,6 @@
 """Serveur local : relie l'interface web au moteur. Contrat : docs/API.md."""
 
+import asyncio
 import base64
 import json
 import mimetypes
@@ -13,7 +14,7 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from . import (
@@ -29,17 +30,19 @@ from . import (
 )
 from .errors import UserError
 from .jobs import Job, JobRunner
+from .presence import Presence
 from .project import Project, ProjectStore, home, slugify, write_json
 from .rig.manager import RigManager
 
 WEB = Path(__file__).parent / "web"
 SETTINGS = {"language": None, "night": False, "latitude": None, "longitude": None,
-            "indi_host": "localhost", "indi_port": 7624}
+            "indi_host": "localhost", "indi_port": 7624, "auto_quit": True}
 CSP = ("default-src 'self'; img-src 'self' blob: data:; object-src 'none'; "
        "base-uri 'none'; frame-ancestors 'none'")
 
 store = ProjectStore()
 jobs = JobRunner()
+presence = Presence()
 _settings_lock = threading.Lock()
 
 
@@ -89,6 +92,7 @@ async def guard(request: Request, call_next):
             refused = True
     if refused:
         return JSONResponse({"error": {"code": "forbidden", "params": {}}}, 403)
+    presence.touch()
     response = await call_next(request)
     response.headers["Content-Security-Policy"] = CSP
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -119,7 +123,47 @@ def info():
         except ValueError:
             continue
         locales.append({"code": path.stem, "name": name})
-    return {"version": __version__, "locales": locales, "home": str(home())}
+    return {"version": __version__, "locales": locales, "home": str(home()),
+            "quit": hasattr(app.state, "quit"),
+            "auto_quit": getattr(app.state, "auto_quit", False)}
+
+
+@app.get("/api/presence")
+async def stay():
+    """Connexion gardée ouverte par la page affichée ; elle tombe quand l'onglet se ferme."""
+    async def beat():
+        presence.enter()
+        try:
+            while not getattr(app.state, "closing", False):
+                yield ": \n\n"
+                await asyncio.sleep(1)
+        finally:
+            presence.leave()
+
+    return StreamingResponse(beat(), media_type="text/event-stream")
+
+
+def busy() -> bool:
+    """Un travail en cours, ou un vrai télescope que le chien de garde protège du Soleil."""
+    job, state = jobs.current, rig.status()
+    return bool((job and job.state == "running") or state["activity"]
+                or (state["connected"] and state["driver"] != "simulator"))
+
+
+def stays_open() -> bool:
+    """Vrai si AstroCraft doit rester ouvert même sans page : travail en cours, ou choix."""
+    return busy() or not read_settings()["auto_quit"]
+
+
+@app.post("/api/quit")
+def leave():
+    """Ferme AstroCraft : lancé d'un double-clic, il n'a pas de fenêtre à fermer."""
+    if not hasattr(app.state, "quit"):
+        raise UserError("not_found")
+    if jobs.current:
+        jobs.current.cancel()
+    app.state.quit()
+    return {}
 
 
 @app.get("/api/settings")
@@ -134,6 +178,7 @@ class SettingsBody(BaseModel):
     longitude: float | None = Field(None, ge=-180, le=180)
     indi_host: str = Field("localhost", min_length=1, max_length=253)
     indi_port: int = Field(7624, ge=1, le=65535)
+    auto_quit: bool = True
 
 
 @app.put("/api/settings")

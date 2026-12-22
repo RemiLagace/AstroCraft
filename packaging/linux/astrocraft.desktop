@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AstroCraft
+Comment=Astrophotography from A to Z
+Comment[fr]=Astrophotographie de A à Z
+Exec=astrocraft
+Icon=astrocraft
+Categories=Science;Astronomy;Graphics;
+Terminal=false

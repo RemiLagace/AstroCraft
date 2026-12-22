@@ -216,6 +216,10 @@ main > .bar, main > .note, main > .tools, main > .panel, main > .more, main > .g
 
 /* ---------------------------------------------------------------- fenêtres */
 dialog { width: min(520px, 94vw); max-height: 92vh; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); overflow: hidden; }
+.quit-body { padding: 18px 22px; display: grid; gap: 16px; }
+.quit-body p { margin: 0; }
+.quit-body .check { align-items: flex-start; }
+.quit-body small { display: block; margin-top: 3px; }
 dialog.wide { width: min(860px, 94vw); }
 dialog::backdrop { background: rgb(0 0 0 / .65); }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 14px 12px 22px; }

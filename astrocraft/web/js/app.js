@@ -1,7 +1,7 @@
 // Point d'entrée : en-tête, navigation entre les étapes, langue et mode nuit.
-import { get, attempt, errorText } from './api.js';
+import { get, post, attempt, errorText } from './api.js';
 import { chooseLanguage, label, language, num, setLanguage, t } from './i18n.js';
-import { announce, empty, h, icon, iconButton, primary, progress, svg, toast } from './dom.js';
+import { announce, button, dialog, empty, h, icon, iconButton, primary, progress, svg, toast } from './dom.js';
 import { S, cancelJob, go, listen, openProject, patchProject, pollRig, rigCommand, saveSettings, watchJob } from './state.js';
 import { flush } from './recipe.js';
 import * as home from './views/home.js';
@@ -23,6 +23,7 @@ let visit = 0;
 // --------------------------------------------------------------- navigation
 
 async function route() {
+  if (S.closed) return;
   const mine = ++visit;
   const [, scope, a, b] = location.hash.split('/');
   const wanted = scope === 'p' ? b : scope === 's' ? a : 'home';
@@ -115,10 +116,48 @@ function drawHeader() {
           show();
           top.querySelector('.lang select').focus();
         },
-      }, S.info.locales.map((l) => h('option', { value: l.code }, l.name))))),
+      }, S.info.locales.map((l) => h('option', { value: l.code }, l.name)))),
+      S.info.quit ? iconButton('power', t('quit'), askQuit) : null),
   );
   drawSteps();
   drawJob();
+}
+
+// --------------------------------------------------------------- quitter
+
+function askQuit() {
+  const lost = S.rig?.session?.state === 'running' ? 'session' : S.job?.state === 'running' ? 'job' : null;
+  if (!lost && !S.info.auto_quit) { quit(); return; }
+  const auto = S.info.auto_quit && h('label.check',
+    h('input', { type: 'checkbox', checked: S.settings.auto_quit, onchange: (e) => saveSettings({ auto_quit: e.target.checked }) }),
+    h('span', h('span', t('quit.auto')), h('small.muted', t('quit.auto.help'))));
+  const box = dialog(t('quit.ask'), [
+    h('div.quit-body', lost && h('p', label('quit', lost)), auto),
+    h('div.dialog-foot', button(t('common.cancel'), () => box.close()),
+      primary(t('quit'), () => { box.close(); quit(); }))]);
+}
+
+// Tant que cette connexion est ouverte, AstroCraft sait qu'on le regarde ; sans page, il se ferme
+// de lui-même. Un seul onglet la tient : un navigateur limite le nombre de connexions par site.
+let presence = null;
+function stay() {
+  const open = () => { if (!S.closed) presence = new EventSource('api/presence'); };
+  if (navigator.locks) navigator.locks.request('presence', () => { open(); return new Promise(() => {}); });
+  else open();
+}
+window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
+
+async function quit() {
+  await attempt(flush);
+  if (!await attempt(() => post('quit'))) return;
+  S.closed = true;
+  presence?.close();
+  current?.leave?.();
+  current = null;
+  top.replaceChildren();
+  document.title = 'AstroCraft';
+  main.className = '';
+  main.replaceChildren(empty(t('quit.done'), t('quit.done.help')));
 }
 
 function drawSteps() {
@@ -196,6 +235,7 @@ async function start() {
     return;
   }
   setNight(S.settings.night);
+  stay();
   await route();
   pollRig();
   watchJob();

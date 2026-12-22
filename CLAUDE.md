@@ -15,6 +15,7 @@ uv run astrocraft                          # http://127.0.0.1:8642/ ; --port, --
 uv run pytest tests/test_pipeline.py -k melange
 uv run pytest                              # tout : quelques minutes
 uv run ruff check .                        # lignes de 100 caractères au plus
+sh packaging/linux/build.sh                # exécutable Linux dans dist/ (podman) : une minute
 ```
 
 Les projets sont dans `~/AstroCraft`, ou dans `$ASTROCRAFT_HOME`. Pour développer, toujours travailler

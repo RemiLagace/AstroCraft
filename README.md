@@ -18,7 +18,15 @@ uv run astrocraft
 ```
 
 L'interface s'ouvre dans le navigateur. Trois façons de commencer : un dossier de photos FITS, un
-télescope, ou le télescope simulé pour essayer sans matériel.
+télescope, ou le télescope simulé pour essayer sans matériel. Le bouton ⏻, en haut à droite, ferme
+AstroCraft ; sinon, il se ferme de lui-même 3 minutes après le dernier onglet, sauf si un calcul est en
+cours ou un télescope branché (ce choix se change avec le même bouton). Vos projets sont dans le dossier `AstroCraft` de votre dossier personnel.
+
+### Un seul fichier, sans rien installer (Linux)
+
+`sh packaging/linux/build.sh` fabrique `dist/AstroCraft-….AppImage` (il faut podman ou docker). Ce fichier
+se copie sur un autre ordinateur Linux 64 bits (x86) et s'ouvre d'un double-clic ; au besoin, permettez
+d'abord son exécution dans ses propriétés.
 
 ## Ce que fait AstroCraft
 

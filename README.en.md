@@ -17,7 +17,14 @@ uv run astrocraft
 ```
 
 The interface opens in your browser. There are three ways to begin: a folder of FITS photos, a
-telescope, or the simulated telescope to try it without any equipment.
+telescope, or the simulated telescope to try it without any equipment. The ⏻ button at the top right
+closes AstroCraft; otherwise it closes by itself 3 minutes after the last tab, unless a calculation is
+running or a telescope is connected (the same button lets you change this). Your projects are in the `AstroCraft` folder of your home folder.
+
+### A single file, nothing to install (Linux)
+
+`sh packaging/linux/build.sh` makes `dist/AstroCraft-….AppImage` (podman or docker needed). Copy this file to
+any 64-bit (x86) Linux computer and double-click it; if needed, first allow it to run in its properties.
 
 ## What it does
 

@@ -9,8 +9,12 @@ Toute requête autre que GET exige `Content-Type: application/json` (sauf `/api/
 qui reçoit le fichier brut avec `application/octet-stream`).
 
 ## Général
-- `GET /api/info` → `{version, locales: [{code, name}], home}` ; `name` = clé `language.name` du fichier.
-- `GET /api/settings`, `PUT /api/settings` : `{language, night, latitude, longitude, indi_host, indi_port}`
+- `GET /api/info` → `{version, locales: [{code, name}], home, quit}` ; `quit` = le bouton Quitter est possible ; `name` = clé `language.name` du fichier.
+- `GET /api/presence` : flux d'événements vide, gardé ouvert par la page. Lancé avec son navigateur, AstroCraft
+  se ferme 3 minutes après la dernière page, sauf tâche, télescope réel ou réglage
+  `auto_quit` à `false` (`presence.py`). `auto_quit` dans `/api/info` : cette fermeture est possible.
+- `POST /api/quit` : annule la tâche en cours, déconnecte le télescope et ferme le programme.
+- `GET /api/settings`, `PUT /api/settings` : `{language, night, latitude, longitude, indi_host, indi_port, auto_quit}`
   (`null` = non réglé). PUT partiel accepté, renvoie l'objet complet.
 - `GET /api/browse?path=` → `{path, parent, folders: [{name, path}], fits, shortcuts: [{code, path}]}`
   (`fits` = nombre de FITS directement dans le dossier ; codes de raccourci : `home, pictures, downloads, captures`).
