@@ -225,15 +225,18 @@ dialog::backdrop { background: rgb(0 0 0 / .65); }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 14px 12px 22px; }
 .dialog-head h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .browse { display: grid; grid-template-columns: 210px 1fr; height: min(520px, 74vh); border-top: 1px solid var(--line); }
-.browse > div:last-child { display: grid; grid-template-rows: auto 1fr auto; min-width: 0; min-height: 0; }
+.browse > div:last-child { display: grid; grid-template-rows: auto auto 1fr auto; min-width: 0; min-height: 0; }
 .shortcuts { overflow: auto; padding: 12px 8px; border-right: 1px solid var(--line); background: var(--bg); }
 .shortcuts button, .folders button { display: flex; gap: 10px; align-items: center; width: 100%; padding: 9px 12px; border: 0; border-radius: 6px; background: none; text-align: left; }
 .shortcuts button:hover, .folders button:hover { background: var(--hover); }
 .shortcuts span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shortcuts p { margin-top: 10px; padding: 0 12px; font-size: 13px; line-height: 1.4; }
 .shortcuts .on { background: var(--accent-soft); }
 .shortcuts .icon, .folders .icon { color: var(--muted); }
 .where { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
 .where span { direction: rtl; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 14px; }
+.problem { padding: 10px 16px; border-bottom: 1px solid var(--warn); font-size: 14px; }
+.problem:empty { padding: 0; border: 0; }
 .folders { overflow: auto; padding: 8px; }
 .folders .none { padding: 12px; }
 .folders button:focus-visible, .shortcuts button:focus-visible { outline-offset: -2px; }

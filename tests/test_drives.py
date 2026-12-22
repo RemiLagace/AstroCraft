@@ -39,14 +39,26 @@ def test_un_systeme_muet_ne_bloque_pas_le_choix(monkeypatch):
     assert drives.drives() == []
 
 
-def test_windows_sans_le_disque_du_dossier_personnel(monkeypatch):
+def test_windows_sans_ouvrir_les_disques_reseau(monkeypatch):
+    """Serveur éteint : ouvrir sa lettre bloquerait chaque clic une vingtaine de secondes."""
     class Home:
         drive = "C:"
 
+    opened = []
+
+    def isdir(path):
+        opened.append(path)
+        return path != "E:\\"  # lecteur de DVD vide
+
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(drives.Path, "home", lambda: Home)
-    monkeypatch.setattr(os.path, "isdir", lambda p: p in ("C:\\", "E:\\"))
-    assert drives.drives() == [{"name": "E:", "path": "E:\\"}]
+    monkeypatch.setattr(drives, "_letters", lambda: [
+        ("C", False), ("D", False), ("E", False), ("F", False), ("P", True)])
+    monkeypatch.setattr(drives, "_label", {"D": "", "F": "Clé USB"}.__getitem__)
+    monkeypatch.setattr(os.path, "isdir", isdir)
+    assert drives.drives() == [{"name": "Clé USB (F:)", "path": "F:\\"},
+                               {"name": "D:", "path": "D:\\"}, {"name": "P:", "path": "P:\\"}]
+    assert opened == ["D:\\", "E:\\", "F:\\"]
 
 
 def test_linux_seulement_les_disques_montes(monkeypatch, tmp_path):
@@ -66,3 +78,13 @@ def test_les_disques_sont_dans_les_raccourcis(monkeypatch):
     shortcuts = client.get("/api/browse").json()["shortcuts"]
     assert shortcuts[0]["code"] == "home"
     assert shortcuts[-1] == {"code": "drive", "name": "Clé", "path": "/Volumes/Clé"}
+
+
+@pytest.mark.parametrize("platform, expected", [("linux", True), ("darwin", False),
+                                                ("win32", False)])
+def test_l_aide_pour_une_cle_absente_est_pour_linux(monkeypatch, platform, expected):
+    """Là, une clé branchée n'est pas toujours montée d'elle-même."""
+    monkeypatch.setattr(server.drives, "drives", list)
+    client = TestClient(server.app, base_url="http://127.0.0.1")
+    monkeypatch.setattr(sys, "platform", platform)
+    assert client.get("/api/browse").json()["mount_first"] is expected

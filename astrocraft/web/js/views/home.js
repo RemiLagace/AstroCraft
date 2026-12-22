@@ -1,5 +1,5 @@
 // Accueil : quatre grands choix, projets récents, ouverture d'une recette.
-import { attempt, get, post, upload } from '../api.js';
+import { attempt, errorText, get, post, upload } from '../api.js';
 import { date, label, t, tn } from '../i18n.js';
 import { button, dialog, h, icon, iconButton, primary, toast } from '../dom.js';
 import { S, createProject, go, openProject, pollRig, projectPath, setProject, startJob } from '../state.js';
@@ -69,20 +69,38 @@ export function pickFolder(done, title = t('browse.title')) {
   const shortcuts = h('div.shortcuts');
   const where = h('div.where');
   const folders = h('ul.folders', { tabindex: -1 });
+  const problem = h('p.problem', { role: 'alert' });
   const count = h('p.count', { role: 'status' });
   const choose = primary(t('browse.choose'), () => { box.close(); done(here.path); });
   let here = null;
 
-  async function open(path) {
-    const next = await attempt(() => get(`browse?path=${encodeURIComponent(path ?? '')}`));
-    if (!next) {
-      if (!here && path) await open(null); // le dernier dossier choisi était sur une clé retirée
+  function drawShortcuts({ shortcuts: all, mount_first: mountFirst }) {
+    shortcuts.replaceChildren(...all.map((s) => h('button', {
+      type: 'button', class: s.path === here.path ? 'on' : '', onclick: () => open(s.path),
+    }, icon(s.name ? 'drive' : 'folder', 17), h('span', s.name ?? label('browse', s.code)))),
+    mountFirst ? h('p.muted', t('browse.mount')) : '');
+  }
+  /** De retour du gestionnaire de fichiers : la clé ouverte là-bas doit apparaître sans rien cliquer. */
+  async function again() {
+    if (!here?.mount_first) return;
+    const { path } = here;
+    const next = await get(`browse?path=${encodeURIComponent(path)}`).catch(() => null);
+    if (next && here.path === path) drawShortcuts(next);
+  }
+
+  async function open(path, trouble = '') {
+    let next;
+    try {
+      next = await get(`browse?path=${encodeURIComponent(path ?? '')}`);
+    } catch (e) {
+      problem.textContent = errorText(e);
+      // Le dernier dossier choisi était sur une clé retirée : le dire, et montrer autre chose
+      if (!here && path) await open(null, problem.textContent);
       return;
     }
     here = next;
-    shortcuts.replaceChildren(...here.shortcuts.map((s) => h('button', {
-      type: 'button', class: s.path === here.path ? 'on' : '', onclick: () => open(s.path),
-    }, icon(s.name ? 'drive' : 'folder', 17), h('span', s.name ?? label('browse', s.code)))));
+    problem.textContent = trouble;
+    drawShortcuts(here);
     where.replaceChildren(iconButton('up', t('browse.up'), () => open(here.parent), { disabled: !here.parent }),
       h('span', { title: here.path }, h('bdi', here.path)));
     folders.replaceChildren(...here.folders.map((f) => h('li', h('button', {
@@ -92,7 +110,9 @@ export function pickFolder(done, title = t('browse.title')) {
     folders.scrollTop = 0;
     count.textContent = here.fits ? tn('browse.fits', here.fits) : t('browse.nofits');
   }
-  const box = dialog(title, h('div.browse', shortcuts, h('div', where, folders, h('div.dialog-foot', count, choose))), { wide: true });
+  const box = dialog(title, h('div.browse', shortcuts, h('div', where, problem, folders, h('div.dialog-foot', count, choose))),
+    { wide: true, onclose: () => window.removeEventListener('focus', again) });
+  window.addEventListener('focus', again);
   open(localStorage.getItem('folder'));
   choose.addEventListener('click', () => localStorage.setItem('folder', here.path));
 }

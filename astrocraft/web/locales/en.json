@@ -65,6 +65,7 @@
   "browse.pictures": "Pictures",
   "browse.downloads": "Downloads",
   "browse.captures": "AstroCraft projects",
+  "browse.mount": "Drive not showing? Open it in your file manager first.",
   "archive.title": "Public archives",
   "archive.help": "Real observatory images, ready to download into a project.",
   "archive.search": "Name of a sky object, or its coordinates",

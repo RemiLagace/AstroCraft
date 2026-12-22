@@ -125,15 +125,23 @@ export function dialog(title, body, { wide = false, onclose, className } = {}) {
   const el = h('dialog', { 'aria-labelledby': id, class: `${wide ? 'wide' : ''} ${className || ''}` },
     h('div.dialog-head', h('h2', { id }, title), iconButton('close', t('common.close'), () => el.close())),
     body);
-  el.addEventListener('close', () => { el.remove(); onclose?.(); });
+  el.addEventListener('close', () => { placeToasts(); el.remove(); onclose?.(); });
   el.addEventListener('click', (e) => { if (e.target === el) el.close(); });
   document.body.append(el);
   el.showModal();
   return el;
 }
 
-export function toast(text, { error = false, action } = {}) {
+/** Une fenêtre ouverte et son voile passent devant toute la page : les messages vont donc dedans. */
+function placeToasts() {
   const box = document.getElementById('toasts');
+  const host = [...document.querySelectorAll('dialog[open]')].pop() ?? document.body;
+  if (box.parentElement !== host) host.append(box);
+  return box;
+}
+
+export function toast(text, { error = false, action } = {}) {
+  const box = placeToasts();
   const el = h('div.toast', { role: error ? 'alert' : 'status', class: error ? 'error' : '' },
     h('span', text),
     action && link(action.label, () => { el.remove(); action.run(); }),

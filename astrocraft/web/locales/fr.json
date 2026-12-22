@@ -65,6 +65,7 @@
   "browse.pictures": "Images",
   "browse.downloads": "Téléchargements",
   "browse.captures": "Projets AstroCraft",
+  "browse.mount": "Votre clé n’apparaît pas? Ouvrez-la d’abord dans votre gestionnaire de fichiers.",
   "archive.title": "Archives publiques",
   "archive.help": "De vraies images d’observatoires, prêtes à télécharger dans un projet.",
   "archive.search": "Nom d’un objet du ciel, ou ses coordonnées",

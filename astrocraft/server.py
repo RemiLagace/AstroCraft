@@ -5,6 +5,7 @@ import base64
 import json
 import mimetypes
 import os
+import sys
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -220,7 +221,7 @@ def browse(path: str = ""):
     shortcuts += [{"code": "drive", **d} for d in drives.drives()]
     return {"path": str(here), "parent": str(here.parent) if here.parent != here else None,
             "folders": sorted(folders, key=lambda f: f["name"].lower()), "fits": count,
-            "shortcuts": shortcuts}
+            "shortcuts": shortcuts, "mount_first": sys.platform == "linux"}
 
 
 @app.get("/api/job")
