@@ -10,10 +10,13 @@ from PyInstaller.utils.hooks import collect_submodules
 ROOT = Path(SPECPATH).parent
 PACKAGE = ROOT / "astrocraft"
 
-# Le programme sait de quel commit il vient. linux/build.sh le donne : son conteneur n'a pas git
-commit = os.environ.get("ASTROCRAFT_COMMIT") or subprocess.run(
-    ["git", "describe", "--always", "--dirty", "--abbrev=7", "--exclude=*"], cwd=ROOT,
-    capture_output=True, text=True, check=True).stdout.strip()
+# Le programme sait de quel commit il vient. linux/build.sh le donne : son conteneur n'a que les
+# fichiers. Sans dépôt (code téléchargé en .zip), le commit reste inconnu.
+commit = os.environ.get("ASTROCRAFT_COMMIT", "")
+if not commit and (ROOT / ".git").exists():
+    commit = subprocess.run(
+        ["git", "describe", "--always", "--dirty", "--abbrev=7", "--exclude=*"], cwd=ROOT,
+        capture_output=True, text=True, check=True).stdout.strip()
 Path(workpath, "commit.txt").write_text(commit, encoding="utf-8")
 
 found = Analysis(

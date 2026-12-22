@@ -19,8 +19,9 @@ def git(folder, *args):
 
 
 @pytest.fixture
-def copy(tmp_path):
-    """Un dépôt « GitHub » et sa copie de travail."""
+def copy(tmp_path, monkeypatch):
+    """Un dépôt « GitHub » et sa copie de travail, sur la branche commune."""
+    monkeypatch.setattr(check, "BASE", "essai")
     github, copy = tmp_path / "github", tmp_path / "copie"
     git(tmp_path, "init", "--bare", "-b", "essai", str(github))
     git(tmp_path, "clone", str(github), str(copy))
@@ -62,6 +63,25 @@ def test_refuse_une_branche_absente_de_github(copy):
     git(copy, "switch", "-c", "ailleurs")
     with pytest.raises(check.Refused, match="ailleurs"):
         check.same_as_github(copy)
+
+
+def test_refuse_une_branche_en_retard_sur_la_branche_commune(copy):
+    """Sinon, le résultat de la fusion n'aurait été essayé par personne."""
+    git(copy, "switch", "-c", "sujet")
+    git(copy, "commit", "--allow-empty", "-m", "b")
+    git(copy, "push", "origin", "sujet")
+    assert check.same_as_github(copy) == "sujet"
+    git(copy, "switch", "essai")
+    git(copy, "commit", "--allow-empty", "-m", "c")
+    git(copy, "push", "origin", "essai")
+    git(copy, "switch", "sujet")
+    with pytest.raises(check.Refused, match="1 commit"):
+        check.same_as_github(copy)
+
+
+@pytest.mark.parametrize("build, name", [(19045, "Windows 10"), (26200, "Windows 11")])
+def test_nom_de_windows(build, name):
+    assert check.windows(build).startswith(name)
 
 
 def test_aucun_fichier_de_tests_oublie():

@@ -4,8 +4,11 @@
     uv run --no-project packaging/check.py --local    # avant de pousser : simple essai
 
 Le rapport d'un système ne se compare à celui d'un autre que s'ils portent sur le même commit : le
-script refuse donc un dossier modifié, ou différent de GitHub. Il ne change ni branche ni fichier
-suivi par git ; tout se fait dans dist/cache/check.
+script refuse donc un dossier modifié, ou différent de GitHub. Il refuse aussi une branche en retard
+sur la branche commune : une fois fusionnée, elle donnerait un mélange que personne n'a essayé.
+
+Il ne change ni branche ni fichier suivi par git ; tout se fait dans dist/cache/check. Le programme
+fabriqué remplace celui de dist/ : pour garder l'ancien, travailler dans une copie à part.
 """
 
 import argparse
@@ -21,6 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WORK = ROOT / "dist" / "cache" / "check"
+BASE = "essai-rust"  # la branche commune, où tout est fusionné
 RUST = "1.100.1"  # la même version que dans linux/inside.sh et macos/build.sh
 NETWORK = ["test_alpaca.py", "test_devices.py", "test_indi.py", "test_rig.py", "test_start.py"]
 
@@ -58,6 +62,10 @@ def same_as_github(root: Path = ROOT) -> str:
     if remote != commit:
         raise Refused(f"{branch} est à {commit[:7]} ici, mais à {remote[:7]} sur GitHub : "
                       "git pull --ff-only, ou git push")
+    behind = git("rev-list", "--count", f"HEAD..refs/remotes/origin/{BASE}", root=root)
+    if behind != "0":
+        raise Refused(f"il manque à {branch} {behind} commit(s) de {BASE} : "
+                      f"git merge origin/{BASE}, puis git push")
     return branch
 
 
@@ -157,13 +165,18 @@ def build(env: dict) -> Path | None:
     return max(made, key=lambda p: p.stat().st_mtime, default=None)
 
 
+def windows(build: int) -> str:
+    """Windows 11 se dit encore version 10.0 : seul le numéro de build le distingue."""
+    return f"Windows {11 if build >= 22000 else 10} (build {build})"
+
+
 def system() -> str:
     if sys.platform == "darwin":
         name = f"macOS {platform.mac_ver()[0]}"
     elif sys.platform == "linux":
         name = platform.freedesktop_os_release().get("PRETTY_NAME", "Linux")
     else:
-        name = f"Windows {platform.version()}"
+        name = windows(sys.getwindowsversion().build)
     return f"{name}, {platform.machine()}"
 
 

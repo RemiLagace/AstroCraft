@@ -9,7 +9,7 @@ Toute requête autre que GET exige `Content-Type: application/json` (sauf `/api/
 qui reçoit le fichier brut avec `application/octet-stream`).
 
 ## Général
-- `GET /api/info` → `{version, commit, locales: [{code, name}], home, quit}` ; `commit` = commit git de l'exécutable (`-dirty` : dossier modifié), `null` sinon ; `quit` = le bouton Quitter est possible ; `name` = clé `language.name` du fichier.
+- `GET /api/info` → `{version, commit, locales: [{code, name}], home, quit}` ; `commit` = commit git de l'exécutable (`-dirty` : dossier modifié), `null` si inconnu ; `quit` = le bouton Quitter est possible ; `name` = clé `language.name` du fichier.
 - `GET /api/presence` : flux d'événements vide, gardé ouvert par la page. Lancé avec son navigateur, AstroCraft
   se ferme 3 minutes après la dernière page, sauf tâche, télescope réel ou réglage
   `auto_quit` à `false` (`presence.py`). `auto_quit` dans `/api/info` : cette fermeture est possible.
