@@ -28,6 +28,15 @@ cours ou un télescope branché (ce choix se change avec le même bouton). Vos p
 se copie sur un autre ordinateur Linux 64 bits (x86) et s'ouvre d'un double-clic ; au besoin, permettez
 d'abord son exécution dans ses propriétés.
 
+### Un dossier, sans rien installer (Windows)
+
+`powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1` fabrique
+`dist\AstroCraft-…-windows-x86_64.zip`. Il faut uv, [Rust](https://rustup.rs) et les
+[Build Tools de Visual Studio](https://visualstudio.microsoft.com/fr/downloads/) avec « Développement Desktop
+en C++ ». Sur un autre ordinateur Windows 64 bits (x86), extrayez tout le fichier zip, puis ouvrez
+`astrocraft.exe` dans le dossier `AstroCraft`. Le programme n'est pas signé : Windows peut afficher un
+avertissement au premier lancement.
+
 ## Ce que fait AstroCraft
 
 - **Trier** : reconnaît photos, darks, flats et bias ; repère les photos floues, voilées ou bougées.
@@ -53,7 +62,8 @@ d'abord son exécution dans ses propriétés.
 |---|---|
 | Photos de Seestar S50 et S30 Pro, Dwarf mini, Stellina, ASIAIR + ASI533, caméras mono | Essayées avec de vrais fichiers publics |
 | Pilotage Alpaca et INDI | Essayé avec les simulateurs officiels seulement, **jamais sur un vrai télescope** |
-| Windows et macOS | Pas encore essayés (développé sous Linux) |
+| Windows | Tests et exécutable essayés sur un seul ordinateur (Windows 11, machine virtuelle), avec de vraies photos de caméras mono ; pas de télescope |
+| macOS | Pas encore essayé (développé sous Linux) |
 
 Au premier essai sur un vrai télescope, restez à côté et gardez le bouton d'arrêt à portée de main.
 **Ne pointez jamais un télescope vers le Soleil sans filtre solaire.**

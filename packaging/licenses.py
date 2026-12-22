@@ -17,7 +17,9 @@ for dist in distributions():
             target = out / dist.metadata["Name"] / file.name
             target.parent.mkdir(exist_ok=True)
             shutil.copy(dist.locate_file(file), target)
-python = next(Path(sys.base_prefix).glob("lib/python3*/LICENSE.txt"), None)
+base = Path(sys.base_prefix)  # sous Windows, la licence est à la racine
+python = next((p for p in (base / "LICENSE.txt", *base.glob("lib/python3*/LICENSE.txt"))
+               if p.is_file()), None)
 if python is None:
     raise SystemExit("licence de Python introuvable")
 shutil.copy(python, out / "Python.txt")

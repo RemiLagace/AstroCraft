@@ -16,6 +16,7 @@ uv run pytest tests/test_pipeline.py -k melange
 uv run pytest                              # tout : quelques minutes
 uv run ruff check .                        # lignes de 100 caractères au plus
 sh packaging/linux/build.sh                # exécutable Linux dans dist/ (podman) : une minute
+powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1   # zip Windows dans dist/ : deux minutes
 ```
 
 Les projets sont dans `~/AstroCraft`, ou dans `$ASTROCRAFT_HOME`. Pour développer, toujours travailler
@@ -68,4 +69,5 @@ ASTROCRAFT_HOME=$PWD/.devdata uv run astrocraft --port 8655 --no-browser
 - Les tests fabriquent leurs photos (`tests/synth.py`). Ils ne remplacent pas un essai sur de vrais FITS.
 - Un changement d'interface se regarde dans un navigateur, en français et en anglais, sans erreur dans
   la console.
-- Jamais essayé : un vrai télescope, Windows, macOS. Ne pas laisser croire le contraire.
+- Windows : tests et exécutable essayés sur une seule machine virtuelle, avec de vraies photos mono.
+- Jamais essayé : un vrai télescope, macOS. Ne pas laisser croire le contraire.

@@ -26,6 +26,14 @@ running or a telescope is connected (the same button lets you change this). Your
 `sh packaging/linux/build.sh` makes `dist/AstroCraft-….AppImage` (podman or docker needed). Copy this file to
 any 64-bit (x86) Linux computer and double-click it; if needed, first allow it to run in its properties.
 
+### A folder, nothing to install (Windows)
+
+`powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1` makes
+`dist\AstroCraft-…-windows-x86_64.zip`. You need uv, [Rust](https://rustup.rs) and the
+[Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/) with "Desktop development with
+C++". On another 64-bit (x86) Windows computer, extract the whole zip file, then open `astrocraft.exe` in the
+`AstroCraft` folder. The program is not signed: Windows may show a warning the first time.
+
 ## What it does
 
 - **Sort**: recognises photos, darks, flats and bias frames; spots blurred, cloudy or shaken photos.
@@ -51,7 +59,8 @@ any 64-bit (x86) Linux computer and double-click it; if needed, first allow it t
 |---|---|
 | Photos from Seestar S50 and S30 Pro, Dwarf mini, Stellina, ASIAIR + ASI533, mono cameras | Tried with real public files |
 | Alpaca and INDI control | Tried with the official simulators only, **never on a real telescope** |
-| Windows and macOS | Not tried yet (developed on Linux) |
+| Windows | Tests and program tried on one computer only (Windows 11, virtual machine), with real photos from mono cameras; no telescope |
+| macOS | Not tried yet (developed on Linux) |
 
 The first time you use a real telescope, stay beside it and keep the stop button within reach.
 **Never point a telescope at the Sun without a solar filter.**

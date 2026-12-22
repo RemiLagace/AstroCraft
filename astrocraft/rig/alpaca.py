@@ -46,6 +46,7 @@ FOCUS_TIMEOUT = 180.0
 READOUT_TIMEOUT = 120.0  # de la fin de la pose à l'image prête
 DOWNLOAD_TIMEOUT = 300.0
 SILENCE = 20.0  # sans aucune réponse depuis ce temps, la connexion est perdue
+REFUSED = 3.0  # refusée tout ce temps, elle l'est aussi : Windows met 2 s à dire chaque refus
 MAX_JSON = 4_000_000
 MAX_IMAGE = 2_000_000_000
 
@@ -321,6 +322,7 @@ class AlpacaDriver(Driver):
         self._lock = threading.Lock()
         self._polling = threading.Lock()  # une seule interrogation à la fois
         self._refusals = 0
+        self._refused_at = 0.0  # début du premier refus de la série
         self._silence = SILENCE
         self._opened: list[Device] = []  # branchés par nous : à débrancher en partant
         self.mount = self.camera = self.wheel = self.focuser = None
@@ -452,12 +454,15 @@ class AlpacaDriver(Driver):
         turn = 0
         while not self._closed.wait(0.3 if self._moving() else 1.0):
             turn += 1
+            asked = time.monotonic()
             try:
                 status = self._read(full=turn % 10 == 0)
                 self._refusals = 0
                 with self._lock:
                     self._status = status
             except ConnectionRefusedError:
+                if not self._refusals:
+                    self._refused_at = asked
                 self._refusals += 1
             except OSError as e:
                 log.debug("Alpaca ne répond pas : %s", e)
@@ -465,7 +470,10 @@ class AlpacaDriver(Driver):
                 log.exception("état Alpaca illisible")
             # Refus répétés : le serveur est arrêté. Silence : Wi-Fi coupé, ou gros transfert,
             # pendant lequel chaque morceau reçu compte comme une réponse.
-            if self._refusals >= 4 or time.monotonic() - self.api.last_answer > self._silence:
+            now = time.monotonic()
+            refused = self._refusals >= 4 or (
+                self._refusals >= 2 and now - self._refused_at >= REFUSED)
+            if refused or now - self.api.last_answer > self._silence:
                 log.warning("connexion Alpaca perdue")
                 self._closed.set()
 
@@ -476,6 +484,8 @@ class AlpacaDriver(Driver):
 
     def _refresh(self) -> None:
         """Après une commande : l'état affiché doit déjà en tenir compte."""
+        if not self.alive:
+            return  # perdu ou fermé : chaque essai coûterait un délai de plus
         try:
             status = self._read(full=False)
         except OSError:

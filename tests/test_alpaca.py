@@ -353,6 +353,21 @@ def test_stop_and_lost_server(serve, rig):
     assert s["error"]["code"] == "rig_connection_lost"
 
 
+def test_perte_vue_vite_si_les_refus_sont_lents(serve, rig, monkeypatch):
+    """Windows met deux secondes à refuser une connexion : la perte ne doit pas attendre autant
+    de refus qu'ailleurs."""
+    _, port = serve()
+    rig.connect("alpaca", "127.0.0.1", port)
+
+    def refuse(*args, **kwargs):
+        time.sleep(2)
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(alpaca.Api, "request", refuse)
+    s = wait(rig, lambda s: not s["connected"])
+    assert s["error"]["code"] == "rig_connection_lost"
+
+
 def test_unreachable(serve, rig):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))

@@ -1,4 +1,5 @@
 # Recette PyInstaller : un dossier avec Python, les bibliothèques et AstroCraft.
+import sys
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_submodules
@@ -15,6 +16,8 @@ found = Analysis(
     hiddenimports=["astrocraft_native", *collect_submodules("scipy._external.array_api_compat")],
     excludes=["tkinter", "matplotlib", "IPython", "pytest", "PIL", "pandas"],
 )
+windows = sys.platform == "win32"  # là, une console ouvrirait une fenêtre noire de plus
 program = EXE(PYZ(found.pure), found.scripts, exclude_binaries=True, name="astrocraft",
-              console=True, upx=False)
+              console=not windows, upx=False,
+              icon=str(ROOT / "packaging" / "windows" / "astrocraft.ico") if windows else None)
 COLLECT(program, found.binaries, found.datas, name="astrocraft", upx=False)

@@ -12,6 +12,12 @@ if sys.platform == "linux" and "SSL_CERT_FILE" not in os.environ:
             os.environ["SSL_CERT_FILE"] = path
             break
 
+# Sous Windows, le programme n'a pas de console : ce qu'il écrirait ferait une erreur
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w", encoding="utf-8")
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w", encoding="utf-8")
+
 from astrocraft.__main__ import main  # noqa: E402
 
 main()

@@ -2,7 +2,6 @@
 
 import json
 import os
-import signal
 import subprocess
 import sys
 import time
@@ -28,7 +27,7 @@ def program(tmp_path):
         time.sleep(0.1)
     yield p, port
     if p.poll() is None:
-        p.send_signal(signal.SIGKILL)
+        p.kill()
     p.wait()
 
 
