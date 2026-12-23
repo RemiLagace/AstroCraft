@@ -766,6 +766,7 @@
   "step.stack.stack": "{filter}: layering {count} photos",
   "step.stars.optics": "{filter}: correcting the blur",
   "step.stars.remove": "{filter}: separating the stars",
+  "step.develop.prepare": "Preparing the preview",
   "step.export.render": "Rendering the full-size image",
   "step.export.write": "Saving: {format}",
   "err.offline": "AstroCraft is not responding. Check that the program is still running.",

@@ -766,6 +766,7 @@
   "step.stack.stack": "{filter} : on superpose {count} photos",
   "step.stars.optics": "{filter} : on corrige le flou",
   "step.stars.remove": "{filter} : on sépare les étoiles",
+  "step.develop.prepare": "Préparation de l’aperçu",
   "step.export.render": "Calcul de l’image en pleine taille",
   "step.export.write": "Enregistrement : {format}",
   "err.offline": "AstroCraft ne répond plus. Vérifiez que le programme est toujours ouvert.",

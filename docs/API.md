@@ -31,7 +31,7 @@ fenêtre se ferme), `quit` et `auto_quit` valent `false` dans `/api/info`, et un
   `{id, kind, project, state: running|done|error|cancelled, progress: 0..1, step: {code, params}, error, result}`.
   `kind` : `scan | build | export | archives | gallery`. `POST /api/job/cancel`.
   Codes de `step` : `starting, scan.read{done,total}, scan.measure{done,total}, archive.download{done,total,size}, archive.prepare{filter}, stack.calibrate{filter},
-  stack.stars{done,total}, stack.stack{filter,count}, stars.optics{filter}, stars.remove{filter},
+  stack.stars{done,total}, stack.stack{filter,count}, stars.optics{filter}, stars.remove{filter}, develop.prepare (moteur Rust),
   export.render, export.write{format}`.
   Une seule tâche à la fois (`busy` sinon).
 

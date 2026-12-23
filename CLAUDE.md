@@ -64,7 +64,8 @@ Python reste la référence : un calcul ou une route changés d'un côté le son
   n'envoie que des codes (`UserError("code", **params)`).
 - Un calcul change ? Augmenter sa version, sinon d'anciens résultats restent dans le cache :
   `VERSION` et `ANALYSIS` (`stacking.py`), `OPTICS_VERSION` et `STARLESS_VERSION` (`pipeline.py`).
-  `VERSION` de `develop.py` n'invalide aucun cache : elle signale dans la recette que le rendu a changé.
+  `VERSION` de `develop.py` signale dans la recette que le rendu a changé ; en Rust, elle invalide aussi les images
+  réduites gardées sur le disque (`reduit-*.fit`).
 - Les photos originales ne sont jamais modifiées. Une recette ne contient ni dossier ni position GPS.
 - Une route ou un champ changé se reporte dans `docs/API.md` ; une nouveauté visible, dans `README.md` et
   `README.en.md`.

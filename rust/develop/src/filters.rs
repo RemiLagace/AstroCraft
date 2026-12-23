@@ -127,74 +127,83 @@ pub fn wavelet(a: Plane, mut keep: impl FnMut(usize, Plane)) -> Plane {
 
 // --------------------------------------------------------------- médiane 5 x 5
 
-type Lane = [f32; LANES];
+/// Pixels triés d'un coup : au-delà, un téléphone manque de registres et tout ralentit.
+const SORTED: usize = 8;
+type Lane = [f32; SORTED];
 
+/// `min` et `max` sont une seule instruction ; une comparaison suivie d'un choix en demande bien plus.
 #[inline(always)]
 fn order(a: &mut [Lane], low: usize, high: usize) {
-    for i in 0..LANES {
-        let (p, q) = (a[low][i], a[high][i]);
-        a[low][i] = if p < q { p } else { q };
-        a[high][i] = if p < q { q } else { p };
-    }
+    let (p, q) = (a[low], a[high]);
+    a[low] = std::array::from_fn(|i| p[i].min(q[i]));
+    a[high] = std::array::from_fn(|i| p[i].max(q[i]));
 }
 
-/// Trie cinq valeurs, `step` rangs les séparent.
+/// Trie cinq valeurs voisines.
 #[inline(always)]
-fn sort5(a: &mut [Lane], at: usize, step: usize) {
+fn sort5(a: &mut [Lane]) {
     for (p, q) in [(0, 1), (3, 4), (2, 4), (2, 3), (1, 4), (0, 3), (0, 2), (1, 3), (1, 2)] {
-        order(a, at + p * step, at + q * step);
+        order(a, p, q);
     }
 }
 
-/// `rows` : cinq lignes, prolongées de deux pixels de chaque côté.
+/// Met le minimum des `N` premières au début et leur maximum à la fin.
 #[inline(always)]
-fn median_body(rows: &[Vec<f32>; 5], out: &mut [f32]) {
-    let w = out.len();
-    let mut at = 0;
-    while at < w {
-        let n = LANES.min(w - at);
-        // Voisinage 5 x 5 de LANES pixels à la fois
-        let mut a = [[0.0f32; LANES]; 25];
-        for (j, row) in rows.iter().enumerate() {
-            for i in 0..5 {
-                a[j * 5 + i][..n].copy_from_slice(&row[at + i..at + i + n]);
-            }
+fn ends<const N: usize>(c: &mut [Lane]) {
+    for i in 0..N / 2 {
+        order(c, i, N - 1 - i);
+    }
+    for i in 1..N.div_ceil(2) {
+        order(c, 0, i);
+    }
+    for i in N / 2..N - 1 {
+        order(c, i, N - 1);
+    }
+}
+
+/// `row[at..]`, complété par des zéros au bout de la ligne.
+#[inline(always)]
+fn lane(row: &[f32], at: usize) -> Lane {
+    match row[at..].first_chunk() {
+        Some(whole) => *whole,
+        None => std::array::from_fn(|i| row.get(at + i).copied().unwrap_or(0.0)),
+    }
+}
+
+/// `rows` : cinq lignes, prolongées de deux pixels de chaque côté ; `columns` : place de travail.
+#[inline(always)]
+fn median_body(rows: &[Vec<f32>; 5], columns: &mut [Vec<f32>; 5], out: &mut [f32]) {
+    // Chaque colonne n'est triée qu'une fois : cinq voisinages s'en servent
+    for at in (0..rows[0].len()).step_by(SORTED) {
+        let mut a: [Lane; 5] = std::array::from_fn(|j| lane(&rows[j], at));
+        sort5(&mut a);
+        for (column, a) in columns.iter_mut().zip(&a) {
+            let n = SORTED.min(column.len() - at);
+            column[at..at + n].copy_from_slice(&a[..n]);
         }
-        for i in 0..5 {
-            sort5(&mut a, i, 5);
-        }
-        for j in 0..5 {
-            sort5(&mut a, j * 5, 1);
-        }
+    }
+    for (at, out) in out.chunks_mut(SORTED).enumerate().map(|(n, out)| (n * SORTED, out)) {
+        let mut a: [Lane; 25] = std::array::from_fn(|i| lane(&columns[i / 5], at + i % 5));
+        a.chunks_exact_mut(5).for_each(sort5);
         // Colonnes et lignes triées : six valeurs sont sûrement plus petites que la médiane, six plus
         // grandes. Restent treize candidates, dont on retire le minimum et le maximum tour à tour.
         let mut c = [3, 4, 7, 8, 9, 11, 12, 13, 15, 16, 17, 20, 21].map(|i| a[i]);
-        let mut size = 8;
-        let mut next = 8;
-        loop {
-            for i in 0..size / 2 {
-                order(&mut c, i, size - 1 - i);
-            }
-            for i in 1..size.div_ceil(2) {
-                order(&mut c, 0, i);
-            }
-            for i in size / 2..size - 1 {
-                order(&mut c, i, size - 1);
-            }
-            // c[0] est le minimum et c[size - 1] le maximum : la suivante prend leur place
-            if next == 13 {
-                break;
-            }
-            c[0] = c[next];
-            next += 1;
-            size -= 1;
-        }
-        out[at..at + n].copy_from_slice(&c[1][..n]);
-        at += n;
+        ends::<8>(&mut c);
+        c[0] = c[8];
+        ends::<7>(&mut c);
+        c[0] = c[9];
+        ends::<6>(&mut c);
+        c[0] = c[10];
+        ends::<5>(&mut c);
+        c[0] = c[11];
+        ends::<4>(&mut c);
+        c[0] = c[12];
+        ends::<3>(&mut c);
+        out.copy_from_slice(&c[1][..out.len()]);
     }
 }
 
-dispatch! { fn median_row(rows: &[Vec<f32>; 5], out: &mut [f32]) => median_body }
+dispatch! { fn median_row(rows: &[Vec<f32>; 5], columns: &mut [Vec<f32>; 5], out: &mut [f32]) => median_body }
 
 /// Comme `cv2.medianBlur(a, 5)` : le bord se prolonge.
 pub fn median5(a: &Plane) -> Plane {
@@ -205,6 +214,7 @@ pub fn median5(a: &Plane) -> Plane {
     }
     out.data.par_chunks_mut(w * BAND).enumerate().for_each(|(band, out)| {
         let mut rows: [Vec<f32>; 5] = std::array::from_fn(|_| vec![0.0; w + 4]);
+        let mut columns = rows.clone();
         let fill = |row: &mut Vec<f32>, y: isize| {
             let line = a.row(y.clamp(0, h as isize - 1) as usize);
             row[2..w + 2].copy_from_slice(line);
@@ -218,7 +228,7 @@ pub fn median5(a: &Plane) -> Plane {
                 rows.rotate_left(1);
                 fill(&mut rows[4], first + i as isize + 2);
             }
-            median_row(&rows, out);
+            median_row(&rows, &mut columns, out);
         }
     });
     out

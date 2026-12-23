@@ -15,7 +15,17 @@ Qt Quick (6.9 ou plus), pour Linux, Windows, macOS, Android et iOS. Modules LGPL
 Trois mises en page (`qml/base/Theme.qml`) : ordinateur ; téléphone debout, étapes en bas ; téléphone couché, étapes
 à gauche.
 
-## Construire
+## Fabriquer un fichier à installer
+
+`packaging/linux/build-qt.sh` (AppImage) et `packaging/android/build.sh` (APK) cherchent leurs outils dans `$ASTROCRAFT_DEV`,
+`~/.local/share/astrocraft-dev` sinon :
+
+- `qt/6.…/gcc_64`, et pour Android `qt/6.…/android_arm64_v8a` : Qt ;
+- pour Android, `sdk/` (SDK, avec `build-tools` et `ndk`), `jdk21/`, `rustup/` et `cargo/` (Rust, cible `aarch64-linux-android`).
+
+L'APK est signé avec une clé d'essai, `android/essai.keystore` : la garder, sinon il faut désinstaller, et perdre ses projets.
+
+## Construire pour développer
 
 ```
 qt-cmake -S app -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug

@@ -6,21 +6,56 @@ L'astrophotographie de A à Z dans un seul logiciel libre, pensé pour les débu
 **capturer → trier → empiler → embellir → partager**.
 
 AstroCraft a son propre moteur : il n'a besoin ni de Siril, ni de PixInsight, ni d'aucun autre
-logiciel d'astronomie. Tout se passe sur votre ordinateur, et vos fichiers originaux ne sont
-jamais modifiés.
+logiciel d'astronomie. Tout se passe sur votre téléphone ou votre ordinateur, et vos fichiers
+originaux ne sont jamais modifiés.
 
 ## Démarrer
 
-Il faut [uv](https://docs.astral.sh/uv/getting-started/installation/), qui installe le reste.
+| Votre appareil | Version à prendre |
+|---|---|
+| Téléphone ou tablette Android | [Application](#sur-un-téléphone-android) |
+| Ordinateur Linux | [Application](#sur-un-ordinateur-linux) |
+| Windows ou Mac | [Version navigateur](#version-navigateur-windows-mac-linux), en attendant l'application |
+
+Aucun fichier prêt à télécharger pour l'instant : chaque version se fabrique avec une commande.
+
+Quatre façons de commencer : un dossier de photos FITS, les photos gardées dans un Seestar, un télescope à
+piloter, ou le télescope simulé pour essayer sans matériel.
+
+### Sur un téléphone Android
+
+Le téléphone fait tout lui-même, dehors, sans ordinateur ni Internet : trier, empiler, embellir, exporter.
+
+`sh packaging/android/build.sh` fabrique `dist/AstroCraft-…-android-arm64_v8a.apk`, pour Android 9 ou plus récent. Les
+outils nécessaires sont dans [app/README.md](app/README.md). Copiez ce fichier sur le téléphone, ouvrez-le et permettez
+l'installation.
+
+- **Vos images** : les JPEG et PNG exportés vont dans la Galerie, album « AstroCraft » (Android 10 ou plus récent). Pour un
+  TIFF, touchez la flèche de téléchargement.
+- **Vos projets** sont gardés dans l'application : la désinstaller les efface, mais pas les images de la Galerie.
+- **Durée** : sur un Galaxy S9 de 2018, empiler 90 photos de 61 Mpx prend environ 16 minutes. Des photos plus petites vont
+  plus vite. Branchez le téléphone et laissez AstroCraft à l'écran pendant le calcul.
+- **Place** : pour ces 90 photos, comptez 11 Go de photos et 2,5 Go de calculs.
+
+### Sur un ordinateur Linux
+
+`sh packaging/linux/build-qt.sh` fabrique `dist/AstroCraft-qt-….AppImage`, un seul fichier pour Linux 64 bits (x86) : Ubuntu
+22.04, Debian 12, Fedora 35 ou plus récents. Il faut podman ou docker, et Qt ([app/README.md](app/README.md)). Le fichier
+s'ouvre d'un double-clic ; au besoin, permettez d'abord son exécution dans ses propriétés. Vos projets sont dans le dossier
+`AstroCraft` de votre dossier personnel.
+
+## Version navigateur (Windows, Mac, Linux)
+
+La première version d'AstroCraft, en Python, fait la même chose dans un navigateur. Il faut
+[uv](https://docs.astral.sh/uv/getting-started/installation/), qui installe le reste.
 
 ```
 uv run astrocraft
 ```
 
-L'interface s'ouvre dans le navigateur. Quatre façons de commencer : un dossier de photos FITS, les photos
-gardées dans un Seestar, un télescope à piloter, ou le télescope simulé pour essayer sans matériel. Le bouton ⏻, en haut à droite, ferme
-AstroCraft ; sinon, il se ferme de lui-même 3 minutes après le dernier onglet, sauf si un calcul est en
-cours ou un télescope branché (ce choix se change avec le même bouton). Vos projets sont dans le dossier `AstroCraft` de votre dossier personnel.
+Le bouton ⏻, en haut à droite, ferme AstroCraft ; sinon, il se ferme de lui-même 3 minutes après le dernier onglet, sauf si
+un calcul est en cours ou un télescope branché (ce choix se change avec le même bouton). Vos projets sont dans le dossier
+`AstroCraft` de votre dossier personnel.
 
 ### Un seul fichier, sans rien installer (Linux)
 
@@ -45,20 +80,6 @@ AstroCraft dans Applications. L'app convient aux Mac de même processeur (Apple 
 qui l'a fabriquée ; la version de macOS nécessaire s'affiche à la fabrication. Elle n'est pas signée par un
 développeur reconnu d'Apple : sur un autre Mac, il faut l'autoriser une fois dans Réglages Système →
 Confidentialité et sécurité. L'app n'a pas d'icône dans le Dock : tout se passe dans le navigateur.
-
-### Application native, sans navigateur (en préparation)
-
-Une nouvelle version, dans `app/` et `rust/`, n'a besoin ni de Python ni d'un navigateur. Sur Android, le téléphone fait
-tout lui-même, dehors, sans ordinateur ni Internet : trier, empiler, embellir, exporter.
-Pour la fabriquer : [app/README.md](app/README.md).
-
-`sh packaging/linux/build-qt.sh` fabrique `dist/AstroCraft-qt-….AppImage`, un seul fichier pour Linux 64 bits (x86) : Ubuntu
-22.04, Debian 12, Fedora 35 ou plus récents. Il faut podman ou docker, et Qt.
-
-`sh packaging/android/build.sh` fabrique `dist/AstroCraft-…-android-arm64_v8a.apk` (Android 9 ou plus récent). Copiez
-ce fichier sur le téléphone, ouvrez-le et permettez l'installation. Les projets sont gardés dans l'application :
-la désinstaller les efface. Les images exportées (JPEG, PNG) vont aussi dans la Galerie, album « AstroCraft » (Android 10
-ou plus récent), et y restent. Pour un TIFF, enregistrez-en une copie.
 
 ## Ce que fait AstroCraft
 

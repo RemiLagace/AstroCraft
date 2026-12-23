@@ -14,10 +14,10 @@ use crate::settings::{self, available_palettes, palette_mix, part, place, start_
 use crate::settings::{CAN_SKIP, DUO_SOURCES, HEAVY, STEPS};
 use crate::stages::{self, names, packets, pixel_noise, shares, star_light, Colour, Curve, Linear, Stack, Surfaces, Units};
 use crate::view::{Area, Region, View};
-use astrocraft_core::fits::FitsImage;
+use astrocraft_core::fits::{self, FitsImage};
 use astrocraft_core::{cv, Error, Plane, Result, Value};
 use rayon::prelude::*;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Instant;
@@ -36,6 +36,8 @@ struct Source {
     stack: Channel,
     optics: Channel,
     starless: Channel,
+    /// Fichier de chacune, sans son extension : il change avec son contenu
+    files: [String; 3],
 }
 
 impl Source {
@@ -45,6 +47,13 @@ impl Source {
             "starless" => &self.starless,
             _ => &self.optics,
         }
+    }
+
+    /// Nom d'une image réduite de cette pile. La version du rendu en fait partie.
+    fn reduced(&self, view: &str) -> String {
+        let [stack, optics, starless] = &self.files;
+        let from = if view == "stack" { stack } else { optics };
+        format!("reduit-{}-{PREVIEW}-{view}-{from}-{starless}-{}.fit", crate::VERSION, self.stack.1)
     }
 }
 
@@ -112,6 +121,7 @@ pub struct Preview {
 
 /// Piles d'un projet, ouvertes et prêtes à être rendues.
 pub struct Developer {
+    folder: PathBuf,
     sources: Vec<Source>,
     names: Vec<String>,
     filters: Vec<String>,
@@ -163,6 +173,7 @@ impl Developer {
                 Ok(Arc::new(FitsImage::open(path)?))
             };
             let (stack, optics, starless) = (open("stack")?, open("full")?, open("starless")?);
+            let files = ["stack", "full", "starless"].map(|k| b[k].as_str().unwrap_or("").trim_end_matches(".fit").to_string());
             let filter = b["filter"].as_str().unwrap_or("");
             let names: Vec<&str> = if optics.channels == 3 { DUO_SOURCES.to_vec() } else { vec![filter] };
             sources.extend(names.iter().enumerate().map(|(c, name)| Source {
@@ -170,6 +181,7 @@ impl Developer {
                 stack: (stack.clone(), c),
                 optics: (optics.clone(), c),
                 starless: (starless.clone(), c),
+                files: files.clone(),
             }));
         }
         let first = &sources.first().ok_or_else(missing)?.starless.0;
@@ -179,6 +191,7 @@ impl Developer {
             return Err(missing());
         }
         Ok(Developer {
+            folder: folder.into(),
             names: sources.iter().map(|s| s.name.clone()).collect(),
             filters: built.iter().filter_map(|b| b["filter"].as_str().map(String::from)).collect(),
             margin: built.iter().filter_map(|b| b["margin"].as_f64()).fold(0.0, f64::max) as usize,
@@ -253,18 +266,60 @@ impl Developer {
         Ok(out)
     }
 
+    /// Images réduites d'une pile, gardées sur le disque : les tirer de la pleine taille prend des
+    /// secondes, les relire presque rien.
+    fn reduced(&self, source: &Source, view: &str, compute: impl FnOnce() -> Result<Vec<Plane>>) -> Result<Vec<Plane>> {
+        if self.scale == 1 {
+            return compute(); // petite image, vite refaite
+        }
+        let path = self.folder.join(source.reduced(view));
+        let read = || -> Result<Vec<Plane>> {
+            let im = FitsImage::open(&path)?;
+            if (im.width, im.height) != (self.width / self.scale, self.height / self.scale) {
+                return Err(Error::data("autre taille"));
+            }
+            (0..im.channels).map(|c| im.read(c)).collect()
+        };
+        if let Ok(found) = read() {
+            return Ok(found);
+        }
+        let made = compute()?;
+        if fits::write(&path, &made, &[]).is_err() {
+            let _ = std::fs::remove_file(path.with_extension("tmp")); // disque plein : on s'en passe
+        }
+        Ok(made)
+    }
+
+    /// Prépare d'avance ce que l'ouverture d'« Embellir » demande de plus long. `go` peut arrêter.
+    pub fn prepare(&self, go: impl Fn() -> Result<()>) -> Result<()> {
+        let _turn = lock(&self.turn);
+        self.small()?;
+        for source in &self.sources {
+            for view in ["optics", "stack"] {
+                go()?;
+                self.heavy_small(source, view)?;
+            }
+        }
+        Ok(())
+    }
+
     fn small(&self) -> Result<Arc<Vec<Stack>>> {
         let mut small = lock(&self.small);
         if let Some(found) = &*small {
             return Ok(found.clone());
         }
         let stacks = self.sources.iter().map(|s| {
-            let (sky, full) = (self.shrink(&s.starless)?, self.shrink(&s.optics)?);
-            let noise = pixel_noise((0..full.height).step_by(5).map(|y| full.row(y)));
-            let mut lights = vec![star_light(&sky, full, noise)];
-            if self.scale > 1 {
-                lights.extend(self.packets(s, "optics")?);
-            }
+            let mut lights = self.reduced(s, "apercu", || {
+                let (sky, full) = (self.shrink(&s.starless)?, self.shrink(&s.optics)?);
+                let noise = pixel_noise((0..full.height).step_by(5).map(|y| full.row(y)));
+                let light = star_light(&sky, full, noise);
+                let mut out = vec![sky, light];
+                if self.scale > 1 {
+                    out.extend(self.packets(s, "optics")?);
+                }
+                Ok(out)
+            })?;
+            let sky = lights.remove(0);
             Ok(Stack { name: s.name.clone(), sky: Arc::new(sky), lights: Arc::new(lights), unit: 1.0 })
         }).collect::<Result<Vec<_>>>()?;
         Ok(small.insert(Arc::new(stacks)).clone())
@@ -553,31 +608,37 @@ impl Developer {
 
     /// Pile réduite d'une étape lourde, grain compris.
     fn heavy_small(&self, source: &Source, view: &str) -> Result<Stack> {
-        let mut sky = self.shrink(source.at(view))?;
         let name = source.name.clone();
         let done = |sky: Plane, lights: Arc<Vec<Plane>>| Ok(Stack { name, sky: Arc::new(sky), lights, unit: 1.0 });
+        // Déjà réduits pour l'aperçu normal
+        let small = self.small()?;
+        let usual = small.iter().find(|s| s.name == source.name).ok_or_else(|| Error::data("pile absente"))?;
         if view == "starless" {
-            return done(sky, Arc::default());
+            return done((*usual.sky).clone(), Arc::default());
         }
         if self.scale == 1 {
+            let sky = self.shrink(source.at(view))?;
             let light = star_light(&self.shrink(&source.starless)?, sky.clone(), self.noise(&source.name, view)?);
             return done(sky.zip(&light, |a, b| a - b), Arc::new(vec![light]));
         }
-        let lights = if view == "optics" {
-            // Déjà rangés pour l'aperçu normal
-            self.small()?.iter().find(|s| s.name == source.name).map(|s| s.lights.clone()).unwrap_or_default()
-        } else {
-            // La première image, la lumière complète, ne sert qu'aux mesures : absente ici
-            let mut lights = vec![Plane::default()];
-            lights.extend(self.packets(source, view)?);
-            Arc::new(lights)
-        };
-        let total = (self.scale * self.scale) as f64;
-        for (n, light) in shares(self.scale).iter().zip(&lights[1..]) {
-            let k = (*n as f64 / total) as f32;
-            sky.data.iter_mut().zip(&light.data).for_each(|(a, b)| *a -= k * b);
+        // Le ciel avec son grain, puis la lumière des étoiles en paquets
+        let mut made = self.reduced(source, view, || {
+            let mut sky = self.shrink(source.at(view))?;
+            let own = if view == "stack" { self.packets(source, view)? } else { Vec::new() };
+            let lights = if view == "stack" { &own[..] } else { &usual.lights[1..] };
+            let total = (self.scale * self.scale) as f64;
+            for (n, light) in shares(self.scale).iter().zip(lights) {
+                let k = (*n as f64 / total) as f32;
+                sky.data.iter_mut().zip(&light.data).for_each(|(a, b)| *a -= k * b);
+            }
+            Ok([vec![sky], own].concat())
+        })?;
+        if view == "optics" {
+            return done(made.remove(0), usual.lights.clone());
         }
-        done(sky, lights)
+        // La première image, la lumière complète, ne sert qu'aux mesures : absente ici
+        let sky = std::mem::take(&mut made[0]);
+        done(sky, Arc::new(made))
     }
 
     // ------------------------------------------------- sorties
@@ -852,14 +913,18 @@ mod tests {
     }
 
     /// Une pile de 300 x 200 : du ciel, une nébuleuse et une étoile.
-    fn sample(name: &str) -> (std::path::PathBuf, Vec<Value>) {
+    fn sample(name: &str) -> (PathBuf, Vec<Value>) {
+        sample_of(name, 300, 200)
+    }
+
+    fn sample_of(name: &str, width: usize, height: usize) -> (PathBuf, Vec<Value>) {
         let folder = std::env::temp_dir().join(format!("astrocraft-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let distance = |x: usize, y: usize, u: f32, v: f32| (x as f32 - u).powi(2) + (y as f32 - v).powi(2);
-        let sky = Plane::from_fn(300, 200, |x, y| {
+        let sky = Plane::from_fn(width, height, |x, y| {
             0.01 + 0.05 * (-distance(x, y, 150.0, 90.0) / 2000.0).exp() + 1e-4 * ((x * 7 + y * 13) % 11) as f32
         });
-        let full = Plane::from_fn(300, 200, |x, y| sky.at(x, y) + 0.5 * (-distance(x, y, 60.0, 50.0) / 6.0).exp());
+        let full = Plane::from_fn(width, height, |x, y| sky.at(x, y) + 0.5 * (-distance(x, y, 60.0, 50.0) / 6.0).exp());
         for (kind, plane) in [("starless", &sky), ("full", &full), ("stack", &full)] {
             astrocraft_core::fits::write(&folder.join(format!("{kind}.fit")), std::slice::from_ref(plane), &[]).unwrap();
         }
@@ -891,6 +956,36 @@ mod tests {
         assert!(!Arc::ptr_eq(&first, &open.get("q", &built, &folder).unwrap()));
         std::fs::remove_dir_all(folder).unwrap();
         assert_eq!(open.get("q", &built, Path::new("/absent")).err().unwrap().as_value()["code"], "not_stacked");
+    }
+
+    /// Rouvrir un projet relit les images réduites ; abîmées, elles sont refaites. L'image ne change pas.
+    #[test]
+    fn les_images_reduites_sont_gardees() {
+        let (folder, built) = sample_of("reduites", 1700, 300);
+        let views = [None, Some("stack"), Some("optics"), Some("starless")];
+        let look = || {
+            let dev = Developer::new(&built, &folder).unwrap();
+            assert_eq!(dev.scale, 2);
+            views.map(|v| dev.preview(&json!({}), v).unwrap().image.data)
+        };
+        let kept = || {
+            let mut found: Vec<_> = std::fs::read_dir(&folder).unwrap().flatten().map(|e| e.path())
+                .filter(|p| p.file_name().unwrap().to_string_lossy().starts_with("reduit-")).collect();
+            found.sort();
+            found
+        };
+        Developer::new(&built, &folder).unwrap().prepare(|| Ok(())).unwrap();
+        let files = kept();
+        assert_eq!(files.len(), 3);
+        let dates = || files.iter().map(|p| p.metadata().unwrap().modified().unwrap()).collect::<Vec<_>>();
+        let (first, before) = (look(), dates());
+        assert_eq!(dates(), before, "rien n'est refait");
+        files.iter().for_each(|p| std::fs::write(p, b"abime").unwrap());
+        assert!(look() == first);
+        assert!(kept().iter().all(|p| p.metadata().unwrap().len() > 5));
+        files.iter().for_each(|p| std::fs::remove_file(p).unwrap());
+        assert!(look() == first);
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

@@ -221,7 +221,17 @@ impl Engine {
         let (project, open) = (p.clone(), self.open.clone());
         Ok(self.jobs.start("build", &p.id, move |job| {
             open.close(); // les aperçus rendent leur mémoire au calcul
-            pipeline::build(&project, optics(&project), job)
+            let done = pipeline::build(&project, optics(&project), job)?;
+            // Embellir s'ouvrira alors tout de suite. Les piles, elles, sont déjà prêtes : tant pis en cas d'arrêt
+            let built = project.get("built");
+            let _ = open.get(&project.id, built.as_array().map(Vec::as_slice).unwrap_or(&[]), &project.dir("cache")?).and_then(|dev| {
+                if dev.scale > 1 { // une petite image s'ouvre déjà vite
+                    job.report(0.99, "develop.prepare", json!({}))?;
+                    dev.prepare(|| job.check())?;
+                }
+                Ok(())
+            });
+            Ok(done)
         })?.as_value())
     }
 
