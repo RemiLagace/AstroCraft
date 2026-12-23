@@ -2,6 +2,16 @@
 size 1400 900
 until Store.projects !== null
 shot accueil
+click Réglages
+wait 300
+shot reglages
+click D’après le catalogue G18
+wait 300
+shot catalogue
+click Annuler
+wait 200
+key Escape
+wait 200
 click J’ai déjà des photos
 wait 300
 shot dossiers

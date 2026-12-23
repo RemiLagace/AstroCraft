@@ -12,6 +12,8 @@ import hashlib
 import json
 import os
 import time
+import zipfile
+import zlib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -19,14 +21,14 @@ import cv2
 import numpy as np
 from astropy.io import fits
 
-from . import develop, quality, stacking, stars
+from . import catalogue, develop, library, quality, skymap, stacking, stars
 from .errors import UserError
 from .fitsio import FitsImage
 from .jobs import Job
 from .project import Project, write_json
 
 OPTICS_VERSION = 5
-STARLESS_VERSION = 7
+STARLESS_VERSION = 7  # retrait d'après la forme ; d'après le catalogue : `skymap.VERSION`
 CACHE_LIMIT = int(float(os.environ.get("ASTROCRAFT_CACHE_GB", 15)) * 1e9)
 
 
@@ -51,10 +53,6 @@ def graded(project: Project, stored: dict | None = None) -> list[dict]:
     return quality.grade(lights, stored["measures"], data["picky"], data["overrides"]) + others
 
 
-def optics_amount(project: Project) -> float:
-    return develop.sanitize(project.data["recipe"])["optics"]
-
-
 class Plan:
     """Ce qu'il faut pour chaque filtre, et ce qui est déjà dans le cache."""
 
@@ -73,7 +71,8 @@ class Plan:
         if not reference or (reference["width"], reference["height"]) not in shape:
             reference = stacking.choose_reference(self.groups)
         self.reference = reference
-        amount = optics_amount(project)
+        amount = develop.sanitize(project.data["recipe"])["optics"]
+        self.method = catalogue.method()
         fixes = stacking.clean_fixes(project.data["pixels"])
         choice = stacking.clean_trails(project.data["trails"])
         cloudy = stacking.clean_clouds(project.data["clouds"])
@@ -98,12 +97,14 @@ class Plan:
                               *(["trails", streaks] if streaks != stacking.TRAILS else []),
                               *(["clouds", veils] if veils != stacking.CLOUDS else []))
             optics = signature("optics", OPTICS_VERSION, stack, amount) if amount else stack
+            bare = signature(STARLESS_VERSION, optics) if self.method != "catalogue" else \
+                signature("sky", skymap.VERSION, STARLESS_VERSION, optics)
             self.nodes[name] = {
                 "calibrations": chosen, "cal_keys": keys, "count": len(group),
                 "calibration": stacking.describe_calibration(frames, group),
                 "stack": self.cache / f"stack-{stack}.fit",
                 "optics": self.cache / f"{'optics' if amount else 'stack'}-{optics}.fit",
-                "starless": self.cache / f"starless-{signature(STARLESS_VERSION, optics)}.fit",
+                "starless": self.cache / f"starless-{bare}.fit",
             }
         self.amount = amount
 
@@ -208,12 +209,44 @@ def build(project: Project, job: Job) -> dict:
                       "trails": info["trails"],
                       "map": n["stack"].with_suffix(".png").name,
                       "stack": n["stack"].name, "full": n["optics"].name,
-                      "starless": n["starless"].name})
+                      "starless": n["starless"].name,
+                      "stars": how_removed(plan, n["starless"])})
     project.update(built=built)
     prune(plan)
     reused = [s["filter"] for s in before if s["stack"]]
     return {"built": built, "lost": lost, "skipped": plan.skipped, "reused": reused,
             "seconds": round(time.monotonic() - started, 1)}
+
+
+def how_removed(plan: Plan, starless: Path) -> str:
+    """shape | catalogue | unsolved (ciel non reconnu : retirées d'après leur forme)."""
+    if plan.method != "catalogue":
+        return plan.method
+    try:
+        return json.loads(starless.with_suffix(".json").read_text(encoding="utf-8"))["stars"]
+    except (OSError, ValueError, KeyError):
+        return "catalogue"
+
+
+def find_sky(plan: Plan) -> dict | None:
+    """Reconnaît le ciel une fois pour tous les filtres : leurs piles sont superposées."""
+    try:
+        with fits.open(plan.reference["path"]) as hdus:
+            hint = skymap.place(library.image_hdu(hdus)[1].header)
+    except (OSError, ValueError, AttributeError):
+        return None
+    if hint is None:
+        return None
+    for node in sorted(plan.nodes.values(), key=lambda n: -n["count"]):
+        with FitsImage(node["stack"]) as im:
+            image = im.read(1 if im.channels == 3 else 0)
+        try:
+            found = skymap.locate(image, hint)
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile, zlib.error):
+            return None  # catalogue abîmé : l'ancienne méthode prend la suite
+        if found:
+            return found
+    return None
 
 
 def check_disk(plan: Plan) -> None:
@@ -308,6 +341,10 @@ def build_stacks(plan: Plan, names: list[str], job: Job, report) -> None:
 
 def build_star_steps(plan: Plan, names: list[str], job: Job, report) -> None:
     progress = dict.fromkeys(names, 0.0)
+    sky = None
+    if plan.method == "catalogue" and any(not plan.nodes[n]["starless"].is_file() for n in names):
+        report(0.0, "stars.locate")
+        sky = find_sky(plan)
 
     def tell(name, value, code):
         progress[name] = value
@@ -326,9 +363,15 @@ def build_star_steps(plan: Plan, names: list[str], job: Job, report) -> None:
             write_fits(n["optics"], np.stack(planes), FILTER=name)
         if not n["starless"].is_file():
             for c, plane in enumerate(planes):
-                planes[c] = stars.remove_stars(
-                    plane, f"{name}/{c}",
-                    lambda p, c=c: tell(name, 0.4 + 0.6 * (c + p) / len(planes), "stars.remove"))
+                def told(p, c=c):
+                    tell(name, 0.4 + 0.6 * (c + p) / len(planes), "stars.remove")
+
+                planes[c] = stars.remove_known_stars(plane, f"{name}/{c}", sky["stars"], told) \
+                    if sky else stars.remove_stars(plane, f"{name}/{c}", told)
+            if plan.method == "catalogue":
+                write_json(n["starless"].with_suffix(".json"),
+                           {"stars": "catalogue" if sky else "unsolved",
+                            **{k: v for k, v in (sky or {}).items() if k != "stars"}})
             write_fits(n["starless"], np.stack(planes), FILTER=name)
 
     pixels = plan.reference["width"] * plan.reference["height"]

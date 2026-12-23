@@ -209,6 +209,10 @@ main > .bar, main > .note, main > .tools, main > .panel, main > .more, main > .g
 .archive-act { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
 .gallery-kinds { display: grid; gap: 8px; }
 .gallery-kinds .check { align-items: flex-start; }
+.star-method { display: grid; gap: 12px; padding: 4px 22px 22px; }
+.star-method .check { align-items: flex-start; padding: 6px 0; }
+.star-method input[type=radio] { width: 18px; height: 18px; accent-color: var(--accent); flex: none; margin: 2px 0 0; }
+.star-method .help { display: block; }
 .gallery-kinds small { display: block; font-size: 13px; }
 .archive-credit, .credits { font-size: 13px; color: var(--muted); }
 .credits { display: grid; gap: 6px; margin-top: 16px; }

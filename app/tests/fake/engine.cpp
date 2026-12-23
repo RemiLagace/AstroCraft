@@ -125,6 +125,8 @@ Answer route(const QString &method, const QString &path, const QUrlQuery &query,
     }
     if (path == "job"_L1)
         return text(job.isEmpty() ? QJsonValue() : QJsonValue(job));
+    if (path == "catalogue"_L1 && method == "GET"_L1)
+        return text(json(R"({"ready": false, "bytes": 992590889, "received": 0, "method": "shape"})"));
     if (path == "rig"_L1)
         return text(json(R"({"connected": false, "driver": null, "session": null, "error": null})"));
     if (path == "projects"_L1 && method == "GET"_L1)

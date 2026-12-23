@@ -63,7 +63,8 @@ Python reste la référence : un calcul ou une route changés d'un côté le son
 - Aucun texte visible dans le code : il va dans `web/locales/fr.json` **et** `en.json`. Le serveur
   n'envoie que des codes (`UserError("code", **params)`).
 - Un calcul change ? Augmenter sa version, sinon d'anciens résultats restent dans le cache :
-  `VERSION` et `ANALYSIS` (`stacking.py`), `OPTICS_VERSION` et `STARLESS_VERSION` (`pipeline.py`).
+  `VERSION` et `ANALYSIS` (`stacking.py`), `OPTICS_VERSION` et `STARLESS_VERSION` (`pipeline.py`), `VERSION` (`skymap.py` :
+  repérage et retrait d'après le catalogue).
   `VERSION` de `develop.py` signale dans la recette que le rendu a changé ; en Rust, elle invalide aussi les images
   réduites gardées sur le disque (`reduit-*.fit`).
 - Les photos originales ne sont jamais modifiées. Une recette ne contient ni dossier ni position GPS.
@@ -84,6 +85,8 @@ Python reste la référence : un calcul ou une route changés d'un côté le son
   l'image sort en miroir. Vérifier avec un relevé du ciel avant d'ajouter un cas à `fitsio.bottom_up`.
 - **Retrait des étoiles** : le vérifier sur l'image entière, près d'une étoile saturée et dans un amas
   serré ; un petit extrait cache des défauts.
+- **Absent du catalogue ne veut pas dire « pas une étoile »** : il manque à G18 quelques étoiles vives. Voir `unlisted` dans `stars.py`.
+  Comparer M42 (nébuleuse), Sh2-124 (Voie lactée, coins) et NGC 5078 (petites galaxies à garder).
 - **Seestar et « halt »** : reçu par un moteur de mise au point immobile, cet ordre l'envoie en butée. Ne l'envoyer
   que si `ismoving`. Sa caméra démarre aussi à gain 0 (`GAINS` dans `alpaca.py`).
 - **Le partage du Seestar est en lecture seule pour nous.** `smb.py` n'ouvre jamais un fichier pour écrire : le faux partage

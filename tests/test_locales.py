@@ -77,6 +77,7 @@ def test_server_codes_are_translated():
     families = {
         "node": [*develop.STEPS, "photos", "stack", "optics", "starless"],
         "param": [*params, "optics"],
+        "starmethod": ["shape", "catalogue"],
         "palette": [*develop.PALETTES, "CUSTOM", "MONO"],
         "palette.short": [*develop.PALETTES, "CUSTOM", "MONO"],
         "style": develop.STYLES,
@@ -86,19 +87,21 @@ def test_server_codes_are_translated():
         "problem": ["damaged", "nostars", "blur", "clouds", "sky", "trail"],
         "problem.long": ["damaged", "nostars", "blur", "clouds", "sky", "trail"],
         "ignored": ["unreadable", "work", "other_format"],
-        "job": ["scan", "build", "export", "archives", "gallery"],
+        "job": ["scan", "build", "export", "archives", "gallery", "catalogue"],
         "gallery.kind": gallery.KINDS,
         "browse": ["home", "pictures", "downloads", "captures"],
         "step": ["starting", "scan.read", "scan.measure", "archive.download",
                  "archive.prepare", "stack.calibrate", "stack.stars",
-                 "stack.stack", "stars.optics", "stars.remove", "export.render", "export.write"],
+                 "stack.stack", "stars.optics", "stars.remove", "stars.locate",
+                 "catalogue.download", "catalogue.check", "export.render", "export.write"],
         "source": [s["id"] for s in archives.SOURCES],
         "kind": {t["kind"] for t in json.loads(
             (ROOT / "rig" / "targets.json").read_text(encoding="utf-8"))},
     }
     missing = [f"{family}.{code}" for family, codes in families.items() for code in codes
                if not exists(f"{family}.{code}")]
-    explained = ("node", "param", "palette", "style", "source", "gallery.kind")
+    explained = ("node", "param", "palette", "style", "source", "gallery.kind",
+                 "starmethod")
     missing += [f"{f}.{c}.help" for f in explained for c in families[f]
                 if not exists(f"{f}.{c}.help")]
     assert not missing

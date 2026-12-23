@@ -2,13 +2,15 @@
 //!
 //! - `sharpen_optics` : déconvolution. Mesure la vraie forme des étoiles dans chaque région de l'image,
 //!   puis annule ce flou (turbulence, mise au point, coins étirés).
-//! - `remove_stars` : retire les étoiles et reconstruit ce qu'il y a derrière.
+//! - `remove_stars` : retire les étoiles et reconstruit ce qu'il y a derrière. Les reconnaît à leur forme.
+//! - `remove_known_stars` : de même, mais d'après un catalogue (`skymap.rs`).
 //!
-//! Ce sont des algorithmes classiques, sans réseau de neurones : rien à télécharger, un résultat
-//! explicable, et aucun détail inventé.
+//! Ce sont des algorithmes classiques, sans réseau de neurones : un résultat explicable, et aucun détail
+//! inventé.
 
 use crate::register::Found;
-use crate::stats::{argsort_down, mad, median64, percentile, percentile_mut};
+use crate::stats::{argsort_down, mad, median64, median_mut, percentile, percentile_mut};
+use crate::tree::{Point, Tree};
 use crate::{cv, Plane, Result};
 use rayon::prelude::*;
 
@@ -36,7 +38,7 @@ pub fn background(a: &Plane, size: usize) -> Plane {
 }
 
 /// Étoiles de toute l'image, et bruit d'un pixel.
-fn catalogue(a: &Plane, threshold: f32) -> (Vec<Found>, f64) {
+pub(crate) fn catalogue(a: &Plane, threshold: f32) -> (Vec<Found>, f64) {
     let noise = pixel_noise(a);
     let found = astrocraft_native::detect::catalogue(&a.data, a.width, threshold, noise, 1024, 64);
     (found.into_iter().map(Found::from).collect(), noise)
@@ -172,13 +174,13 @@ fn profile(a: &Plane, sky: &Plane, stars: &[Found], noise: f64) -> Vec<f64> {
 
 /// Halo d'une voisine d'étoile géante, mesuré de chaque côté : la lueur de la grosse monte vers elle
 /// et ne doit pas passer pour un halo d'ici.
-fn halo_beside_giant(a: &Plane, sky: &Plane, s: &Found, noise: f64) -> usize {
+fn halo_beside_giant(a: &Plane, sky: &Plane, [sx, sy, peak]: [f64; 3], noise: f64) -> usize {
     const RINGS: usize = REACH / 6;
-    let (xi, yi) = (s.x.round_ties_even().max(0.0) as usize, s.y.round_ties_even().max(0.0) as usize);
+    let (xi, yi) = (sx.round_ties_even().max(0.0) as usize, sy.round_ties_even().max(0.0) as usize);
     let mut parts = vec![Vec::new(); 4 * RINGS];
     for y in (yi.saturating_sub(REACH)..(yi + REACH).min(a.height)).step_by(2) {
         for x in (xi.saturating_sub(REACH)..(xi + REACH).min(a.width)).step_by(2) {
-            let (dx, dy) = (x as f64 - s.x, y as f64 - s.y);
+            let (dx, dy) = (x as f64 - sx, y as f64 - sy);
             let ring = (dx.hypot(dy) / 6.0) as usize;
             if ring < RINGS {
                 let side = ((dy.atan2(dx) + std::f64::consts::PI) * 2.0 / std::f64::consts::PI) as usize % 4;
@@ -195,7 +197,7 @@ fn halo_beside_giant(a: &Plane, sky: &Plane, s: &Found, noise: f64) -> usize {
     // Un halo reste très faible devant son étoile. Plus fort, c'est une nébuleuse derrière elle : on n'y
     // touche pas (mieux vaut un reste de halo qu'une nébuleuse effacée).
     let most = middle[3..].iter().copied().fold(f64::MIN, f64::max);
-    if most - middle.iter().copied().fold(f64::MAX, f64::min) >= 0.02 * s.peak {
+    if most - middle.iter().copied().fold(f64::MAX, f64::min) >= 0.02 * peak {
         return 0;
     }
     (0..RINGS - 3)
@@ -204,6 +206,16 @@ fn halo_beside_giant(a: &Plane, sky: &Plane, s: &Found, noise: f64) -> usize {
             drop.is_nan() || drop < 0.25 * noise
         })
         .map_or(REACH, |k| 6 * (k + 2))
+}
+
+/// Rayon du halo de chaque étoile brillante (x, y, éclat) ; `huge` : étoiles géantes et leur rayon.
+fn halos(a: &Plane, sky: &Plane, stars: &[[f64; 3]], huge: &[(f64, f64, i64)], noise: f64) -> Vec<i64> {
+    let plain = astrocraft_native::halo::radii(&a.data, &sky.data, a.width, stars, noise);
+    stars.iter().zip(plain).map(|(s, plain)| {
+        // Dans un amas, au contraire, les étoiles serrées s'effacent avec leur lueur commune
+        let beside = huge.iter().any(|(x, y, r)| (s[0] - x).hypot(s[1] - y) < 3.0 * *r as f64);
+        if beside { halo_beside_giant(a, sky, *s, noise) as i64 } else { plain }
+    }).collect()
 }
 
 /// Étoiles saturées énormes, que `is_star` écarte : trop étalées.
@@ -321,6 +333,15 @@ fn seed_of(name: &str) -> u64 {
     name.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3))
 }
 
+/// Les trous prennent la couleur de leur entourage, avec le même grain et un bord doux.
+fn patch(a: &Plane, hole: &Plane<u8>, seed: &mut u64) -> Plane {
+    let mut filled = Plane::new(a.width, a.height);
+    astrocraft_native::fill::fill(&a.data, &hole.data, a.width, &mut filled.data);
+    let layers = grain_recipe(&filled, hole, seed);
+    astrocraft_native::grain::patch(&a.data, &hole.data, a.width, draw(seed), &layers, &mut filled.data);
+    filled
+}
+
 /// `name` choisit le grain : il doit différer d'un filtre et d'une couleur à l'autre.
 pub fn remove_stars(a: &Plane, name: &str, report: Report) -> Result<Plane> {
     let (w, h) = (a.width, a.height);
@@ -353,12 +374,8 @@ pub fn remove_stars(a: &Plane, name: &str, report: Report) -> Result<Plane> {
             brightest.truncate(400);
             brightest.retain(|&i| found[i].peak > 150.0 * noise);
             let stars: Vec<[f64; 3]> = brightest.iter().map(|&i| [found[i].x, found[i].y, found[i].peak]).collect();
-            let plain = astrocraft_native::halo::radii(&now.data, &sky.data, w, &stars, noise);
-            for (&i, plain) in brightest.iter().zip(plain) {
-                let s = &found[i];
-                // Dans un amas, au contraire, les étoiles serrées s'effacent avec leur lueur commune
-                let beside = huge.iter().any(|(x, y, r)| (s.x - x).hypot(s.y - y) < 3.0 * *r as f64);
-                radius[i] = radius[i].max(if beside { halo_beside_giant(now, &sky, s, noise) as i64 } else { plain });
+            for (&i, r) in brightest.iter().zip(halos(now, &sky, &stars, &huge, noise)) {
+                radius[i] = radius[i].max(r);
             }
         }
         drop(sky);
@@ -378,12 +395,237 @@ pub fn remove_stars(a: &Plane, name: &str, report: Report) -> Result<Plane> {
             let odd = cv::dilate(&odd, 1);
             hole.data.iter_mut().zip(&odd.data).for_each(|(h, o)| *h |= o);
         }
-        // Les trous prennent la couleur de leur entourage, avec le même grain et un bord doux
-        let mut filled = Plane::new(w, h);
-        astrocraft_native::fill::fill(&now.data, &hole.data, w, &mut filled.data);
-        let layers = grain_recipe(&filled, &hole, &mut seed);
-        astrocraft_native::grain::patch(&now.data, &hole.data, w, draw(&mut seed), &layers, &mut filled.data);
-        result = Some(filled);
+        result = Some(patch(now, &hole, &mut seed));
+        report(0.5 + 0.5 * turn as f64)?;
+    }
+    Ok(result.unwrap_or_else(|| a.clone()))
+}
+
+// --------------------------------------------------------------- retrait d'après le catalogue
+
+const DEPTH: f64 = 18.0; // le catalogue est complet jusqu'à cette magnitude
+const BLOCK: usize = 64;
+
+/// Bruit et matière fine par case de 64 px : une étoile se perd plus tôt dans une nébuleuse.
+fn noise_map(a: &Plane, least: f64) -> Plane {
+    let (w, h) = (a.width, a.height);
+    let (across, down) = (w.div_ceil(BLOCK), h.div_ceil(BLOCK));
+    let start = |i: usize, size: usize| (i * BLOCK).min(size.saturating_sub(BLOCK));
+    let cells: Vec<f32> = (0..across * down).into_par_iter().map(|k| {
+        let (x, y) = (start(k % across, w), start(k / across, h));
+        let mut gaps: Vec<f32> = (y..(y + BLOCK).min(h)).step_by(2).flat_map(|v| {
+            let row = a.row(v);
+            (x..(x + BLOCK).min(w.saturating_sub(2))).map(move |u| row[u + 2] - row[u])
+        }).collect();
+        let middle = median_mut(&mut gaps) as f32;
+        gaps.iter_mut().for_each(|g| *g = (*g - middle).abs());
+        median_mut(&mut gaps) as f32
+    }).collect();
+    // Une case où une grosse étoile domine prend la valeur de ses voisines
+    let calm = cv::median_blur(&Plane::from_vec(across, down, cells), 3);
+    calm.map(|v| (v * (1.4826 / std::f64::consts::SQRT_2) as f32).max(least as f32))
+}
+
+fn local(grid: &Plane, x: f64, y: f64) -> f64 {
+    let cell = |v: f64, n: usize| (v.max(0.0) as usize / BLOCK).min(n - 1);
+    grid.at(cell(x, grid.width), cell(y, grid.height)) as f64
+}
+
+/// Étoile à retirer.
+struct Spot {
+    x: f64,
+    y: f64,
+    peak: f64,
+    mag: f64,
+    size: f64,
+}
+
+/// Étoiles du catalogue que la détection a manquées, mais qui se voient.
+fn hidden(a: &Plane, known: &[[f64; 3]], used: &[Point], noise: &Plane, zero: f64, ratio: f64, usual: f64) -> Vec<Spot> {
+    let tree = Tree::new(used);
+    known.par_iter().filter_map(|&[kx, ky, mag]| {
+        let peak = ratio * 10f64.powf(-0.4 * (mag - zero));
+        let (x, y) = (kx.round_ties_even(), ky.round_ties_even());
+        if !(x >= 7.0 && y >= 7.0 && x < a.width as f64 - 7.0 && y < a.height as f64 - 7.0) {
+            return None;
+        }
+        let noise = local(noise, x, y);
+        if peak <= 5.0 * noise || tree.nearest([kx, ky], 2.5).is_some() {
+            return None;
+        }
+        let at = |v: i64, u: i64| a.at((x as i64 + u) as usize, (y as i64 + v) as usize);
+        let core = (-1..2).flat_map(|v| (-1..2).map(move |u| (v, u))).map(|(v, u)| at(v, u)).fold(f32::MIN, f32::max);
+        let mut ring = [(-6, 0), (-4, 4), (0, 6), (4, 4), (6, 0), (4, -4), (0, -6), (-4, -4)].map(|(v, u)| at(v, u));
+        let seen = core as f64 - median_mut(&mut ring);
+        (seen > 4.0 * noise).then(|| Spot { x: kx, y: ky, peak: peak.min(seen), mag, size: usual })
+    }).collect()
+}
+
+/// Ce que l'image apprend au premier passage : magnitude d'un flux de 1, éclat par flux, forme usuelle.
+struct Scale {
+    zero: f64,
+    ratio: f64,
+    usual: f64,
+    long: f64,
+}
+
+/// Vrai si cette détection, sans étoile du catalogue à sa place, est quand même une étoile.
+///
+/// `guess` : magnitude d'après l'éclat ; `usual` et `long` : taille et allongement des étoiles d'ici.
+fn unlisted(s: &Found, guess: f64, known: &[[f64; 3]], tree: &Tree, (usual, long): (f64, f64), noise: f64, noise0: f64) -> bool {
+    let stretch = s.a / s.b.max(0.3);
+    // Plus faible que le catalogue. Deux magnitudes de marge : une étoile rouge y paraît plus faible
+    let beyond = guess > DEPTH - 2.0;
+    let star = if noise < 1.6 * noise0 {
+        // Sur le ciel calme, rien à abîmer : la forme suffit. Il manque aussi quelques étoiles vives au
+        // catalogue. Une galaxie, plus étalée qu'une étoile, reste.
+        (stretch < 2.0 * long && s.a < if beyond { 2.0 } else { 1.5 } * usual)
+            || (guess < 13.0 && stretch < 3.0 && s.a < 5.0 * usual) // petit amas, étoile double
+    } else {
+        // Dans une nébuleuse, il faut être très faible, ou bien plus vif que la matière autour
+        s.a < 1.5 * usual && stretch < 1.5 * long && (beyond || s.peak > 30.0 * noise)
+    };
+    // Étoiles serrées : le centre mesuré tombe entre elles, mais elles expliquent la lumière reçue
+    star || tree.near([s.x, s.y], usize::MAX, 2.5 + 1.5 * s.a.min(5.0 * usual)).iter()
+        .map(|(_, k)| 10f64.powf(-0.4 * (known[*k][2] - guess))).sum::<f64>() > 0.3
+}
+
+/// Comme `remove_stars`, mais c'est le catalogue qui dit où sont les étoiles.
+///
+/// `known` : x, y et magnitude des étoiles du champ (`skymap::locate`). Dans une nébuleuse, un point assez
+/// brillant pour être au catalogue, mais qui n'y est pas, est un morceau de matière : il reste. Voir
+/// `unlisted` pour les autres.
+pub fn remove_known_stars(a: &Plane, name: &str, known: &[[f64; 3]], report: Report) -> Result<Plane> {
+    let (w, h) = (a.width, a.height);
+    let noise = pixel_noise(a);
+    let map = noise_map(a, noise);
+    let mut seed = seed_of(name);
+    let places: Vec<Point> = known.iter().map(|k| [k[0], k[1]]).collect();
+    let tree = Tree::new(&places);
+    let mut shape: Option<Vec<f64>> = None;
+    let mut scale: Option<Scale> = None;
+    let mut result: Option<Plane> = None;
+    // Au premier passage : ce qu'on a gardé, et les trous remplis avec leur bord
+    let mut kept: Vec<Found> = Vec::new();
+    let mut edge = Plane::<u8>::new(0, 0);
+    for turn in 0..2 {
+        let now = result.as_ref().unwrap_or(a);
+        let (found, _) = catalogue(now, 5.0);
+        report(0.25 + 0.5 * turn as f64)?;
+        if found.is_empty() {
+            break;
+        }
+        // Magnitude des détections que le catalogue connaît
+        let mut sure: Vec<Option<f64>> = found.par_iter()
+            .map(|s| tree.nearest([s.x, s.y], 2.5).map(|(_, k)| known[k][2])).collect();
+        if scale.is_none() {
+            let most = found.iter().map(|s| s.peak).fold(0.0, f64::max);
+            let clear: Vec<(&Found, f64)> = found.iter().zip(&sure).filter_map(|(s, m)| Some((s, (*m)?)))
+                .filter(|(s, _)| s.a < 5.0 && s.peak > 20.0 * noise && s.peak < 0.5 * most).collect();
+            if clear.len() < 5 {
+                return remove_stars(a, name, report);
+            }
+            let middle = |f: &dyn Fn(&Found, f64) -> f64| median64(&clear.iter().map(|(s, m)| f(s, *m)).collect::<Vec<_>>());
+            scale = Some(Scale {
+                zero: middle(&|s, m| m + 2.5 * s.flux.max(1e-12).log10()),
+                ratio: middle(&|s, _| s.peak / s.flux.max(1e-12)),
+                usual: middle(&|s, _| s.a),
+                long: middle(&|s, _| s.a / s.b.max(0.3)),
+            });
+        }
+        let Some(Scale { zero, ratio, usual, long }) = scale else { break };
+        // Une grosse étoile saturée a un centre peu précis : on cherche plus loin. Mais un morceau de
+        // nébuleuse contient aussi des étoiles : elles doivent expliquer sa lumière.
+        sure.par_iter_mut().zip(&found).filter(|(_, s)| s.a > 3.0 * usual).for_each(|(sure, s)| {
+            let near: Vec<f64> = tree.near([s.x, s.y], usize::MAX, s.a.clamp(2.5, 20.0)).iter().map(|(_, k)| known[*k][2]).collect();
+            let light: f64 = near.iter().map(|m| 10f64.powf(-0.4 * (m - zero)) / s.flux.max(1e-12)).sum();
+            *sure = near.into_iter().min_by(f64::total_cmp).filter(|_| light > 0.3);
+        });
+        let before: Vec<Point> = kept.iter().map(|s| [s.x, s.y]).collect();
+        let old = Tree::new(&before);
+        let mut spots: Vec<Spot> = found.iter().zip(&sure).filter_map(|(s, sure)| {
+            let guess = zero - 2.5 * s.flux.max(1e-12).log10();
+            let listed = || s.a < 40.0 && unlisted(s, guess, known, &tree, (usual, long), local(&map, s.x, s.y), noise);
+            // Contre un trou déjà rempli : une miette d'étoile, sauf si elle était là au départ
+            let crumb = || {
+                let cell = |v: f64, n: usize| (v.round_ties_even().max(0.0) as usize).min(n - 1);
+                turn == 1 && s.a < 3.0 * usual && edge.at(cell(s.x, w), cell(s.y, h)) > 0 && old.nearest([s.x, s.y], 3.0).is_none()
+            };
+            let Some(mag) = sure.or_else(|| (listed() || crumb()).then_some(guess)) else {
+                if turn == 0 {
+                    kept.push(*s);
+                }
+                return None;
+            };
+            Some(Spot { x: s.x, y: s.y, peak: s.peak, mag, size: s.a.min(3.0 * usual) })
+        }).collect();
+        let mut huge = Vec::new();
+        if turn == 0 {
+            huge = giants(a, &found, &is_star(&found)).iter()
+                .filter(|s| tree.near([s.x, s.y], usize::MAX, s.a).iter().any(|(_, k)| known[*k][2] < DEPTH - 6.0))
+                .map(|s| (s.x, s.y, giant_reach(a, s))).collect();
+            // Même posée sur un morceau de nébuleuse que l'on garde, une étoile connue part, elle seule
+            let used: Vec<Point> = spots.iter().map(|s| [s.x, s.y]).collect();
+            spots.extend(hidden(now, known, &used, &map, zero, ratio, usual));
+        }
+        if spots.is_empty() {
+            break;
+        }
+        let sky = background(now, 64);
+        let shape = shape.get_or_insert_with(|| {
+            let stars: Vec<Found> = spots.iter().map(|s| Found { x: s.x, y: s.y, peak: s.peak, a: s.size, b: s.size, flux: 0.0, flag: 0.0 }).collect();
+            profile(now, &sky, &stars, noise)
+        });
+        let grain: Vec<f64> = spots.iter().map(|s| local(&map, s.x, s.y)).collect();
+        // Rayon où l'étoile disparaît sous le bruit
+        let mut radius: Vec<i64> = spots.iter().zip(&grain).map(|(s, noise)| {
+            let need = 0.35 * noise / s.peak.max(1e-9);
+            let far = shape.partition_point(|v| *v > need) as f64 + 1.0;
+            far.max((2.2 * s.size).ceil()).clamp(2.0, 80.0) as i64
+        }).collect();
+        if turn == 0 {
+            let mut bright = argsort_down(&spots.iter().map(|s| s.peak).collect::<Vec<_>>());
+            bright.truncate(400);
+            bright.retain(|&i| spots[i].peak > 150.0 * grain[i]);
+            let stars: Vec<[f64; 3]> = bright.iter().map(|&i| [spots[i].x, spots[i].y, spots[i].peak]).collect();
+            let halo = halos(now, &sky, &stars, &huge, noise);
+            let calm: Vec<bool> = bright.iter().map(|&i| grain[i] < 1.6 * noise).collect();
+            for (n, &i) in bright.iter().enumerate() {
+                // La lueur d'une nébuleuse passe pour celle de l'étoile. La magnitude dit alors jusqu'où va
+                // vraiment le halo : comme pour les étoiles pareilles sur le ciel calme.
+                let same: Vec<f64> = (0..bright.len()).filter(|&k| calm[k] && (spots[bright[k]].mag - spots[i].mag).abs() < 1.0)
+                    .map(|k| halo[k] as f64).collect();
+                let most = match (same.len() >= 3, calm[n]) {
+                    (true, calm) => (median64(&same) * if calm { 1.25 } else { 1.0 }) as i64,
+                    (false, true) => halo[n],
+                    (false, false) => 0,
+                };
+                radius[i] = radius[i].max(halo[n].min(most));
+            }
+        }
+        drop(sky);
+        let mut hole = Plane::<u8>::new(w, h);
+        let discs = huge.iter().copied().chain(spots.iter().zip(radius).map(|(s, r)| (s.x, s.y, r)));
+        for (x, y, r) in discs {
+            cv::disc(&mut hole, x.round_ties_even() as i64, y.round_ties_even() as i64, r, 1);
+        }
+        if turn == 1 {
+            // Points isolés : résidus d'étoiles et pixels défectueux
+            let calm = cv::median_blur(now, 5);
+            let mut odd = Plane::from_fn(w, h, |x, y| {
+                ((now.at(x, y) - calm.at(x, y)).abs() > 4.5 * map.at(x / BLOCK, y / BLOCK)) as u8
+            });
+            drop(calm);
+            // Le cœur d'une galaxie ou d'un nœud gardé est pointu, lui aussi : on n'y touche pas
+            for s in &kept {
+                cv::disc(&mut odd, s.x.round_ties_even() as i64, s.y.round_ties_even() as i64, (3.0 * s.a + 2.0).min(80.0) as i64, 0);
+            }
+            let odd = cv::dilate(&odd, 1);
+            hole.data.iter_mut().zip(&odd.data).for_each(|(h, o)| *h |= o);
+        } else {
+            edge = cv::dilate(&hole, 3);
+        }
+        result = Some(patch(now, &hole, &mut seed));
         report(0.5 + 0.5 * turn as f64)?;
     }
     Ok(result.unwrap_or_else(|| a.clone()))

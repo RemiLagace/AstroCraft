@@ -26,7 +26,7 @@ impl<'a> Tree<'a> {
 
     /// Les `k` points les plus proches à moins de `radius` : (distance, rang), du plus près au plus loin.
     pub fn near(&self, p: Point, k: usize, radius: f64) -> Vec<(f64, usize)> {
-        let mut best = Vec::with_capacity(k + 1);
+        let mut best = Vec::with_capacity(k.saturating_add(1).min(16));
         let mut limit = radius * radius;
         if k > 0 && p.iter().all(|v| v.is_finite()) {
             self.look(&self.order, 0, p, k, &mut limit, &mut best);

@@ -96,6 +96,8 @@ Confidentialité et sécurité. L'app n'a pas d'icône dans le Dock : tout se pa
 - Repère les nuages qui ne couvrent qu'une partie d'une photo, et ne retire que cette partie.
 - **Embellir** : netteté optique, réduction du bruit et séparation des étoiles, palettes (Hubble,
   bicolore, naturelle, votre propre mélange), recadrage avec rotation.
+- **Retirer les étoiles sans effacer la nébuleuse** : un catalogue (205 millions d'étoiles, tiré de Gaia) dit ce qui est une étoile et
+  ce qui n'en est pas. Il se télécharge une seule fois, depuis les Réglages (1 Go), puis sert sans Internet. Sans lui, les étoiles sont reconnues à leur forme.
 - **Revenir en arrière sans tout refaire** : chaque étape a son aperçu, et seules les étapes qui
   dépendent d'un réglage modifié sont recalculées.
 - **Partager** : JPEG, PNG, TIFF 16 bits, ou fond d'écran (iPhone, ordinateur...). Chaque image contient sa **recette** : avec les photos
@@ -110,6 +112,7 @@ Confidentialité et sécurité. L'app n'a pas d'icône dans le Dock : tout se pa
 | Photos de Seestar S50 et S30 Pro, Dwarf mini, Stellina, ASIAIR + ASI533, caméras mono | Essayées avec de vrais fichiers publics |
 | Pilotage Alpaca et INDI | Simulateurs officiels. Sur un vrai télescope, un seul Seestar S50 Pro : branchement, photo d'essai, filtres et mise au point ; **le pointage et une séance sous le ciel n'ont jamais été essayés** |
 | Copie des photos d'un Seestar | Un seul S50 Pro, sous Linux, avec des photos et des vidéos du Soleil. Les photos brutes d'un objet du ciel profond (dossier « _sub ») : faux télescope seulement |
+| Retrait des étoiles par le catalogue | Cinq objets de vrais télescopes (M42, M31, NGC 5078, IC 4605, Sh2-124), sur ordinateur. Pas encore sur un vrai téléphone, ni avec des photos de télescope intelligent |
 | Windows | Tests et exécutable essayés sur un seul ordinateur (Windows 11, machine virtuelle), avec de vraies photos de caméras mono ; pas de télescope |
 | Application native, Linux | Du dossier de photos à l'export, avec de vraies photos ; télescope simulé seulement. AppImage : ouverte sur Ubuntu 22.04 et Debian 12 en conteneur, et sous Wayland |
 | Application native, Android | Un seul vrai téléphone, un Galaxy S9 (Android 10, 4 Go) : 90 photos de 61 Mpx, du dossier à la Galerie, dont 16 minutes d'empilement. Jamais avec un vrai télescope |
@@ -135,3 +138,6 @@ uv run ruff check .
 ## Licence
 
 [GPL-3.0 ou ultérieure](LICENSE).
+
+Le catalogue d'étoiles G18 n'est pas fourni avec AstroCraft : il est téléchargé à votre demande. Préparé par HNSKY, il vient des données de
+Gaia (ESA/Gaia/DPAC), sous licence [CC BY-NC 3.0 IGO](https://www.cosmos.esa.int/web/gaia-users/license) : pas d'usage commercial.

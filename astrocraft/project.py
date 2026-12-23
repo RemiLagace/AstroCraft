@@ -18,6 +18,19 @@ def home() -> Path:
     return Path(os.environ.get("ASTROCRAFT_HOME") or Path.home() / "AstroCraft")
 
 
+SETTINGS = {"language": None, "night": False, "latitude": None, "longitude": None,
+            "indi_host": "localhost", "indi_port": 7624, "auto_quit": True, "star_method": None}
+
+
+def read_settings() -> dict:
+    """Réglages de l'application, communs à tous les projets."""
+    try:
+        saved = json.loads((home() / "settings.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        saved = {}
+    return {k: saved.get(k, v) for k, v in SETTINGS.items()}
+
+
 def slugify(text: str) -> str:
     text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
     return re.sub(r"[^A-Za-z0-9]+", "-", text).strip("-")[:60] or "projet"

@@ -2,8 +2,9 @@
 
 use crate::engine::Engine;
 use crate::request::{invalid, number, text};
+use astrocraft_archives::catalogue;
 use astrocraft_core::project::{read_json, write_json};
-use astrocraft_core::{drives, json, library, Error, Result, Value};
+use astrocraft_core::{drives, json, library, skymap, Error, Result, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -22,13 +23,52 @@ pub fn software() -> String {
 /// Valeurs enregistrées, complétées par celles d'origine.
 pub fn settings(home: &Path) -> Value {
     let mut out = json!({"language": null, "night": false, "latitude": null, "longitude": null,
-                         "indi_host": "localhost", "indi_port": 7624, "auto_quit": true});
+                         "indi_host": "localhost", "indi_port": 7624, "auto_quit": true, "star_method": null});
     let saved = read_json(&home.join("settings.json")).unwrap_or(Value::Null);
     for (key, value) in out.as_object_mut().into_iter().flatten() {
         if let Some(v) = saved.get(key) {
             *value = v.clone();
         }
     }
+    out
+}
+
+pub fn change_settings(home: &Path, body: &Value) -> Result<Value> {
+    static TURN: Mutex<()> = Mutex::new(());
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let mut all = settings(home);
+    for (key, value) in body.as_object().into_iter().flatten() {
+        if all.get(key).is_none() {
+            continue;
+        }
+        let good = match key.as_str() {
+            "language" => text(body, key, 12).is_ok(),
+            "latitude" => value.is_null() || number(body, key, None, -90.0, 90.0).is_ok(),
+            "longitude" => value.is_null() || number(body, key, None, -180.0, 180.0).is_ok(),
+            "indi_host" => text(body, key, 253)?.is_some_and(|h| !h.is_empty()),
+            "star_method" => value.is_null() || value == "shape" || value == "catalogue",
+            "indi_port" => value.as_i64().is_some_and(|p| (1..=65535).contains(&p)),
+            _ => value.is_boolean(),
+        };
+        if !good {
+            return Err(invalid(key));
+        }
+        all[key] = value.clone();
+    }
+    std::fs::create_dir_all(home)?;
+    write_json(&home.join("settings.json"), &all)?;
+    Ok(all)
+}
+
+/// Catalogue d'étoiles, s'il est là et si l'utilisateur veut bien s'en servir.
+pub fn star_catalogue(home: &Path) -> Option<PathBuf> {
+    let wanted = settings(home)["star_method"] != "shape";
+    Some(skymap::path(home)).filter(|c| wanted && c.is_file())
+}
+
+pub fn catalogue_status(home: &Path) -> Value {
+    let mut out = catalogue::status(home);
+    out["method"] = json!(if star_catalogue(home).is_some() { "catalogue" } else { "shape" });
     out
 }
 
@@ -56,29 +96,7 @@ impl Engine {
     }
 
     pub fn change_settings(&self, body: &Value) -> Result<Value> {
-        static TURN: Mutex<()> = Mutex::new(());
-        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-        let mut all = settings(&self.home);
-        for (key, value) in body.as_object().into_iter().flatten() {
-            if all.get(key).is_none() {
-                continue;
-            }
-            let good = match key.as_str() {
-                "language" => text(body, key, 12).is_ok(),
-                "latitude" => value.is_null() || number(body, key, None, -90.0, 90.0).is_ok(),
-                "longitude" => value.is_null() || number(body, key, None, -180.0, 180.0).is_ok(),
-                "indi_host" => text(body, key, 253)?.is_some_and(|h| !h.is_empty()),
-                "indi_port" => value.as_i64().is_some_and(|p| (1..=65535).contains(&p)),
-                _ => value.is_boolean(),
-            };
-            if !good {
-                return Err(invalid(key));
-            }
-            all[key] = value.clone();
-        }
-        std::fs::create_dir_all(&self.home)?;
-        write_json(&self.home.join("settings.json"), &all)?;
-        Ok(all)
+        change_settings(&self.home, body)
     }
 
     pub fn browse(&self, path: &str) -> Result<Value> {

@@ -219,10 +219,12 @@ ApplicationWindow {
         function onJobDone(job) {
             if (job.state === "done")
                 Ui.announce(Tr.t("job.done"))
+            if (job.state === "done" && job.kind === "catalogue")
+                Ui.toast(Tr.t("catalogue.done"))
             if (job.state === "error")
                 Ui.toast(Net.errorText(job.error), { error: true })
             if (job.state === "cancelled")
-                Ui.toast(Tr.t({ archives: "archive.cancelled", gallery: "gallery.cancelled" }[job.kind] ?? "job.cancelled"))
+                Ui.toast(Tr.t({ archives: "archive.cancelled", gallery: "gallery.cancelled", catalogue: "catalogue.cancelled" }[job.kind] ?? "job.cancelled"))
         }
     }
     DropArea { // déposer une recette ou une image AstroCraft n'importe où l'ouvre

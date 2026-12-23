@@ -11,6 +11,7 @@
 //! les adresses restent ici, l'interface ne manipule que des numéros d'ensembles déjà trouvés.
 
 mod cards;
+pub mod catalogue;
 mod convert;
 mod download;
 mod lco;
@@ -40,6 +41,11 @@ const MAX_TOTAL: u64 = 8_000_000_000; // octets, par téléchargement
 const MAX_PREVIEW: usize = 15_000_000;
 pub const MAX_PER_FILTER: usize = 100;
 const CACHE: Duration = Duration::from_secs(3600);
+
+/// Position d'une cible connue d'AstroCraft, sans Internet.
+pub fn position(name: &str) -> Option<(f64, f64)> {
+    place::local(name).ok()?.map(|t| (t.ra, t.dec))
+}
 
 /// Suivi d'une tâche : la tâche entière, ou une partie.
 pub trait Watch: Sync {
@@ -158,6 +164,11 @@ impl Archives {
     pub fn with(net: Box<dyn Net>) -> Archives {
         let memory = Memory { sets: Recent::new(400), answers: Recent::new(200), previews: Recent::new(200), places: Recent::new(200) };
         Archives { net, memory: Mutex::new(memory) }
+    }
+
+    /// Télécharge le catalogue d'étoiles, ou reprend le téléchargement.
+    pub fn catalogue(&self, home: &Path, job: &dyn Watch) -> Result<Value> {
+        catalogue::download(&*self.net, &catalogue::Source::default(), home, job)
     }
 
     /// `GET /api/archives/sources`

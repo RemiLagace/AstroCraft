@@ -56,7 +56,7 @@ function draw() {
   }
   refresh();
   ui.result = [result(), calibration(), coverage()];
-  extra.append(...[...ui.result, problem(), !p.heavy.error && trailsPanel(), !p.heavy.error && cloudsPanel(), !p.heavy.error && pixelsPanel(), details(t('common.advanced'), advanced, (o) => { advanced = o; }, settings())].filter(Boolean));
+  extra.append(...[...ui.result, problem(), unsolved(), !p.heavy.error && trailsPanel(), !p.heavy.error && cloudsPanel(), !p.heavy.error && pixelsPanel(), details(t('common.advanced'), advanced, (o) => { advanced = o; }, settings())].filter(Boolean));
 }
 let ui = {};
 
@@ -118,6 +118,12 @@ function result() {
     r.reused.length > 0 && h('p.muted', t('result.reused', { filters: r.reused })),
     r.lost.length > 0 && h('p', icon('warn', 17), ' ', tn('result.lost', r.lost.length)),
     r.lost.length > 0 && h('ul.names', r.lost.map((n) => h('li', n))));
+}
+
+/** Le ciel n'a pas été reconnu : les étoiles sont parties d'après leur forme. */
+function unsolved() {
+  const { built, heavy } = S.project;
+  return heavy.ready && built.some((b) => b.stars === 'unsolved') && h('p.note', icon('warn', 18), t('catalogue.unsolved'));
 }
 
 /** Une photo avant et après la correction. */

@@ -7,7 +7,8 @@ Rectangle {
     readonly property bool running: Store.jobRunning("build")
     readonly property var heavy: Store.project?.heavy ?? ({ ready: true, filters: [] })
     readonly property string why: heavy.error ? Net.errorText(heavy.error)
-        : Tr.t(heavy.filters.length && heavy.filters.every(f => f.stack) ? "stale.optics" : "stale.photos")
+        : Tr.t(!heavy.filters.length || !heavy.filters.every(f => f.stack) ? "stale.photos"
+            : heavy.filters.every(f => f.optics) ? "stale.stars" : "stale.optics")
 
     visible: running || !heavy.ready
     implicitHeight: row.implicitHeight + 12

@@ -17,7 +17,7 @@ use crate::project::{read_json, write_json, Project};
 use crate::quality::{grade, Graded, Measure};
 use crate::stacking::{self, Frame, Groups};
 use crate::stats::{mad, median};
-use crate::{cv, memory, pictures, stars, Error, Job, Plane, Result};
+use crate::{cv, memory, pictures, skymap, stars, Error, Job, Plane, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -27,7 +27,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 pub const OPTICS_VERSION: i64 = 5;
-pub const STARLESS_VERSION: i64 = 7;
+pub const STARLESS_VERSION: i64 = 7; // retrait d'après la forme ; d'après le catalogue : `skymap::VERSION`
 const STEPS: [&str; 3] = ["stack", "optics", "starless"];
 
 /// Photos lues et mesurées, gardées dans photos.json.
@@ -65,6 +65,30 @@ pub fn signature(parts: &Value) -> String {
     digest.finalize().iter().take(8).map(|b| format!("{b:02x}")).collect()
 }
 
+/// Ce que la recette demande aux étapes lourdes, et de quoi reconnaître le ciel.
+#[derive(Clone)]
+pub struct Wish {
+    /// Netteté optique, de 0 à 100
+    pub optics: f64,
+    /// Catalogue d'étoiles, s'il est installé et choisi ; sinon, elles sont reconnues à leur forme
+    pub catalogue: Option<PathBuf>,
+    /// Position d'une cible d'après son nom
+    pub named: fn(&str) -> Option<(f64, f64)>,
+}
+
+impl Default for Wish {
+    fn default() -> Wish {
+        Wish { optics: 0.0, catalogue: None, named: |_| None }
+    }
+}
+
+impl Wish {
+    /// Comment reconnaître les étoiles : catalogue | shape.
+    fn method(&self) -> &'static str {
+        if self.catalogue.is_some() { "catalogue" } else { "shape" }
+    }
+}
+
 pub struct Node {
     pub filter: String,
     pub group: Vec<Graded>,
@@ -92,7 +116,7 @@ pub struct Plan {
     pub reference: Photo,
     pub nodes: Vec<Node>,
     pub skipped: Value,
-    pub optics: f64,
+    wish: Wish,
     fixes: Fixes,
     trails: TrailChoice,
     clouds: CloudChoice,
@@ -100,8 +124,8 @@ pub struct Plan {
 }
 
 impl Plan {
-    /// `optics` : réglage de netteté de la recette, de 0 à 100.
-    pub fn new(project: &Project, frames: &[Graded], optics: f64) -> Result<Plan> {
+    pub fn new(project: &Project, frames: &[Graded], wish: &Wish) -> Result<Plan> {
+        let optics = wish.optics;
         let cache = project.dir("cache")?;
         let (groups, skipped): (Groups, Value) = stacking::group_lights(frames)?;
         // On garde la référence d'une fois à l'autre, même écartée de l'empilement : elle ne fixe que le
@@ -137,7 +161,11 @@ impl Plan {
             let stack = signature(&json!(["stack", stacking::VERSION, stacking::ANALYSIS, filter, sorted, rejection, reference.id, fixes.as_value(),
                 trails.only(|id| keys.contains_key(id)).as_value(), clouds.only(|id| keys.contains_key(id)).as_value()]));
             let sharp = if optics > 0.0 { signature(&json!(["optics", OPTICS_VERSION, stack, optics])) } else { stack.clone() };
-            let bare = signature(&json!(["starless", STARLESS_VERSION, sharp]));
+            let bare = signature(&if wish.method() == "catalogue" {
+                json!(["sky", skymap::VERSION, STARLESS_VERSION, sharp])
+            } else {
+                json!(["starless", STARLESS_VERSION, sharp])
+            });
             Node {
                 calibration: calibration::describe(frames, &group),
                 stack: cache.join(format!("stack-{stack}.fit")),
@@ -146,7 +174,7 @@ impl Plan {
                 filter, group, calibrations, keys,
             }
         }).collect();
-        Ok(Plan { reference, nodes, skipped, optics, fixes, trails, clouds, rejection })
+        Ok(Plan { reference, nodes, skipped, wish: wish.clone(), fixes, trails, clouds, rejection })
     }
 
     pub fn status(&self) -> Vec<Value> {
@@ -162,8 +190,8 @@ impl Plan {
 }
 
 /// État des étapes lourdes pour l'interface, sans rien calculer.
-pub fn status(project: &Project, frames: &[Graded], optics: f64) -> Value {
-    match Plan::new(project, frames, optics) {
+pub fn status(project: &Project, frames: &[Graded], wish: &Wish) -> Value {
+    match Plan::new(project, frames, wish) {
         Err(e) => json!({"ready": false, "filters": [], "error": e.as_value()}),
         Ok(plan) => json!({"ready": plan.ready(), "filters": plan.status(), "error": null,
                            "skipped": plan.skipped, "reference": plan.reference.name}),
@@ -208,10 +236,10 @@ fn write_calibration_view(path: &Path, group: &[Frame]) -> Result<()> {
 type Tell<'a> = &'a (dyn Fn(f64, &str, Value) -> Result<()> + Sync);
 
 /// Calcule seulement ce qui manque.
-pub fn build(project: &Project, optics: f64, job: &Job) -> Result<Value> {
+pub fn build(project: &Project, wish: &Wish, job: &Job) -> Result<Value> {
     let start = Instant::now();
     let frames = graded(project, &load(project));
-    let plan = Plan::new(project, &frames, optics)?;
+    let plan = Plan::new(project, &frames, wish)?;
     let reused: Vec<&str> = plan.nodes.iter().filter(|n| n.stack.is_file()).map(|n| n.filter.as_str()).collect();
     project.update(json!({"reference": plan.reference.id}))?;
     check_disk(project, &plan)?;
@@ -233,12 +261,37 @@ pub fn build(project: &Project, optics: f64, job: &Job) -> Result<Value> {
         let name = |p: &Path| p.file_name().unwrap_or_default().to_string_lossy().into_owned();
         built.push(json!({"filter": n.filter, "count": about["count"], "exposure": about["exposure"], "margin": about["margin"],
                           "coverage": about["coverage"], "trails": about["trails"], "map": name(&n.stack.with_extension("png")),
-                          "stack": name(&n.stack), "full": name(&n.optics), "starless": name(&n.starless)}));
+                          "stack": name(&n.stack), "full": name(&n.optics), "starless": name(&n.starless),
+                          "stars": how_removed(&plan, &n.starless)}));
     }
     project.update(json!({"built": built}))?;
     prune(project, &plan)?;
     Ok(json!({"built": built, "lost": lost, "skipped": plan.skipped, "reused": reused,
               "seconds": (start.elapsed().as_secs_f64() * 10.0).round() / 10.0}))
+}
+
+/// shape | catalogue | unsolved (ciel non reconnu : retirées d'après leur forme).
+fn how_removed(plan: &Plan, starless: &Path) -> String {
+    let method = plan.wish.method();
+    let noted = || read_json(&starless.with_extension("json")).ok()?["stars"].as_str().map(String::from);
+    if method == "catalogue" { noted().unwrap_or_else(|| method.into()) } else { method.into() }
+}
+
+/// Reconnaît le ciel une fois pour tous les filtres : leurs piles sont superposées. Un catalogue abîmé
+/// compte comme un ciel non reconnu : l'ancienne méthode prend la suite.
+fn find_sky(plan: &Plan) -> Option<skymap::Sky> {
+    let header = fits::read_header(Path::new(&plan.reference.path)).ok()?;
+    let hint = skymap::place(&header, &plan.wish.named)?;
+    let mut catalogue = skymap::Catalogue::open(plan.wish.catalogue.as_ref()?).ok()?;
+    let mut nodes: Vec<&Node> = plan.nodes.iter().collect();
+    nodes.sort_by_key(|n| std::cmp::Reverse(n.group.len()));
+    for n in nodes {
+        let image = FitsImage::open(&n.stack).and_then(|im| im.read(if im.channels == 3 { 1 } else { 0 })).ok()?;
+        if let Some(sky) = skymap::locate(&image, &hint, &mut catalogue).ok()? {
+            return Some(sky);
+        }
+    }
+    None
 }
 
 /// Place libre sur le disque du projet, en octets, si le système la dit.
@@ -343,6 +396,13 @@ fn build_stacks(project: &Project, plan: &Plan, frames: &[Graded], nodes: &[&Nod
 }
 
 fn build_star_steps(plan: &Plan, nodes: &[&Node], tell: Tell) -> Result<()> {
+    let known = plan.wish.method() == "catalogue";
+    let sky = if known && nodes.iter().any(|n| !n.starless.is_file()) {
+        tell(0.0, "stars.locate", json!({}))?;
+        find_sky(plan)
+    } else {
+        None
+    };
     let progress = Mutex::new(vec![0.0; nodes.len()]);
     let pixels = (plan.reference.width * plan.reference.height) as u64;
     // Images menées ensemble : plusieurs filtres, ou les trois couleurs d'un même filtre
@@ -375,11 +435,21 @@ fn build_star_steps(plan: &Plan, nodes: &[&Node], tell: Tell) -> Result<()> {
             fits::write(target, &out, &filter)
         };
         if !n.optics.is_file() {
-            each(&n.stack, &n.optics, "stars.optics", 0.0, 0.4, &|a, _, report| stars::sharpen_optics(a, plan.optics, report))?;
+            each(&n.stack, &n.optics, "stars.optics", 0.0, 0.4, &|a, _, report| stars::sharpen_optics(a, plan.wish.optics, report))?;
         }
         if !n.starless.is_file() {
-            each(&n.optics, &n.starless, "stars.remove", 0.4, 0.6,
-                 &|a, c, report| stars::remove_stars(a, &format!("{}/{c}", n.filter), report).map(Some))?;
+            if known {
+                write_json(&n.starless.with_extension("json"), &sky.as_ref().map_or(json!({"stars": "unsolved"}), |s| {
+                    json!({"stars": "catalogue", "pairs": s.pairs, "error": s.error, "ra": s.ra, "dec": s.dec, "scale": s.scale})
+                }))?;
+            }
+            each(&n.optics, &n.starless, "stars.remove", 0.4, 0.6, &|a, c, report| {
+                let name = format!("{}/{c}", n.filter);
+                match &sky {
+                    Some(s) => stars::remove_known_stars(a, &name, &s.stars, report),
+                    None => stars::remove_stars(a, &name, report),
+                }.map(Some)
+            })?;
         }
         Ok(())
     })?;

@@ -4,9 +4,10 @@
 use crate::net::{self, Answer, Ask, Net};
 use crate::sets::{FileRef, Filter, Place, Set, Target};
 use crate::wcs::Wcs;
-use crate::{cards, convert, download, lco, place, preview, space, Archives, Part, Watch, MAX_PER_FILTER};
+use crate::{cards, catalogue, convert, download, lco, place, preview, space, Archives, Part, Watch, MAX_PER_FILTER};
 use astrocraft_core::fits::{image_header, Card, FitsImage, Header};
 use astrocraft_core::{json, Error, Job, Result, Value};
+use sha2::{Digest, Sha256};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -510,4 +511,51 @@ fn positions_comme_astropy() {
         }
     }
     println!("écart le plus grand : {worst_pixel:.1e} pixel, {worst_sky:.1e} seconde d'arc ({} en-têtes)", cases.len());
+}
+
+/// Miroir qui coupe la connexion après quelques octets, comme SourceForge.
+struct Mirror {
+    data: Vec<u8>,
+    cut: usize,
+    resume: bool,
+    asked: Mutex<Vec<u64>>,
+}
+
+impl Net for Mirror {
+    fn open(&self, ask: Ask) -> Result<Answer> {
+        let (from, _) = ask.span.unwrap();
+        self.asked.lock().unwrap().push(from);
+        let from = if self.resume { from as usize } else { 0 };
+        let part = self.data[from..(from + self.cut).min(self.data.len())].to_vec();
+        Ok(Answer { status: if self.resume { 206 } else { 200 }, range: String::new(), length: None, body: Box::new(Cursor::new(part)) })
+    }
+}
+
+#[test]
+fn le_catalogue_reprend_apres_une_coupure() {
+    let home = std::env::temp_dir().join(format!("astrocraft-catalogue-{}", std::process::id()));
+    let data: Vec<u8> = (0..1_000_000u32).map(|i| (i.wrapping_mul(7919) >> 5) as u8).collect();
+    let sha256: String = Sha256::digest(&data).iter().map(|b| format!("{b:02x}")).collect();
+    let source = |sha256: &str| catalogue::Source { size: data.len() as u64, sha256: sha256.into(), patience: 0, ..Default::default() };
+    let mirror = |cut, resume| Mirror { data: data.clone(), cut, resume, asked: Mutex::default() };
+    let job = Job::new("catalogue", "");
+    let target = astrocraft_core::skymap::path(&home);
+
+    let net = mirror(400_000, true);
+    catalogue::download(&net, &source(&sha256), &home, &job).unwrap();
+    assert_eq!(*net.asked.lock().unwrap(), [0, 400_000, 800_000]);
+    assert_eq!(std::fs::read(&target).unwrap(), data);
+    catalogue::remove(&home).unwrap();
+    assert_eq!(catalogue::status(&home)["ready"], false);
+
+    // Un serveur qui recommence du début, un fichier abîmé, puis un serveur muet
+    std::fs::write(target.with_extension("part"), vec![1; 300_000]).unwrap();
+    catalogue::download(&mirror(2_000_000, false), &source(&sha256), &home, &job).unwrap();
+    assert_eq!(std::fs::read(&target).unwrap(), data);
+    catalogue::remove(&home).unwrap();
+    let code = |net: Mirror, sha: &str| catalogue::download(&net, &source(sha), &home, &job).unwrap_err().as_value()["code"].clone();
+    assert_eq!(code(mirror(2_000_000, true), "0"), "catalogue_damaged");
+    assert_eq!(catalogue::status(&home)["received"], 0);
+    assert_eq!(code(mirror(0, true), &sha256), "archive_unreachable");
+    std::fs::remove_dir_all(home).unwrap();
 }

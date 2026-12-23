@@ -462,7 +462,8 @@ function drawStale() {
   }
   ui.bar = null;
   const why = heavy.error ? errorText(heavy.error)
-    : t(heavy.filters.length && heavy.filters.every((f) => f.stack) ? 'stale.optics' : 'stale.photos');
+    : t(!heavy.filters.length || !heavy.filters.every((f) => f.stack) ? 'stale.photos'
+      : heavy.filters.every((f) => f.optics) ? 'stale.stars' : 'stale.optics');
   if (ui.stale.hidden) ui.stale.replaceChildren();
   else if (ui.stale.children[1]?.textContent !== why) {
     ui.stale.replaceChildren(icon('warn', 18), h('span', why),

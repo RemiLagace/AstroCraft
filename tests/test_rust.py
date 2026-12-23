@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 import cv2
+import fakesky
 import numpy as np
 import pytest
 import synth
@@ -169,6 +170,7 @@ ROUTES = [
     "info", "settings", "projects", "projects/Ete-1", "projects/Ete-1/frames",
     "projects/Ete-1/pixels", "projects/Ete-1/trails", "projects/Ete-1/clouds",
     "projects/Ete-1/exports", "projects/Ete-1/recipe", "archives/sources", "rig", "targets", "job",
+    "catalogue",
 ]
 
 
@@ -219,6 +221,64 @@ def test_memes_piles(pair):
             assert np.percentile(np.abs(gap), 90) < 0.1 * noise, a["filter"]
         gap = np.abs(cv2.GaussianBlur(gap, (0, 0), 6))
         assert np.median(gap) < 0.1 * noise and np.percentile(gap, 99) < noise, a["filter"]
+
+
+@pytest.fixture
+def sky(pair, tmp_path):
+    """Un projet dont le ciel est connu, avec le catalogue des deux côtés, le temps d'un test."""
+    sides, root = pair
+    some = fakesky.stars(40.0, 61.0, 1.2, 5000)
+    for home in ("python", "rust"):
+        fakesky.catalogue(some, root / home / "catalogue" / "g18.zip")
+    seen = fakesky.seen(some, 40.0, 61.0, 700, 520, 3.0, 33)
+    yy, xx = np.mgrid[0:520, 0:700]
+    galaxy = 0.03 * np.exp(-np.hypot((xx - 350) / 5, (yy - 260) / 3))
+    for i in range(4):
+        image = synth.frame(seen, synth.transform(dx=2.0 * i), width=700, height=520, seed=i)
+        synth.write(tmp_path / f"Ha_{i}.fit", image + np.roll(galaxy, -2 * i, 1), FILTER="Ha",
+                    EXPTIME=60.0, IMAGETYP="Light", RA=40.02, DEC=61.01, FOCALLEN=200.0,
+                    XPIXSZ=2.9)
+    yield tmp_path, some
+    for side in sides:
+        assert not value(side.ask("DELETE", "catalogue"))["ready"]
+        value(side.ask("PUT", "settings", {"star_method": None}))
+
+
+def test_meme_ciel(pair, sky):
+    """Mêmes étoiles reconnues, mêmes étoiles retirées, et la galaxie reste."""
+    sides, root = pair
+    notes, images = [], []
+    for side, home in zip(sides, ("python", "rust"), strict=True):
+        value(side.ask("POST", "projects", {"name": "ciel"}))
+        assert value(side.ask("GET", "catalogue"))["method"] == "catalogue"
+        value(side.ask("POST", "projects/ciel/folders", {"path": str(sky[0])}))
+        wait(side)
+        value(side.ask("POST", "projects/ciel/build"))
+        assert wait(side)["result"]["built"][0]["stars"] == "catalogue"
+        folder = root / home / "projets/ciel"
+        built = json.loads((folder / "project.json").read_text("utf-8"))["built"][0]
+        starless = folder / "cache" / built["starless"]
+        notes.append(json.loads(starless.with_suffix(".json").read_text("utf-8")))
+        with FitsImage(folder / "cache" / built["full"]) as full, FitsImage(starless) as bare:
+            images.append((full.read(), bare.read()))
+        assert "sky" in value(side.ask("GET", "projects/ciel/recipe"))["algorithms"]
+        value(side.ask("PUT", "settings", {"star_method": "shape"}))
+        assert value(side.ask("GET", "catalogue"))["method"] == "shape"
+        assert side.ask("PUT", "settings", {"star_method": "x"})[0] >= 400
+        assert "sky" not in value(side.ask("GET", "projects/ciel/recipe"))["algorithms"]
+        old = value(side.ask("GET", "projects/ciel"))
+        assert [f["starless"] for f in old["heavy"]["filters"]] == [False]
+        assert [f["optics"] for f in old["heavy"]["filters"]] == [True]
+    a, b = notes
+    assert abs(a["pairs"] - b["pairs"]) <= 0.02 * a["pairs"]
+    assert [a[k] for k in ("error", "ra", "dec", "scale")] == pytest.approx(
+        [b[k] for k in ("error", "ra", "dec", "scale")], rel=1e-3, abs=2e-3)
+    noise = stars.pixel_noise(images[0][0])
+    python, rust = images[0][1], images[1][1]
+    gap = np.abs(cv2.GaussianBlur(python - rust, (0, 0), 6))[30:-30, 30:-30]
+    assert np.median(gap) < 0.1 * noise and np.percentile(gap, 99) < noise
+    for full, bare in images:
+        assert np.abs((full - bare)[256:265, 346:355]).max() == 0
 
 
 def test_memes_defauts(pair):

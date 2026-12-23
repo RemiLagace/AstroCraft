@@ -1,4 +1,5 @@
 // Point d'entrée : en-tête, navigation entre les étapes, langue et mode nuit.
+import { openSettings } from './catalogue.js';
 import { get, post, attempt, errorText } from './api.js';
 import { chooseLanguage, label, language, num, setLanguage, t } from './i18n.js';
 import { announce, button, dialog, empty, h, icon, iconButton, primary, progress, svg, toast } from './dom.js';
@@ -110,6 +111,7 @@ function drawHeader() {
         setNight(!S.settings.night);
         saveSettings({ night: !S.settings.night }).then(drawHeader);
       }, { 'aria-pressed': String(Boolean(S.settings.night)) }),
+      iconButton('gear', t('settings.title'), openSettings),
       h('label.lang', h('span.sr', t('settings.language')), h('select', {
         value: language(),
         onchange: async (e) => {
@@ -207,8 +209,9 @@ listen((what, data) => {
   }
   if (what === 'jobdone' && data) {
     if (data.state === 'done') announce(t('job.done'));
+    if (data.state === 'done' && data.kind === 'catalogue') toast(t('catalogue.done'));
     if (data.state === 'error') toast(errorText(data.error), { error: true });
-    if (data.state === 'cancelled') toast(t({ archives: 'archive.cancelled', gallery: 'gallery.cancelled' }[data.kind] || 'job.cancelled'));
+    if (data.state === 'cancelled') toast(t({ archives: 'archive.cancelled', gallery: 'gallery.cancelled', catalogue: 'catalogue.cancelled' }[data.kind] || 'job.cancelled'));
   }
   if (what === 'rig') {
     parts.stop.hidden = !S.rig?.connected;

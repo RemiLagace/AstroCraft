@@ -92,6 +92,8 @@ everything happens in the browser.
 - Spots clouds that cover only part of a photo, and removes only that part.
 - **Enhance**: optical sharpening, noise reduction and star separation, palettes (Hubble, bicolour,
   natural, your own mix), cropping with rotation.
+- **Remove stars without erasing the nebula**: a catalogue (205 million stars, derived from Gaia) tells what is a star and what is not. It is
+  downloaded once, from Settings (1 GB), then works without Internet. Without it, stars are recognised by their shape.
 - **Go back without redoing everything**: each step has its preview, and only the steps that depend on
   a changed setting are recalculated.
 - **Share**: JPEG, PNG, 16-bit TIFF, or wallpaper (iPhone, computer...). Every image carries its **recipe**: with the raw photos, it can
@@ -106,6 +108,7 @@ everything happens in the browser.
 | Photos from Seestar S50 and S30 Pro, Dwarf mini, Stellina, ASIAIR + ASI533, mono cameras | Tried with real public files |
 | Alpaca and INDI control | Official simulators. On real hardware, a single Seestar S50 Pro: connection, test photos, filters and focus; **pointing and a session under the sky have never been tried** |
 | Copying photos from a Seestar | A single S50 Pro, on Linux, with photos and videos of the Sun. The separate photos of a deep-sky object (“_sub” folder): fake telescope only |
+| Star removal with the catalogue | Five objects from real telescopes (M42, M31, NGC 5078, IC 4605, Sh2-124), on a computer. Not yet on a real phone, nor with photos from a smart telescope |
 | Windows | Tests and program tried on one computer only (Windows 11, virtual machine), with real photos from mono cameras; no telescope |
 | Native app, Linux | From the photo folder to the export, with real photos; simulated telescope only. AppImage: opened on Ubuntu 22.04 and Debian 12 in containers, and under Wayland |
 | Native app, Android | One real phone only, a Galaxy S9 (Android 10, 4 GB): 90 photos of 61 MP, from the folder to the Gallery, including 16 minutes of stacking. Never with a real telescope |
@@ -131,3 +134,6 @@ uv run ruff check .
 ## Licence
 
 [GPL-3.0 or later](LICENSE).
+
+The G18 star catalogue is not shipped with AstroCraft: it is downloaded when you ask for it. Prepared by HNSKY, it comes from Gaia data
+(ESA/Gaia/DPAC), under the [CC BY-NC 3.0 IGO](https://www.cosmos.esa.int/web/gaia-users/license) licence: no commercial use.

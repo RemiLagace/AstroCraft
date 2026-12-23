@@ -51,7 +51,9 @@ HOSTS = {
     "archive-lco-global.s3.us-west-2.amazonaws.com",
     "thumbnails-lco-global.s3.us-west-2.amazonaws.com",
     "alasky.cds.unistra.fr",
+    "downloads.sourceforge.net",  # catalogue d'étoiles, voir catalogue.py
 }
+MIRRORS = ".dl.sourceforge.net"  # SourceForge envoie vers l'un de ses nombreux miroirs
 MAST = "https://mast.stsci.edu/api/v0/invoke"
 MAST_FILE = "https://mast.stsci.edu/api/v0.1/Download/file?uri="
 LCO = "https://archive-api.lco.global/frames/"
@@ -104,7 +106,8 @@ APERTURES = {"0m4": "0.4 m", "1m0": "1 m", "2m0": "2 m"}
 def allowed(url: str) -> bool:
     try:
         parts = urllib.parse.urlsplit(url)
-        return (parts.scheme == "https" and parts.hostname in HOSTS
+        known = parts.hostname in HOSTS or (parts.hostname or "").endswith(MIRRORS)
+        return (parts.scheme == "https" and known
                 and parts.port in (None, 443) and parts.username is None)
     except ValueError:
         return False

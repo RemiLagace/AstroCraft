@@ -10,6 +10,7 @@ import threading
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Query, Request
@@ -22,6 +23,7 @@ from . import (
     COMMIT,
     __version__,
     archives,
+    catalogue,
     defects,
     develop,
     drives,
@@ -34,13 +36,11 @@ from . import (
 from .errors import UserError
 from .jobs import Job, JobRunner
 from .presence import Presence
-from .project import Project, ProjectStore, home, slugify, write_json
+from .project import Project, ProjectStore, home, read_settings, slugify, write_json
 from .rig import gallery
 from .rig.manager import RigManager
 
 WEB = Path(__file__).parent / "web"
-SETTINGS = {"language": None, "night": False, "latitude": None, "longitude": None,
-            "indi_host": "localhost", "indi_port": 7624, "auto_quit": True}
 CSP = ("default-src 'self'; img-src 'self' blob: data:; object-src 'none'; "
        "base-uri 'none'; frame-ancestors 'none'")
 
@@ -48,14 +48,6 @@ store = ProjectStore()
 jobs = JobRunner()
 presence = Presence()
 _settings_lock = threading.Lock()
-
-
-def read_settings() -> dict:
-    try:
-        saved = json.loads((home() / "settings.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        saved = {}
-    return {k: saved.get(k, v) for k, v in SETTINGS.items()}
 
 
 rig = RigManager(read_settings)
@@ -183,15 +175,20 @@ class SettingsBody(BaseModel):
     indi_host: str = Field("localhost", min_length=1, max_length=253)
     indi_port: int = Field(7624, ge=1, le=65535)
     auto_quit: bool = True
+    star_method: Literal["shape", "catalogue"] | None = None
+
+
+def change_settings(**changes) -> dict:
+    with _settings_lock:
+        merged = {**read_settings(), **changes}
+        home().mkdir(parents=True, exist_ok=True)
+        write_json(home() / "settings.json", merged)
+    return merged
 
 
 @app.put("/api/settings")
 def put_settings(body: SettingsBody):
-    with _settings_lock:
-        merged = {**read_settings(), **body.model_dump(exclude_unset=True)}
-        home().mkdir(parents=True, exist_ok=True)
-        write_json(home() / "settings.json", merged)
-    return merged
+    return change_settings(**body.model_dump(exclude_unset=True))
 
 
 @app.get("/api/browse")
@@ -262,7 +259,7 @@ def describe(project: Project) -> dict:
         missing = [w["name"] for w in used if w["id"] not in have]
         wanted = {"total": len(used), "found": len(used) - len(missing), "missing": missing}
     built = [{k: b.get(k) for k in ("filter", "count", "exposure", "margin", "coverage",
-                                    "trails")}
+                                    "trails", "stars")}
              for b in data["built"]]
     names = {b["filter"] for b in built} or {f["filter"] for f in lights if f["keep"]}
     stacks = [s for b in built for s in ("RGB.r", "RGB.g", "RGB.b")
@@ -451,6 +448,31 @@ def archive_download(pid: str, body: ArchiveBody):
         return {**done, **scan_work(project)(JobPart(job, 0.8, 1))}
 
     return jobs.start("archives", pid, work).as_dict()
+
+
+# --------------------------------------------------------------- catalogue d'étoiles
+
+@app.get("/api/catalogue")
+def catalogue_status():
+    return catalogue.status()
+
+
+@app.post("/api/catalogue")
+def catalogue_download():
+    def work(job: Job):
+        catalogue.download(job)
+        change_settings(star_method="catalogue")  # demandé pour s'en servir
+        return catalogue.status()
+
+    return jobs.start("catalogue", "", work).as_dict()
+
+
+@app.delete("/api/catalogue")
+def catalogue_remove():
+    if jobs.current and jobs.current.state == "running":
+        raise UserError("busy")
+    catalogue.remove()
+    return catalogue.status()
 
 
 # --------------------------------------------------------------- photos gardées dans un télescope

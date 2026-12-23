@@ -35,6 +35,7 @@ AppDialog {
                 onFlipped: Store.saveSettings({ night: !Theme.night })
             }
         }
+        StarMethod { Layout.fillWidth: true }
         Btn {
             visible: Store.hasProject
             text: Tr.t("project.name")

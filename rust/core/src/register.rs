@@ -156,7 +156,7 @@ pub fn points(stars: &[[f64; 3]]) -> Vec<Point> {
 }
 
 /// Triangles entre voisins : rapports des côtés, et sommets rangés selon la longueur du côté opposé.
-fn triangles(p: &[Point]) -> (Vec<Point>, Vec<[usize; 3]>) {
+pub(crate) fn triangles(p: &[Point]) -> (Vec<Point>, Vec<[usize; 3]>) {
     let tree = Tree::new(p);
     let mut seen = BTreeSet::new();
     for q in p {
@@ -201,7 +201,7 @@ pub fn apply(m: &Matrix, p: &[Point]) -> Vec<Point> {
 }
 
 /// Paires (pose, référence) à moins de `radius` ; une étoile de référence ne sert qu'une fois.
-fn pairs(m: &Matrix, src: &[Point], dst: &Tree, radius: f64) -> Vec<(usize, usize)> {
+pub(crate) fn pairs(m: &Matrix, src: &[Point], dst: &Tree, radius: f64) -> Vec<(usize, usize)> {
     let mut found: Vec<(f64, usize, usize)> = apply(m, src).iter().enumerate()
         .filter_map(|(i, p)| dst.nearest(*p, radius).map(|(d, j)| (d, i, j))).collect();
     found.sort_by(|a, b| a.0.total_cmp(&b.0));

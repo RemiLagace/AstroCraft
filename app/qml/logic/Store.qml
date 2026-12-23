@@ -10,6 +10,7 @@ QtObject {
     property var info: null
     readonly property string version: !info ? "" : Tr.t(info.commit ? "home.version.commit" : "home.version", info)
     property var settings: ({})
+    property var catalogue: null // catalogue d'étoiles : {ready, bytes, received, method}
     property string step: "home"
     property int ticket: 0 // la dernière demande de navigation l'emporte
     signal arrived()
@@ -43,7 +44,17 @@ QtObject {
             started = true
             Scope.poll()
             watchJob()
+            loadCatalogue()
         }).catch(e => trouble = e)
+    }
+    function loadCatalogue() { return Net.get("catalogue").then(found => catalogue = found).catch(() => null) }
+    /// Comment reconnaître les étoiles : « shape » ou « catalogue ». Le projet ouvert peut être à recalculer.
+    function chooseStars(method) {
+        return saveSettings({ star_method: method }).then(loadCatalogue).then(() => Net.attempt(reloadProject()))
+    }
+    function fetchCatalogue() { return startJob(Net.post("catalogue")) }
+    function removeCatalogue() {
+        return Net.attempt(Net.del("catalogue")).then(loadCatalogue).then(() => Net.attempt(reloadProject()))
     }
     function saveSettings(changes) {
         settings = Object.assign({}, settings, changes)
@@ -160,6 +171,8 @@ QtObject {
     function jobRunning(kind) {
         return job?.state === "running" && (!kind || job.kind === kind) && job.project === project?.id
     }
+    /// Le catalogue d'étoiles arrive : cette tâche n'appartient à aucun projet.
+    readonly property bool receiving: job?.kind === "catalogue" && job.state === "running"
     property bool watching: false
     property int failures: 0
     readonly property Timer again: Timer {
@@ -199,8 +212,11 @@ QtObject {
             all[done.project] = done.result
             lastBuild = all
         }
-        const mine = done.project === project?.id
-        if (mine && done.kind !== "export")
+        const everyone = done.kind === "catalogue" && project !== null // il sert à tous les projets
+        if (done.kind === "catalogue")
+            loadCatalogue()
+        const mine = done.project === project?.id || everyone
+        if (mine && !everyone && done.kind !== "export")
             frames = null
         Net.attempt(mine ? reloadProject() : Promise.resolve()).then(() => jobDone(done))
     }

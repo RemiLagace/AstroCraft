@@ -6,14 +6,16 @@ use std::io::Read;
 use std::sync::Arc;
 use std::time::Duration;
 
-pub const HOSTS: [&str; 6] = [
+pub const HOSTS: [&str; 7] = [
     "mast.stsci.edu",
     "archive-api.lco.global",
     "thumbnails.lco.global",
     "archive-lco-global.s3.us-west-2.amazonaws.com",
     "thumbnails-lco-global.s3.us-west-2.amazonaws.com",
     "alasky.cds.unistra.fr",
+    "downloads.sourceforge.net", // catalogue d'étoiles, voir `catalogue.rs`
 ];
+const MIRRORS: &str = ".dl.sourceforge.net"; // SourceForge envoie vers l'un de ses nombreux miroirs
 pub const MAST: &str = "https://mast.stsci.edu/api/v0/invoke";
 const MAX_ANSWER: usize = 30_000_000; // une réponse de recherche
 const MAX_REDIRECTS: usize = 10;
@@ -60,18 +62,19 @@ pub trait Net: Send + Sync {
     fn open(&self, ask: Ask) -> Result<Answer>;
 }
 
-/// Hôte d'une adresse permise. Tout ce qui sort de l'ordinaire est refusé, sans chercher à comprendre.
-fn permitted(url: &str) -> Option<&'static str> {
-    if !url.bytes().all(|c| c.is_ascii_graphic() && c != b'\\') || !url.get(..8)?.eq_ignore_ascii_case("https://") {
-        return None;
-    }
-    let place = url[8..].split(['/', '?', '#']).next()?;
-    let place = place.strip_suffix(":443").unwrap_or(place);
-    HOSTS.into_iter().find(|h| h.eq_ignore_ascii_case(place))
-}
-
+/// Tout ce qui sort de l'ordinaire est refusé, sans chercher à comprendre.
 pub fn allowed(url: &str) -> bool {
-    permitted(url).is_some()
+    let place = || {
+        if !url.bytes().all(|c| c.is_ascii_graphic() && c != b'\\') || !url.get(..8)?.eq_ignore_ascii_case("https://") {
+            return None;
+        }
+        let place = url[8..].split(['/', '?', '#']).next()?;
+        Some(place.strip_suffix(":443").unwrap_or(place).to_ascii_lowercase())
+    };
+    place().is_some_and(|p| {
+        let mirror = p.strip_suffix(MIRRORS).is_some_and(|m| m.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-'));
+        HOSTS.contains(&p.as_str()) || mirror
+    })
 }
 
 /// Nom d'hôte, pour dire à l'utilisateur quel service ne répond pas.
@@ -290,6 +293,11 @@ mod tests {
             let e = connect(&Online::default(), ask(url, 1)).err().unwrap();
             assert_eq!(e.as_value()["code"], "archive_unreachable");
         }
+        for url in ["http://master.dl.sourceforge.net/x", "https://dl.sourceforge.net.pirate.example/x",
+                    "https://moi@master.dl.sourceforge.net/x", "https://pirate-dl.sourceforge.net/x"] {
+            assert!(!allowed(url), "{url}");
+        }
+        assert!(allowed("https://master.dl.sourceforge.net/project/x.zip?viasf=1"));
         assert!(allowed("https://mast.stsci.edu/x") && allowed("https://MAST.stsci.edu:443?x"));
     }
 

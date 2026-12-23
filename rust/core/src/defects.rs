@@ -30,7 +30,7 @@ fn missing() -> Error {
 
 pub fn examine(project: &Project) -> Result<Arc<Examined>> {
     let frames = pipeline::graded(project, &pipeline::load(project));
-    let info = Plan::new(project, &frames, 0.0)?.reference;
+    let info = Plan::new(project, &frames, &pipeline::Wish::default())?.reference;
     if info.finished || FitsImage::open(&info.path)?.channels != 1 {
         return Err(missing());
     }

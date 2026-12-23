@@ -2,20 +2,17 @@
 
 use crate::engine::Engine;
 use crate::request::{invalid, number, text, Reply};
-use crate::system::expand;
-use astrocraft_archives::{Part, Watch};
+use crate::system::{catalogue_status, change_settings, expand, star_catalogue};
+use astrocraft_archives::{catalogue, Part, Watch};
 use astrocraft_core::choices::{CloudChoice, Fixes, TrailChoice};
 use astrocraft_core::project::{slugify, Project};
 use astrocraft_core::quality::Graded;
-use astrocraft_core::{json, library, pipeline, quality, stacking, Error, Map, Result, Value};
+use astrocraft_core::{json, library, pipeline, quality, skymap, stacking, Error, Map, Result, Value};
 use astrocraft_develop::{self as develop, recipefile};
 use astrocraft_rig::gallery;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-
-const ALGORITHMS: recipefile::Algorithms =
-    recipefile::Algorithms { stack: stacking::VERSION, optics: pipeline::OPTICS_VERSION, starless: pipeline::STARLESS_VERSION };
 
 fn list(v: &Value) -> &[Value] {
     v.as_array().map(Vec::as_slice).unwrap_or(&[])
@@ -23,11 +20,6 @@ fn list(v: &Value) -> &[Value] {
 
 fn folders(p: &Project) -> Vec<String> {
     list(&p.get("folders")).iter().filter_map(|f| f.as_str().map(String::from)).collect()
-}
-
-/// Netteté optique voulue, de 0 à 100.
-fn optics(p: &Project) -> f64 {
-    develop::sanitize(&p.get("recipe"))["optics"].as_f64().unwrap_or(0.0)
 }
 
 pub fn built(p: &Project, filter: &str) -> Result<Value> {
@@ -101,7 +93,7 @@ impl Engine {
             wanted = json!({"total": used.len(), "found": used.len() - missing.len(), "missing": missing});
         }
         let built: Vec<Value> = list(&p.get("built")).iter().map(|b| {
-            Value::Object(["filter", "count", "exposure", "margin", "coverage", "trails"].iter().map(|k| (k.to_string(), b[*k].clone())).collect())
+            Value::Object(["filter", "count", "exposure", "margin", "coverage", "trails", "stars"].iter().map(|k| (k.to_string(), b[*k].clone())).collect())
         }).collect();
         let mut names: Vec<String> = built.iter().filter_map(|b| b["filter"].as_str().map(String::from)).collect();
         if names.is_empty() {
@@ -124,12 +116,48 @@ impl Engine {
             "recipe": develop::sanitize(&p.get("recipe")), "built": built,
             "ignored": json!(stored.ignored), "wanted": wanted, "counts": counts,
             "filters": filters.iter().map(|f| json!({"filter": f.0, "count": f.1, "kept": f.2, "exposure": f.3})).collect::<Vec<_>>(),
-            "heavy": pipeline::status(p, &frames, optics(p)),
+            "heavy": pipeline::status(p, &frames, &self.wish(p)),
             "palettes": develop::available_palettes(&names),
             "mix": develop::mix_value(&develop::start_mix(&stacks)),
             "mixes": if names.is_empty() { json!({}) } else { develop::mixes(&names, &stacks) },
             "steps": look["steps"], "styles": look["styles"],
         }))
+    }
+
+    /// Ce que la recette du projet demande aux étapes lourdes.
+    fn wish(&self, p: &Project) -> pipeline::Wish {
+        let recipe = develop::sanitize(&p.get("recipe"));
+        pipeline::Wish {
+            optics: recipe["optics"].as_f64().unwrap_or(0.0),
+            catalogue: star_catalogue(&self.home),
+            named: astrocraft_archives::position,
+        }
+    }
+
+    fn algorithms(&self) -> recipefile::Algorithms {
+        recipefile::Algorithms {
+            stack: stacking::VERSION,
+            optics: pipeline::OPTICS_VERSION,
+            starless: pipeline::STARLESS_VERSION,
+            sky: star_catalogue(&self.home).map(|_| skymap::VERSION),
+        }
+    }
+
+    pub fn get_catalogue(&self) -> Result<Value> {
+        let (home, archives) = (self.home.clone(), self.archives.clone());
+        Ok(self.jobs.start("catalogue", "", move |job| {
+            archives.catalogue(&home, job)?;
+            change_settings(&home, &json!({"star_method": "catalogue"}))?; // demandé pour s'en servir
+            Ok(catalogue_status(&home))
+        })?.as_value())
+    }
+
+    pub fn remove_catalogue(&self) -> Result<Value> {
+        if self.jobs.current().is_some_and(|j| j.as_value()["state"] == "running") {
+            return Err(Error::user("busy"));
+        }
+        catalogue::remove(&self.home)?;
+        Ok(catalogue_status(&self.home))
     }
 
     pub fn create(&self, body: &Value) -> Result<Value> {
@@ -218,10 +246,10 @@ impl Engine {
     }
 
     pub fn build(&self, p: &Arc<Project>) -> Result<Value> {
-        let (project, open) = (p.clone(), self.open.clone());
+        let (project, open, wish) = (p.clone(), self.open.clone(), self.wish(p));
         Ok(self.jobs.start("build", &p.id, move |job| {
             open.close(); // les aperçus rendent leur mémoire au calcul
-            let done = pipeline::build(&project, optics(&project), job)?;
+            let done = pipeline::build(&project, &wish, job)?;
             // Embellir s'ouvrira alors tout de suite. Les piles, elles, sont déjà prêtes : tant pis en cas d'arrêt
             let built = project.get("built");
             let _ = open.get(&project.id, built.as_array().map(Vec::as_slice).unwrap_or(&[]), &project.dir("cache")?).and_then(|dev| {
@@ -240,7 +268,7 @@ impl Engine {
     /// Recette complète ; `recipe` : réglages d'« Embellir » vraiment rendus, sinon ceux du projet.
     fn note(&self, p: &Project, recipe: Option<&Value>) -> Result<Value> {
         let frames = values(&pipeline::graded(p, &pipeline::load(p)))?;
-        Ok(recipefile::build(&Value::Object(p.data()), &frames, recipe, ALGORITHMS, &crate::system::software()))
+        Ok(recipefile::build(&Value::Object(p.data()), &frames, recipe, self.algorithms(), &crate::system::software()))
     }
 
     pub fn recipe_file(&self, p: &Project) -> Result<Reply> {
@@ -251,7 +279,7 @@ impl Engine {
     }
 
     pub fn open_recipe(&self, data: &[u8]) -> Result<Value> {
-        let loaded = recipefile::load(data, ALGORITHMS)?;
+        let loaded = recipefile::load(data, self.algorithms())?;
         let p = self.store.create(loaded["name"].as_str().unwrap_or(""), &astrocraft_rig::today())?;
         p.update(recipefile::changes(&loaded))?;
         Ok(json!({"project": self.describe(&p)?, "same_algorithms": loaded["same_algorithms"]}))
@@ -274,7 +302,7 @@ impl Engine {
             return Err(Error::user("no_format"));
         }
         // Une image et sa recette doivent correspondre : pas d'export avec des piles périmées
-        if pipeline::status(p, &pipeline::graded(p, &pipeline::load(p)), optics(p))["ready"] != true {
+        if pipeline::status(p, &pipeline::graded(p, &pipeline::load(p)), &self.wish(p))["ready"] != true {
             return Err(Error::user("outdated"));
         }
         let (dev, project) = (self.developer(p)?, p.clone());

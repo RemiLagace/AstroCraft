@@ -21,6 +21,7 @@ pub mod plane;
 pub mod project;
 pub mod quality;
 pub mod register;
+pub mod skymap;
 pub mod stacking;
 pub mod stars;
 pub mod stats;

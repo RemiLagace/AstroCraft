@@ -55,7 +55,8 @@ fn run(args: &[String]) -> Result<Value> {
                         std::thread::sleep(std::time::Duration::from_millis(20));
                     }
                 });
-                let result = pipeline::build(&project, 50.0, job);
+                let wish = pipeline::Wish { optics: 50.0, ..Default::default() };
+                let result = pipeline::build(&project, &wish, job);
                 done.store(true, std::sync::atomic::Ordering::Relaxed);
                 result
             });

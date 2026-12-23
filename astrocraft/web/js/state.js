@@ -87,8 +87,8 @@ export async function watchJob() {
   }
   const job = S.job;
   if (job?.kind === 'build' && job.state === 'done') S.lastBuild[job.project] = job.result;
-  if (job && job.project === S.project?.id) {
-    if (job.kind !== 'export') S.frames = null;
+  if (job && S.project && (job.project === S.project.id || job.kind === 'catalogue')) {
+    if (!['export', 'catalogue'].includes(job.kind)) S.frames = null;
     await attempt(reloadProject);
   }
   emit('jobdone', job);

@@ -2,10 +2,11 @@
 
 - `sharpen_optics` : déconvolution. Mesure la vraie forme des étoiles dans chaque région
   de l'image, puis annule ce flou (turbulence, mise au point, coins étirés).
-- `remove_stars` : retire les étoiles et reconstruit ce qu'il y a derrière.
+- `remove_stars` : retire les étoiles, reconnues à leur forme, et reconstruit ce qu'il y a derrière.
+- `remove_known_stars` : de même, mais d'après un catalogue (`skymap.py`).
 
-Ce sont des algorithmes classiques, sans réseau de neurones : rien à télécharger, un
-résultat explicable, et aucun détail inventé.
+Ce sont des algorithmes classiques, sans réseau de neurones : un résultat explicable, et aucun
+détail inventé.
 """
 
 import os
@@ -15,6 +16,7 @@ import cv2
 import numpy as np
 import sep
 from scipy.optimize import nnls
+from scipy.spatial import cKDTree
 
 from .engine import native
 
@@ -359,6 +361,21 @@ def halo_beside_giant(a, sky, x: float, y: float, peak: float, noise: float, rea
     return int(6 * (flat[0] + 2)) if len(flat) else reach
 
 
+def halos(a, sky, stars: np.ndarray, huge: list[tuple], noise: float) -> list[int]:
+    """Rayon du halo de chaque étoile brillante (x, y, éclat)."""
+    plain = native.halo_radii(a, sky, stars.tolist(), noise) if native and len(stars) else None
+    out = []
+    for n, (x, y, peak) in enumerate(stars):
+        # Dans un amas, au contraire, les étoiles serrées s'effacent avec leur lueur commune
+        beside = any(np.hypot(x - gx, y - gy) < 3 * r for gx, gy, r in huge)
+        if plain and not beside:
+            out.append(plain[n])
+        else:
+            measure = halo_beside_giant if beside else halo_radius
+            out.append(measure(a, sky, x, y, peak, noise))
+    return out
+
+
 def giants(a: np.ndarray, found: np.ndarray) -> list[tuple]:
     """Étoiles saturées énormes (x, y, taille), que `is_star` écarte : trop étalées.
 
@@ -440,19 +457,9 @@ def remove_stars(a: np.ndarray, name: str, report=lambda p: None) -> np.ndarray:
         if turn == 0:
             brightest = np.argsort(-found[:, 2])[:400]
             brightest = brightest[found[brightest, 2] > 150 * noise0]
-            plain = None
-            if native and len(brightest):
-                plain = native.halo_radii(result, sky, found[brightest, :3].tolist(), noise0)
-            for n, i in enumerate(brightest):
-                x, y = found[i, :2]
-                # Dans un amas, au contraire, les étoiles serrées s'effacent avec leur lueur commune
-                beside = any(np.hypot(x - gx, y - gy) < 3 * r for gx, gy, r in huge)
-                if plain and not beside:
-                    halo = plain[n]
-                else:
-                    measure = halo_beside_giant if beside else halo_radius
-                    halo = measure(result, sky, *found[i, :3], noise0)
-                radius[i] = max(radius[i], halo)
+            halo = halos(result, sky, found[brightest, :3], huge, noise0)
+            for i, r in zip(brightest, halo, strict=True):
+                radius[i] = max(radius[i], r)
         del sky
         hole = np.zeros((h, w), np.uint8)
         for x, y, r in huge:
@@ -464,6 +471,190 @@ def remove_stars(a: np.ndarray, name: str, report=lambda p: None) -> np.ndarray:
             odd = cv2.compare(gap, 4.5 * noise0, cv2.CMP_GT) & 1
             del gap
             hole |= cv2.dilate(odd, np.ones((3, 3), np.uint8))
+        result = patch(result, hole, draw)
+        report(0.5 + 0.5 * turn)
+    return result
+
+
+# --------------------------------------------------------------- retrait d'après le catalogue
+
+DEPTH = 18.0  # le catalogue est complet jusqu'à cette magnitude (`skymap.DEPTH`)
+BLOCK = 64
+
+
+def noise_map(a: np.ndarray, least: float) -> np.ndarray:
+    """Bruit et matière fine par case de 64 px : une étoile se perd plus tôt dans une nébuleuse."""
+    h, w = a.shape
+    down, across = -(-h // BLOCK), -(-w // BLOCK)
+    out = np.empty((down, across), np.float32)
+    for j in range(down):
+        y = min(j * BLOCK, max(h - BLOCK, 0))
+        rows = a[y : y + BLOCK : 2]
+        gap = rows[:, 2:] - rows[:, :-2]
+        for i in range(across):
+            x = min(i * BLOCK, max(w - BLOCK, 0))
+            part = gap[:, x : x + BLOCK]
+            out[j, i] = np.median(np.abs(part - np.median(part)))
+    # Une case où une grosse étoile domine prend la valeur de ses voisines
+    out = cv2.medianBlur(np.pad(out, 1, mode="edge"), 3)[1:-1, 1:-1]
+    return np.maximum(out * np.float32(1.4826 / np.sqrt(2)), np.float32(least))
+
+
+def at(grid: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    j = np.clip(np.asarray(y, np.int64) // BLOCK, 0, grid.shape[0] - 1)
+    i = np.clip(np.asarray(x, np.int64) // BLOCK, 0, grid.shape[1] - 1)
+    return grid[j, i].astype(np.float64)
+
+
+def hidden(a: np.ndarray, known: np.ndarray, found: np.ndarray, noise: np.ndarray,
+           zero: float, ratio: float) -> np.ndarray:
+    """Étoiles du catalogue que la détection a manquées, mais qui se voient : (x, y, éclat, mag)."""
+    h, w = a.shape
+    peak = ratio * 10 ** (-0.4 * (known[:, 2] - zero))
+    x, y = np.rint(known[:, 0]).astype(int), np.rint(known[:, 1]).astype(int)
+    ok = (x >= 7) & (y >= 7) & (x < w - 7) & (y < h - 7)
+    ok[ok] = peak[ok] > 5 * at(noise, x[ok], y[ok])
+    ok = np.flatnonzero(ok)
+    alone = ~np.isfinite(cKDTree(found[:, :2]).query(known[ok, :2], distance_upper_bound=2.5)[0])
+    ok = ok[alone]
+    x, y = x[ok], y[ok]
+    core = np.max([a[y + v, x + u] for v in (-1, 0, 1) for u in (-1, 0, 1)], axis=0)
+    ring = np.median([a[y + v, x + u] for v, u in ((-6, 0), (-4, 4), (0, 6), (4, 4), (6, 0),
+                                                  (4, -4), (0, -6), (-4, -4))], axis=0)
+    seen = core - ring
+    good = seen > 4 * at(noise, x, y)
+    ok = ok[good]
+    return np.column_stack([known[ok, :2], np.minimum(peak[ok], seen[good]), known[ok, 2]])
+
+
+def unlisted(found: np.ndarray, guess: np.ndarray, known: np.ndarray, tree: cKDTree,
+             usual: float, long: float, noise: np.ndarray, noise0: float) -> np.ndarray:
+    """Étoiles parmi les détections sans étoile du catalogue à leur place.
+
+    `guess` : magnitude estimée ; `usual` et `long` : taille et allongement des étoiles d'ici.
+    """
+    size, stretch = found[:, 3], found[:, 3] / np.maximum(found[:, 4], 0.3)
+    # Plus faible que le catalogue. Deux magnitudes de marge : une étoile rouge y paraît plus faible
+    beyond = guess > DEPTH - 2
+    sharp = (size < 1.5 * usual) & (stretch < 1.5 * long)
+    # Sur le ciel calme, rien à abîmer : la forme suffit. Il manque aussi quelques étoiles vives au
+    # catalogue. Une galaxie, plus étalée qu'une étoile, reste.
+    calm = noise < 1.6 * noise0
+    star = calm & (stretch < 2 * long) & (size < np.where(beyond, 2, 1.5) * usual)
+    star |= calm & (guess < 13) & (stretch < 3) & (size < 5 * usual)  # petit amas, étoile double
+    # Dans une nébuleuse, il faut être très faible, ou bien plus vif que la matière autour
+    star |= ~calm & sharp & (beyond | (found[:, 2] > 30 * noise))
+    # Étoiles serrées : le centre mesuré tombe entre elles, mais elles expliquent la lumière reçue
+    for i in np.flatnonzero(~star):
+        near = tree.query_ball_point(found[i, :2], 2.5 + 1.5 * min(size[i], 5 * usual))
+        star[i] = (10 ** (-0.4 * (known[near, 2] - guess[i]))).sum() > 0.3
+    return star
+
+
+def remove_known_stars(a: np.ndarray, name: str, known: np.ndarray,
+                       report=lambda p: None) -> np.ndarray:
+    """Comme `remove_stars`, mais c'est le catalogue qui dit où sont les étoiles.
+
+    `known` : x, y et magnitude des étoiles du champ (`skymap.locate`). Dans une nébuleuse, un point
+    assez brillant pour être au catalogue, mais qui n'y est pas, est un morceau de matière : il
+    reste. Voir `unlisted` pour les autres.
+    """
+    a = np.ascontiguousarray(a, dtype=np.float32)
+    h, w = a.shape
+    result = a
+    noise0 = pixel_noise(a)
+    local = noise_map(a, noise0)
+    draw = Draws(name)
+    tree = cKDTree(known[:, :2])
+    shape = zero = edge = None
+    for turn in (0, 1):
+        found, _ = catalogue(result, 5.0)
+        report(0.25 + 0.5 * turn)
+        if not len(found):
+            break
+        distance, which = tree.query(found[:, :2], distance_upper_bound=2.5)
+        sure = np.isfinite(distance)
+        mag = np.where(sure, known[np.minimum(which, len(known) - 1), 2], 99.0)
+        flux = np.maximum(found[:, 5], 1e-12)
+        if zero is None:
+            clear = sure & (found[:, 3] < 5) & (found[:, 2] > 20 * noise0)
+            clear &= found[:, 2] < 0.5 * found[:, 2].max()
+            if clear.sum() < 5:
+                return remove_stars(a, name, report)
+            zero = float(np.median(mag[clear] + 2.5 * np.log10(flux[clear])))
+            ratio = float(np.median(found[clear, 2] / flux[clear]))
+            usual = float(np.median(found[clear, 3]))
+            long = float(np.median(found[clear, 3] / np.maximum(found[clear, 4], 0.3)))
+        guess = zero - 2.5 * np.log10(flux)
+        # Une grosse étoile saturée a un centre peu précis : on cherche plus loin. Mais un morceau
+        # de nébuleuse contient aussi des étoiles : elles doivent expliquer sa lumière.
+        for i in np.flatnonzero(found[:, 3] > 3 * usual):
+            near = tree.query_ball_point(found[i, :2], np.clip(found[i, 3], 2.5, 20))
+            sure[i] = (10 ** (-0.4 * (known[near, 2] - guess[i]))).sum() > 0.3
+            mag[i] = known[near, 2].min() if sure[i] else 99.0
+        guessed = ~sure & (found[:, 3] < 40)
+        guessed[guessed] = unlisted(found[guessed], guess[guessed], known, tree, usual, long,
+                                    at(local, found[guessed, 0], found[guessed, 1]), noise0)
+        mag = np.where(sure, mag, guess)
+        every, use = found, sure | guessed
+        if turn == 0:
+            kept = found[~use]
+        else:  # contre un trou déjà rempli : une miette d'étoile, sauf si elle était là au départ
+            x, y = np.rint(found[:, :2]).astype(int).T
+            crumb = edge[np.clip(y, 0, h - 1), np.clip(x, 0, w - 1)] > 0
+            crumb &= found[:, 3] < 3 * usual
+            if len(kept):
+                crumb &= cKDTree(kept[:, :2]).query(found[:, :2])[0] > 3
+            use |= crumb
+        huge = []
+        if turn == 0:
+            huge = [(x, y, giant_reach(a, x, y, size)) for x, y, size in giants(a, every)
+                    if any(known[tree.query_ball_point((x, y), size), 2] < DEPTH - 6)]
+        spots = np.column_stack([found[use, :3], mag[use], np.minimum(found[use, 3], 3 * usual)])
+        if turn == 0:
+            # Une étoile connue posée sur un morceau de nébuleuse que l'on garde part, elle seule
+            more = hidden(result, known, found[use], local, zero, ratio)
+            spots = np.vstack([spots, np.column_stack([more, np.full(len(more), usual)])])
+        if not len(spots):
+            break
+        sky = background(result, 64)
+        if shape is None:
+            shape = profile(result, sky, spots, noise0)
+        noise = at(local, spots[:, 0], spots[:, 1])
+        need = 0.35 * noise / np.maximum(spots[:, 2], 1e-9)
+        radius = np.searchsorted(-shape, -need) + 1
+        radius = np.clip(np.maximum(radius, np.ceil(2.2 * spots[:, 4])), 2, 80).astype(int)
+        if turn == 0:
+            bright = np.argsort(-spots[:, 2])[:400]
+            bright = bright[spots[bright, 2] > 150 * noise[bright]]
+            halo = np.array(halos(result, sky, spots[bright, :3], huge, noise0), dtype=int)
+            # La lueur d'une nébuleuse passe pour celle de l'étoile. La magnitude dit alors jusqu'où
+            # va vraiment le halo : comme pour les étoiles pareilles sur le ciel calme.
+            calm = noise[bright] < 1.6 * noise0
+            for n, i in enumerate(bright):
+                same = calm & (np.abs(spots[bright, 3] - spots[i, 3]) < 1)
+                if same.sum() >= 3:
+                    most = np.median(halo[same]) * (1.25 if calm[n] else 1)
+                else:
+                    most = halo[n] if calm[n] else 0
+                radius[i] = max(radius[i], min(halo[n], int(most)))
+        del sky
+        hole = np.zeros((h, w), np.uint8)
+        for x, y, r in huge:
+            cv2.circle(hole, (int(round(x)), int(round(y))), r, 1, -1)
+        for (x, y), r in zip(spots[:, :2], radius, strict=True):
+            cv2.circle(hole, (int(round(x)), int(round(y))), int(r), 1, -1)
+        if turn == 1:  # points isolés : résidus d'étoiles et pixels défectueux
+            gap = cv2.absdiff(result, cv2.medianBlur(result, 5))
+            limit = np.repeat(np.repeat(local, BLOCK, 0)[:h], BLOCK, 1)[:, :w]
+            odd = (gap > 4.5 * limit).astype(np.uint8)
+            del gap, limit
+            # Le cœur d'une galaxie ou d'un nœud gardé est pointu, lui aussi : on n'y touche pas
+            for x, y, _, size in kept[:, :4]:
+                cv2.circle(odd, (int(round(x)), int(round(y))), int(min(3 * size + 2, 80)), 0, -1)
+            hole |= cv2.dilate(odd, np.ones((3, 3), np.uint8))
+        else:
+            edge = cv2.dilate(hole, np.ones((7, 7), np.uint8))
         result = patch(result, hole, draw)
         report(0.5 + 0.5 * turn)
     return result

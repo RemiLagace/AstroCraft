@@ -11,7 +11,7 @@ import struct
 import time
 import zlib
 
-from . import SOFTWARE, develop, pipeline, stacking
+from . import SOFTWARE, catalogue, develop, pipeline, skymap, stacking
 from .errors import UserError
 from .project import Project
 
@@ -22,8 +22,10 @@ KEYWORD = b"AstroCraft"
 
 
 def algorithms() -> dict:
+    # « sky » seulement avec le catalogue : l'autre méthode donne une image différente
+    sky = {"sky": skymap.VERSION} if catalogue.method() == "catalogue" else {}
     return {"stack": stacking.VERSION, "optics": pipeline.OPTICS_VERSION,
-            "starless": pipeline.STARLESS_VERSION, "develop": develop.VERSION}
+            "starless": pipeline.STARLESS_VERSION, **sky, "develop": develop.VERSION}
 
 
 def build(project: Project, recipe: dict | None = None) -> dict:

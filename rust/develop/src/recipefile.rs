@@ -20,11 +20,18 @@ pub struct Algorithms {
     pub stack: i64,
     pub optics: i64,
     pub starless: i64,
+    /// Repérage dans le catalogue d'étoiles, s'il sert : l'autre méthode donne une image différente
+    pub sky: Option<i64>,
 }
 
 impl Algorithms {
     fn value(&self) -> Value {
-        json!({"stack": self.stack, "optics": self.optics, "starless": self.starless, "develop": crate::VERSION})
+        let mut out = json!({"stack": self.stack, "optics": self.optics, "starless": self.starless});
+        if let Some(sky) = self.sky {
+            out["sky"] = json!(sky);
+        }
+        out["develop"] = json!(crate::VERSION);
+        out
     }
 }
 
@@ -322,7 +329,7 @@ pub fn changes(loaded: &Value) -> Value {
 mod tests {
     use super::*;
 
-    const NOW: Algorithms = Algorithms { stack: 11, optics: 5, starless: 7 };
+    const NOW: Algorithms = Algorithms { stack: 11, optics: 5, starless: 7, sky: None };
 
     #[test]
     fn la_recette_se_relit_dans_un_jpeg_et_un_png() {

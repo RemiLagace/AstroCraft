@@ -22,7 +22,9 @@ photos ─► calibration ─► empilement ─► netteté ─► sans étoiles
 | `engine.py` | Charge le moteur compilé s'il est installé |
 | `packaging/` | Exécutable : recette PyInstaller, licences, AppImage pour Linux (`linux/build.sh`), zip pour Windows (`windows/build.ps1`) et app pour macOS (`macos/build.sh`). `check.py` : vérification complète sur un système |
 | `native/` | En Rust, partagé par les deux versions ; facultatif pour Python (`src/python.rs`) : lecture (`fitsio.py`), étoiles et pixels défectueux (`register.py`), traînées (`trails.py`), alignement et rejet (`stacking.py`), netteté et retrait des étoiles (`stars.py`) |
-| `stars.py` | Netteté optique et retrait des étoiles |
+| `stars.py` | Netteté optique et retrait des étoiles, d'après le catalogue ou d'après leur forme |
+| `skymap.py` | Reconnaît le ciel : lit le catalogue d'étoiles et donne le pixel exact de chacune |
+| `catalogue.py` | Télécharge le catalogue (1 Go, une fois, à la demande), avec reprise et vérification |
 | `pipeline.py` | Graphe des étapes lourdes et cache |
 | `develop.py` | Étapes légères : aperçu, loupe 1:1 et export partagent le même code |
 | `recipefile.py` | Recette JSON, seule ou dans l'image |
@@ -58,9 +60,27 @@ app/ (Qt Quick) ─► rust/bridge ─► core, develop, archives, rig ─► na
   chacun refait ses piles. Les recettes, elles, passent de l'un à l'autre.
 - **Ouverture d'« Embellir ».** Tirer l'aperçu des piles en pleine taille prend des secondes sur un téléphone. `Developer::reduced`
   garde ces images réduites dans `cache/reduit-*.fit`, préparées à la fin de l'empilement et refaites si elles manquent.
+- **Catalogue d'étoiles.** `skymap.rs` (`core`) le lit et `catalogue.rs` (`archives`) le télécharge. Python et Rust se servent du
+  même fichier, `catalogue/g18.zip` dans le dossier d'AstroCraft, sans jamais le décompresser sur le disque.
 - **Hasard.** Le grain ajouté sous les étoiles retirées vient du nom du filtre, avec les mêmes
   nombres des deux côtés : rien à noter dans la recette. Sans le moteur natif, Python tire un autre grain : comparer alors
   les niveaux, pas les pixels.
+
+## Retirer les étoiles d'après le catalogue
+
+« G18 » (HNSKY, tiré de Gaia eDR3) contient toutes les étoiles jusqu'à la magnitude 18 en bleu, ou presque. `skymap.locate` part
+de la position écrite dans l'en-tête (l'échelle peut manquer), compare des triangles d'étoiles, puis ajuste région par région :
+environ 0,1 pixel d'écart sur nos cinq projets d'essai. Une seule recherche sert à tous les filtres.
+
+`stars.remove_known_stars` décide ensuite. Une détection à la place d'une étoile connue part toujours. Sinon (`unlisted`) :
+
+- **dans une nébuleuse** (`noise_map` : matière fine), elle reste, sauf si elle est trop faible pour le catalogue, bien plus vive que
+  la matière autour, ou expliquée par des étoiles connues toutes proches ;
+- **sur le ciel calme**, une forme d'étoile suffit : il manque quelques étoiles vives au catalogue, même de magnitude 11.
+
+Le choix est un réglage de l'application (`star_method`, `catalogue.method`), pas de la recette. Sans catalogue, sans position dans
+l'en-tête ou si le ciel n'est pas reconnu, `remove_stars` (d'après la forme) prend la suite.
+`built[].stars` dit laquelle a servi.
 
 ## Règles à respecter
 

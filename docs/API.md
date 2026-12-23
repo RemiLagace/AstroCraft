@@ -21,7 +21,7 @@ fenêtre se ferme), `quit` et `auto_quit` valent `false` dans `/api/info`, et un
   se ferme 3 minutes après la dernière page, sauf tâche, télescope réel ou réglage
   `auto_quit` à `false` (`presence.py`). `auto_quit` dans `/api/info` : cette fermeture est possible.
 - `POST /api/quit` : annule la tâche en cours, déconnecte le télescope et ferme le programme.
-- `GET /api/settings`, `PUT /api/settings` : `{language, night, latitude, longitude, indi_host, indi_port, auto_quit}`
+- `GET /api/settings`, `PUT /api/settings` : `{language, night, latitude, longitude, indi_host, indi_port, auto_quit, star_method}`
   (`null` = non réglé). PUT partiel accepté, renvoie l'objet complet.
 - `GET /api/browse?path=` → `{path, parent, folders: [{name, path}], fits, shortcuts: [{code, path, name?}], mount_first}`
   (`fits` = nombre de FITS directement dans le dossier ; codes de raccourci : `home, pictures, downloads, captures`,
@@ -29,9 +29,9 @@ fenêtre se ferme), `quit` et `auto_quit` valent `false` dans `/api/info`, et un
   gestionnaire de fichiers pour apparaître).
 - `GET /api/job` → tâche courante ou `null` :
   `{id, kind, project, state: running|done|error|cancelled, progress: 0..1, step: {code, params}, error, result}`.
-  `kind` : `scan | build | export | archives | gallery`. `POST /api/job/cancel`.
+  `kind` : `scan | build | export | archives | gallery | catalogue`. `POST /api/job/cancel`.
   Codes de `step` : `starting, scan.read{done,total}, scan.measure{done,total}, archive.download{done,total,size}, archive.prepare{filter}, stack.calibrate{filter},
-  stack.stars{done,total}, stack.stack{filter,count}, stars.optics{filter}, stars.remove{filter}, develop.prepare (moteur Rust),
+  stack.stars{done,total}, stack.stack{filter,count}, stars.locate, stars.optics{filter}, stars.remove{filter}, catalogue.download{size,total,left} (Mo ; `left` = secondes restantes ou `null`), catalogue.check, develop.prepare (moteur Rust),
   export.render, export.write{format}`.
   Une seule tâche à la fois (`busy` sinon).
 
@@ -39,7 +39,7 @@ fenêtre se ferme), `quit` et `auto_quit` valent `false` dans `/api/info`, et un
 - `GET /api/projects` → `[{id, name, created, stacked}]` ; `POST /api/projects {name}` → projet.
 - `GET /api/projects/{id}` → état complet :
   ```
-  {id, name, path, folders, credits: [mentions à citer], picky, rejection, recipe, built: [{filter, count, exposure, margin, coverage, trails}],
+  {id, name, path, folders, credits: [mentions à citer], picky, rejection, recipe, built: [{filter, count, exposure, margin, coverage, trails, stars}],
    ignored: {unreadable, work, other_format},
    wanted: null | {total, found, missing: [noms]},          # recette importée
    counts: {light, dark, flat, bias, stacked, kept},
@@ -74,6 +74,18 @@ Rien n'est demandé à Internet sans un geste de l'utilisateur ; seuls l'objet e
   `gp, rp, ip` sans B ni V devient `B, G, R` (usage courant). Hubble : `F656N/F657N/F658N` → `Ha`, `F502N` → `OIII`,
   `F673N` → `SII`, `F435W/F438W/F439W` → `B`, `F555W` → `G`, `F625W/F675W` → `R` ; les autres gardent leur nom.
   Le nom d'origine reste dans l'en-tête (`ORIGFILT`), la mention dans `CREDIT`.
+
+## Catalogue d'étoiles
+Un fichier de 1 Go pour tous les projets, téléchargé à la demande (SourceForge). Le réglage `star_method` choisit comment les
+étoiles sont reconnues avant d'être retirées : `shape` (leur forme), `catalogue`, ou `null` (le catalogue s'il est là).
+- `GET /api/catalogue` → `{ready, bytes, received, method}` ; `method` = ce qui sert vraiment : sans le fichier, toujours `shape`.
+- `POST /api/catalogue` : tâche `catalogue` (`project` vide). Annulée ou coupée, elle garde ce qui est reçu : la relancer continue.
+  Finie, elle met `star_method` à `catalogue`. `catalogue_damaged` si la somme de contrôle est fausse (tout est à reprendre).
+- `DELETE /api/catalogue` : l'efface, et renvoie le même état que `GET`.
+- `built[].stars` : ce qui a servi : `shape`, `catalogue`, ou `unsolved` (ciel non reconnu : retirées d'après leur forme). `null`
+  pour une pile plus ancienne.
+- Changer de méthode rend `heavy.ready` faux : seul le retrait des étoiles est à refaire, et revenir retrouve l'ancien résultat.
+- Une recette faite avec le catalogue a `algorithms.sky` : sans lui, `same_algorithms` est faux.
 
 ## Photos gardées dans un télescope
 Le Seestar partage sa mémoire sur le réseau local (SMB, sans mot de passe). Rien n'y est écrit ni effacé.
@@ -124,7 +136,7 @@ Le Seestar partage sa mémoire sur le réseau local (SMB, sans mot de passe). Ri
 
 ## Embellir
 Une recette est un objet plat : tous les paramètres de `steps`, plus `palette`, `off: [étapes sautées]`
-et `optics` (0..100, netteté optique : étape LOURDE, un changement rend `heavy.ready` faux).
+`optics` (0..100, netteté optique : étape LOURDE, un changement rend `heavy.ready` faux).
 Étapes, dans l'ordre : `crop, gradient, palette, light, denoise, detail, colour, tone, stars`.
 - `POST /api/projects/{id}/preview {recipe, view?: étape}` → JPEG ; `view` montre l'image à cette étape.
   En-tête `X-Size` : largeur et hauteur de l'image finale, en pixels.

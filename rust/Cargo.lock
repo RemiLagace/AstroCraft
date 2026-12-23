@@ -40,6 +40,7 @@ name = "astrocraft-core"
 version = "0.1.0"
 dependencies = [
  "astrocraft-native",
+ "flate2",
  "fs4",
  "jpeg-encoder",
  "memmap2",

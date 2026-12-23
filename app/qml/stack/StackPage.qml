@@ -37,6 +37,11 @@ Loader {
 
             BuildResult { visible: !view.running && view.heavy.ready && result !== null; Layout.fillWidth: true }
             TroublePanel { visible: !view.running && Boolean(view.heavy.error); Layout.fillWidth: true }
+            Note { // le ciel n'a pas été reconnu : les étoiles sont parties d'après leur forme
+                visible: view.fine && view.heavy.ready && Store.built.some(b => b.stars === "unsolved")
+                text: Tr.t("catalogue.unsolved")
+                Layout.fillWidth: true
+            }
             MapsPanel {
                 visible: view.fine && view.heavy.ready && maps.length > 0
                 topic: "calibration"
