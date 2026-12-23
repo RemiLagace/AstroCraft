@@ -31,6 +31,9 @@ click Fond du ciel
 click Sur mesure
 drag 520 380 560 400
 key Ctrl+Z
+click Voir la lueur enlevée
+wait 300
+shot lueur
 eval Store.go("sort")
 wait 400
 shot trier

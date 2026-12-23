@@ -490,6 +490,31 @@ def test_cercles_dans_la_recette(built):
         assert wide >= 1
 
 
+@pytest.mark.parametrize("level", [1, 4])
+def test_lueur_enlevee(built, level):
+    """La vue montre la lueur seule, sans nébuleuse ni grain, avec l'éclat du ciel comme repère."""
+    dev = developer(built, "Ha", "OIII")
+    recipe = {"gradient": level, "zones": [[0.5, 0.5, 0.25]]}
+    dev.preview(recipe)
+    image, info = dev.preview(recipe, "glow")
+    assert info["computed"] == []  # rien de ce qui est déjà fait n'est refait
+    target = develop.sky_target(dev.recipe(recipe))
+    assert image.min() == pytest.approx(target, abs=0.02)
+    across = image.mean(axis=(0, 2))  # la lueur de ces piles monte vers la droite
+    assert across[-1] > across[0] + 0.02
+    assert np.abs(np.diff(image, axis=1)).max() < 0.01
+    # À la loupe, le même endroit a la même couleur
+    zoom = dev.loupe(recipe, 1, 0.5, 100, 80, "glow").mean(axis=(0, 1))
+    near = image[image.shape[0] // 2, -50 // dev.scale]
+    np.testing.assert_allclose(zoom, near, atol=0.01)
+
+
+@pytest.mark.parametrize("recipe", [{"gradient": 0}, {"gradient": 3, "off": ["gradient"]}])
+def test_aucune_lueur_enlevee(built, recipe):
+    image, _ = developer(built, "Ha", "OIII").preview(recipe, "glow")
+    assert np.ptp(image) < 1e-3
+
+
 def test_sur_mesure_apercu_et_loupe(built):
     """La surface est la même en réduit et en taille réelle."""
     dev = developer(built, "Ha")

@@ -21,6 +21,23 @@ ColumnLayout {
     Txt { text: Tr.t("param.gradient.help"); kind: Txt.Small; Layout.fillWidth: true }
 
     ColumnLayout {
+        visible: Dev.hasGlow
+        spacing: 4
+        Layout.fillWidth: true
+        Layout.topMargin: 10
+
+        RowLayout {
+            Layout.fillWidth: true
+            Txt { text: Tr.t("develop.glow"); kind: Txt.Strong; Layout.fillWidth: true }
+            Toggle {
+                text: Tr.t("develop.glow")
+                on: Dev.glow
+                onFlipped: Dev.lookGlow(!Dev.glow)
+            }
+        }
+        Txt { text: Tr.t("develop.glow.help"); kind: Txt.Small; Layout.fillWidth: true }
+    }
+    ColumnLayout {
         visible: Dev.circling
         spacing: 4
         Layout.fillWidth: true

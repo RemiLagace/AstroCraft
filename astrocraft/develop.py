@@ -86,6 +86,7 @@ HUES = {"red": 0, "orange": 30, "yellow": 60, "green": 120, "cyan": 180, "blue":
         "magenta": 300}
 STEPS = list(PARAMS)
 HEAVY = ("stack", "optics", "starless")  # étapes lourdes, visibles elles aussi
+GLOW = "glow"  # vue de la lueur enlevée par « gradient »
 CAN_SKIP = {"gradient", "denoise", "detail", "colour", "tone", "stars"}
 STYLES = {
     "natural": {"brightness": 50, "contrast": 35, "saturation": 55, "detail": 35, "denoise": 50,
@@ -1163,11 +1164,40 @@ class Developer:
                 full = im.read(k, a, b, c, d)
                 x[n] = (full, full) if view == "starless" else (full - star_light(
                     starless.read(k, a, b, c, d), full, self.noise(n, view)), full)
-        for step in ("gradient", "palette", "light"):
+        out = Stars.apply(self._lit(x, r, area, ("gradient", "palette", "light")),
+                          {"stars": 100, "starcolour": 50}, None, area)["sky"]
+        return out if region is None else out[y0 - a : y1 - a, x0 - c : x1 - c]
+
+    def _lit(self, x, r, area, steps) -> dict:
+        for step in steps:
             local = {**r, **self._settings(step, r)}
             x = NODES[step].apply(x, local, self._stats(step, r, area.step), area)
-        out = Stars.apply(x, {"stars": 100, "starcolour": 50}, None, area)["sky"]
-        return out if region is None else out[y0 - a : y1 - a, x0 - c : x1 - c]
+        return x
+
+    def _glow_view(self, r, region=None) -> np.ndarray:
+        """Ce que « gradient » a enlevé, posé sur un ciel uni.
+
+        Même palette et même lumière que la photo : la lueur a l'éclat qu'elle y avait. L'étirer
+        davantage ferait paraître grave une correction minuscule.
+        """
+        area, stats = self._area(r, region), self._stats("gradient", r, self.scale)
+        names = Palette.names(r, self.images)
+
+        def surfaces(area):
+            # Une image nulle, moins la surface : l'opposé de ce qui a été enlevé
+            empty = np.zeros((area.y1 - area.y0, area.x1 - area.x0), np.float32)
+            local = {**r, **self._settings("gradient", r)}
+            made = Gradient.apply({n: (empty,) for n in names}, local, stats, area)
+            return {n: -a for n, (a,) in made.items()}
+
+        def levels():
+            """Pour chaque pile : point le plus bas de la surface, et éclat du ciel corrigé."""
+            sky, low = self._preview_state("gradient", r), surfaces(self._area(r))
+            return {n: (low[n].min(), np.float32(np.median(sky[n][0]))) for n in names}
+
+        level = self._memo(("glow", self.key("gradient", r), tuple(names)), levels)
+        x = {n: a - level[n][0] + level[n][1] for n, a in surfaces(area).items()}
+        return self._lit({n: (a, a) for n, a in x.items()}, r, area, ("palette", "light"))["sky"]
 
     def _heavy_small(self, name: str, view: str) -> tuple[np.ndarray, ...]:
         """Pile réduite d'une étape lourde : (sans étoiles, complète, *paquets), grain compris."""
@@ -1198,6 +1228,7 @@ class Developer:
 
     def _framed_preview(self, r, view=None) -> np.ndarray:
         image = (self._heavy_view(r, view) if view in HEAVY
+                 else self._glow_view(r) if view == GLOW
                  else self._preview_state("stars", r)["sky"])
         box, s = self.box(r), self.scale
         out = View.build(r, box)
@@ -1222,6 +1253,8 @@ class Developer:
         sx0, sx1 = max(0, sx0 - pad), min(self.width, sx1 + pad)
         if step in HEAVY:
             source = self._heavy_view(r, step, (sy0, sy1, sx0, sx1))
+        elif step == GLOW:
+            source = self._glow_view(r, (sy0, sy1, sx0, sx1))
         else:
             source = self.region(r, sy0, sy1, sx0, sx1)
         if straight:  # quart de tour : aucun pixel n'est interpolé

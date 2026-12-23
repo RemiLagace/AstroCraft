@@ -12,7 +12,7 @@ import { build, opticsText, stepText } from './stack.js';
 const HEAVY = ['photos', 'stack', 'optics', 'starless'];
 const SPLIT = 'stars'; // l'étape où les étoiles rejoignent la nébuleuse
 const D = { id: null };
-const FRESH = { node: 'light', view: null, states: {}, ms: null, loupe: null, before: null, shown: null, asked: null, thumbs: {}, thumbKey: null, balance: false, place: null, size: null };
+const FRESH = { node: 'light', view: null, states: {}, ms: null, loupe: null, before: null, shown: null, asked: null, thumbs: {}, thumbKey: null, balance: false, glow: false, place: null, size: null };
 let root = null;
 let ui = {};
 let resize = null;
@@ -22,6 +22,10 @@ let comparing = false;
 const stepOf = (id) => S.project.steps.find((s) => s.id === id);
 const cropping = () => D.node === 'crop';
 const isOff = (id) => R.value.off.includes(id);
+/** La lueur enlevée se regarde depuis l'étape « Fond du ciel », si celle-ci enlève quelque chose. */
+const hasGlow = () => D.node === 'gradient' && R.value.gradient > 0 && !isOff('gradient');
+const glowing = () => D.glow && hasGlow();
+const seen = () => (glowing() ? 'glow' : D.view);
 const circling = () => D.node === 'gradient' && R.value.gradient === 4 && !isOff('gradient');
 
 export function render(el) {
@@ -125,7 +129,7 @@ let busy = false;
 let dirty = false;
 
 /** Pendant le recadrage, l'image arrive entière : le cadre est dessiné par-dessus. */
-const asked = (recipe) => ({ recipe: cropping() ? { ...recipe, ...ZERO } : recipe, ...(D.view && { view: D.view }) });
+const asked = (recipe) => ({ recipe: cropping() ? { ...recipe, ...ZERO } : recipe, ...(seen() && { view: seen() }) });
 
 async function refresh() {
   if (busy) { dirty = true; return; }
@@ -237,13 +241,14 @@ async function compare(on) {
 
 function drawNote() {
   const text = ui.error ? errorText(ui.error) : comparing ? t('develop.before')
-    : D.view ? t('develop.viewing', { step: t(`node.${D.view}`) }) : '';
+    : glowing() ? t('develop.glow.viewing') : D.view ? t('develop.viewing', { step: t(`node.${D.view}`) }) : '';
   ui.note.hidden = !text;
-  ui.note.replaceChildren(h('span', text), !ui.error && !comparing && D.view ? link(t('develop.viewfinal'), () => setView(null)) : '');
+  ui.note.replaceChildren(h('span', text), !ui.error && !comparing && seen() ? link(t('develop.viewfinal'), () => setView(null)) : '');
 }
 
 function setView(step) {
   D.view = step;
+  D.glow = false;
   sync();
   refresh();
 }
@@ -288,7 +293,7 @@ async function loadLoupe() {
   try {
     do {
       loupeDirty = false;
-      const body = { recipe: R.value, ...D.loupe, width: 460, height: 320, ...(D.view && { view: D.view }) };
+      const body = { recipe: R.value, ...D.loupe, width: 460, height: 320, ...(seen() && { view: seen() }) };
       const blob = await (await image(projectPath('/loupe'), body)).blob();
       if (!D.loupe || !root) break;
       const url = URL.createObjectURL(blob);
@@ -371,13 +376,14 @@ async function photoThumb() {
 }
 
 function select(id) {
-  const wasCropping = cropping();
+  const before = [cropping(), seen()].join();
   D.node = id;
+  if (id !== 'gradient') D.glow = false;
   drawPanel();
   sync();
   ui.panel.scrollTop = 0;
   ui.nodes[id].el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  if (wasCropping !== cropping()) refresh();
+  if (before !== [cropping(), seen()].join()) refresh();
 }
 
 function switchStep(id) {
@@ -407,7 +413,7 @@ function sync() {
   const { heavy, steps } = S.project;
   const order = [...HEAVY, ...steps.map((s) => s.id)];
   const place = (id) => order.indexOf(id);
-  const viewAt = D.view ? place(D.view) : Infinity;
+  const viewAt = glowing() ? place('gradient') : D.view ? place(D.view) : Infinity;
   for (const [id, n] of Object.entries(ui.nodes)) {
     const at = place(id);
     let state = D.states[id] || 'reused';
@@ -421,7 +427,7 @@ function sync() {
     n.state.title = t(`state.${state}`);
     n.main.setAttribute('aria-label', `${t(`node.${id}`)}, ${n.value.textContent}, ${t(`state.${state}`)}`);
     n.main.setAttribute('aria-pressed', String(D.node === id));
-    n.eye?.setAttribute('aria-pressed', String(D.view === id));
+    n.eye?.setAttribute('aria-pressed', String(seen() === id));
     n.skip?.setAttribute('aria-checked', String(!isOff(id)));
   }
   ui.undo.disabled = !R.undo.length;
@@ -441,6 +447,10 @@ function sync() {
     chip.setAttribute('aria-pressed', String(Object.entries(S.project.styles[chip.dataset.style]).every(([k, v]) => R.value[k] === v)));
   }
   ui.zones.panel.hidden = !circling();
+  if (ui.glow) {
+    ui.glow.hidden = !hasGlow();
+    ui.glow.querySelector('.switch').setAttribute('aria-checked', String(glowing()));
+  }
   overlays();
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(wires);
@@ -520,6 +530,7 @@ function drawPanel() {
   const step = stepOf(id);
   ui.controls = {};
   ui.skipped = null;
+  ui.glow = null;
   const body = [h('h2', t(`node.${id}`)), h('p.muted', t(`node.${id}.help`))];
   if (step?.can_skip) {
     ui.skipped = h('p.note', h('span', t('develop.skipped'), ' ', link(t('develop.turnon'), () => switchStep(id))));
@@ -543,7 +554,7 @@ function drawPanel() {
     for (const [name, limits] of Object.entries(step.params)) {
       if (!limits) continue; // les cercles ont leur propre panneau
       const control = name === 'gradient' ? levels(name, limits) : slider(name, limits);
-      (['red', 'green', 'blue'].includes(name) ? extra : body).push(control);
+      (['red', 'green', 'blue'].includes(name) ? extra : body).push(...[control].flat());
     }
     if (extra.length) body.push(details(t('develop.balance'), D.balance, (o) => { D.balance = o; }, ...extra));
   }
@@ -596,7 +607,17 @@ function levels(name, [min, max]) {
       }));
     if (had) box.querySelector('input:checked')?.focus();
   };
-  return h('div.field', h('div.field-head', h('span', t(`param.${name}`))), box, h('p.muted', t(`param.${name}.help`)), ui.zones.panel);
+  return [h('div.field', h('div.field-head', h('span', t(`param.${name}`))), box, h('p.muted', t(`param.${name}.help`))), glowSwitch(), ui.zones.panel];
+}
+
+function glowSwitch() {
+  const flip = () => {
+    D.glow = !D.glow;
+    sync();
+    refresh();
+  };
+  ui.glow = h('div.field', h('div.field-head', h('span', t('develop.glow')), toggle(t('develop.glow'), false, flip)), h('p.muted', t('develop.glow.help')));
+  return ui.glow;
 }
 
 function flag(name) {

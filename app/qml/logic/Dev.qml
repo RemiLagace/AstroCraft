@@ -14,6 +14,7 @@ QtObject {
     property bool active: false // l'écran est affiché
     property string node: "light"
     property string view: "" // étape dont on regarde le résultat ; vide : image finale
+    property bool glow: false // regarder la lueur enlevée plutôt que l'image
     property var states: ({})
     property int ms: -1
     property var loupe: null // {x, y}, en parts de l'image
@@ -31,6 +32,9 @@ QtObject {
     property string paletteKey: ""
 
     readonly property bool cropping: node === "crop"
+    // La lueur se regarde depuis l'étape « Fond du ciel », si celle-ci enlève quelque chose
+    readonly property bool hasGlow: node === "gradient" && Recipe.value.gradient > 0 && !Recipe.isOff("gradient")
+    readonly property string seen: glow && hasGlow ? "glow" : view
     readonly property bool circling: node === "gradient" && Recipe.value.gradient === 4 && !Recipe.isOff("gradient")
 
     readonly property LatestImage preview: LatestImage {
@@ -69,6 +73,7 @@ QtObject {
             projectId = Store.projectId
             node = compact ? "styles" : "light"
             view = ""
+            glow = false
             states = {}
             ms = -1
             loupe = null
@@ -98,13 +103,20 @@ QtObject {
     }
     function title(id) { return Tr.t(id === "styles" ? "develop.styles" : "node." + id) }
     function select(id) {
-        const was = cropping
+        const was = [cropping, seen].join()
         node = id
-        if (was !== cropping)
+        if (id !== "gradient")
+            glow = false
+        if (was !== [cropping, seen].join())
             refresh()
     }
     function look(step) {
-        view = view === step ? "" : step
+        view = seen === step ? "" : step
+        glow = false
+        refresh()
+    }
+    function lookGlow(on) {
+        glow = on
         refresh()
     }
 
@@ -113,8 +125,8 @@ QtObject {
     /// Pendant le recadrage, l'image arrive entière : le cadre est dessiné par-dessus.
     function asked(recipe) {
         const body = { recipe: cropping ? Object.assign({}, recipe, Frame.ZERO) : recipe }
-        if (view)
-            body.view = view
+        if (seen)
+            body.view = seen
         return JSON.stringify(body)
     }
     function refresh() { preview.ask(Store.path("/preview"), asked(Recipe.value)) }
@@ -144,8 +156,8 @@ QtObject {
     }
     function loadLoupe() {
         const body = { recipe: Recipe.value, x: loupe.x, y: loupe.y, width: loupeSize.width, height: loupeSize.height }
-        if (view)
-            body.view = view
+        if (seen)
+            body.view = seen
         zoomed.ask(Store.path("/loupe"), JSON.stringify(body))
     }
     /// « Avant » : même cadrage et mêmes couleurs, mais toutes les étapes facultatives sautées.
@@ -243,7 +255,7 @@ QtObject {
         }
         return Tr.num(r[id] ?? 0)
     }
-    function later(id) { return view !== "" && chain.indexOf(id) > chain.indexOf(view) }
+    function later(id) { return seen !== "" && chain.indexOf(id) > chain.indexOf(seen === "glow" ? "gradient" : seen) }
 
     // ----------------------------------------------------------- cercles
 

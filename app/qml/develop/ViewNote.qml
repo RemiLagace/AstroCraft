@@ -6,7 +6,7 @@ Rectangle {
     id: note
     property real most: 600
     readonly property string words: Dev.error ? Net.errorText(Dev.error) : Dev.comparing ? Tr.t("develop.before")
-        : Dev.view ? Tr.t("develop.viewing", { step: Tr.t("node." + Dev.view) }) : ""
+        : Dev.seen === "glow" ? Tr.t("develop.glow.viewing") : Dev.view ? Tr.t("develop.viewing", { step: Tr.t("node." + Dev.view) }) : ""
 
     visible: words !== ""
     width: Math.min(row.implicitWidth + 32, most)
@@ -25,9 +25,9 @@ Rectangle {
             Layout.maximumWidth: implicitWidth
         }
         LinkBtn {
-            visible: Dev.view !== "" && !Dev.error && !Dev.comparing
+            visible: Dev.seen !== "" && !Dev.error && !Dev.comparing
             text: Tr.t("develop.viewfinal")
-            onClicked: Dev.look(Dev.view)
+            onClicked: Dev.look(Dev.seen)
         }
     }
 }

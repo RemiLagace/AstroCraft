@@ -141,7 +141,8 @@ Une recette est un objet plat : tous les paramètres de `steps`, plus `palette`,
 - `POST /api/projects/{id}/preview {recipe, view?: étape}` → JPEG ; `view` montre l'image à cette étape.
   En-tête `X-Size` : largeur et hauteur de l'image finale, en pixels.
   En-tête `X-Place` : matrice 2x3 (aperçu → image d'origine, en parts de chacune), puis largeur de l'image d'origine en
-  largeurs d'aperçu. Réglage `gradient: 4` = « sur mesure » : `zones: [[x, y, rayon]]` protège les objets, en parts de
+  largeurs d'aperçu. `view: "glow"` montre la lueur enlevée par `gradient`, avec la palette et la lumière de la photo, sur un
+  ciel uni ; même chose à la loupe. Uniforme si rien n'est enlevé. Réglage `gradient: 4` = « sur mesure » : `zones: [[x, y, rayon]]` protège les objets, en parts de
   l'image d'origine (le rayon, en part de sa largeur).
   En-têtes : `X-Computed: tone,stars` (étapes recalculées, vide = tout en cache), `X-Ms: 94`.
 - `POST /api/projects/{id}/loupe {recipe, x, y, width?, height?, view?}` → JPEG 1:1 ; `x`, `y` de 0 à 1.

@@ -46,6 +46,27 @@ Project {
         compare(Dev.stateOf("tone"), "reused")
         Dev.active = false
     }
+    function test_la_lueur_enlevee_se_regarde_depuis_le_fond_du_ciel() {
+        const seen = () => JSON.parse(Dev.asked(Recipe.value)).view
+        Recipe.edit({ gradient: 2, off: [] })
+        Dev.node = "gradient"
+        Dev.view = "light"
+        Dev.lookGlow(true)
+        compare(seen(), "glow")
+        verify(Dev.later("palette") && !Dev.later("gradient"))
+        Recipe.edit({ gradient: 0 }) // rien n'est enlevé : rien à montrer
+        compare(seen(), "light")
+        Recipe.edit({ gradient: 3 })
+        compare(seen(), "glow")
+        Dev.look(Dev.seen) // « Voir l'image finale »
+        compare(seen(), undefined)
+        Dev.lookGlow(true)
+        Dev.select("light")
+        compare(seen(), undefined)
+        Dev.select("gradient")
+        compare(seen(), undefined)
+        Dev.node = "light"
+    }
     function test_le_cadre_ne_part_pas_pendant_le_recadrage() {
         Recipe.edit({ crop_left: 12 })
         Dev.node = "crop"

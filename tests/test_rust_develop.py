@@ -128,6 +128,8 @@ def test_apercu_identique(projects, tmp_path, label):
     first = next(iter(dev.images))
     cases = [({"palette": p}, None) for p in palettes] + [(r, None) for r in RECIPES.values()]
     cases += [({}, view) for view in (*develop.HEAVY, *develop.STEPS)]
+    cases += [({"palette": p}, develop.GLOW) for p in palettes]
+    cases += [(RECIPES[k], develop.GLOW) for k in ("sur_mesure", "gradient_3", "sauts", "cadre")]
     cases += [(MIX, None), ({**MIX, "mix": {n: [0.5, -0.2, 0.7] for n in dev.images}}, None)]
     cases += [({**MIX, "base": p, "mix": {first: [0.6, 0.4, 0.1]}}, None) for p in palettes]
     tasks = [{"kind": "preview", "name": str(i), "recipe": r, "view": v}
@@ -166,7 +168,8 @@ def test_loupe_identique(projects, tmp_path, label):
     cases = [({}, 0.5, 0.45, None), ({}, 0, 1, None), ({"angle": 33, "mirror": 1}, 0.4, 0.6, None),
              ({"angle": -90}, 0.9, 0.1, None), (RECIPES["curseurs"], 0.5, 0.5, None),
              (RECIPES["sauts"], 0.5, 0.5, None)]
-    cases += [({}, 0.5, 0.5, view) for view in (*develop.HEAVY, *develop.STEPS)]
+    cases += [({}, 0.5, 0.5, view) for view in (*develop.HEAVY, *develop.STEPS, develop.GLOW)]
+    cases += [({**RECIPES["sur_mesure"], "angle": 33}, 0.4, 0.6, develop.GLOW)]
     tasks = [{"kind": "loupe", "name": str(i), "recipe": r, "x": x, "y": y, "view": v,
               "width": 400, "height": 300} for i, (r, x, y, v) in enumerate(cases)]
     for i, answer in enumerate(ask(tmp_path, tasks, built, folder)):

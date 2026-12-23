@@ -72,7 +72,7 @@ Rectangle {
                 IconBtn {
                     visible: sheet.open && !["photos", "styles"].includes(Dev.node)
                     glyph: "eye"
-                    on: Dev.view === Dev.node
+                    on: Dev.seen === Dev.node
                     text: Tr.t("develop.eye", { step: Dev.title(Dev.node) })
                     onClicked: Dev.look(Dev.node)
                 }

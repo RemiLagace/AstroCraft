@@ -5,6 +5,7 @@ use astrocraft_core::{json, Map, Value};
 pub const STEPS: [&str; 9] = ["crop", "gradient", "palette", "light", "denoise", "detail", "colour", "tone", "stars"];
 /// Étapes lourdes, visibles elles aussi.
 pub const HEAVY: [&str; 3] = ["stack", "optics", "starless"];
+pub const GLOW: &str = "glow"; // vue de la lueur enlevée par « gradient »
 pub const CAN_SKIP: [&str; 6] = ["gradient", "denoise", "detail", "colour", "tone", "stars"];
 
 pub const SHO3: [&str; 3] = ["SII", "Ha", "OIII"];

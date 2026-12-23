@@ -11,11 +11,11 @@ use crate::cache::{lock, Cache};
 use crate::filters::{resize, warp, Resize, Rgb};
 use crate::output::{jpeg, Image, Image16};
 use crate::settings::{self, available_palettes, palette_mix, part, place, start_mix, Recipe};
-use crate::settings::{CAN_SKIP, DUO_SOURCES, HEAVY, STEPS};
+use crate::settings::{CAN_SKIP, DUO_SOURCES, GLOW, HEAVY, STEPS};
 use crate::stages::{self, names, packets, pixel_noise, shares, star_light, Colour, Curve, Linear, Stack, Surfaces, Units};
 use crate::view::{Area, Region, View};
 use astrocraft_core::fits::{self, FitsImage};
-use astrocraft_core::{cv, Error, Plane, Result, Value};
+use astrocraft_core::{cv, stats, Error, Plane, Result, Value};
 use rayon::prelude::*;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -145,6 +145,11 @@ fn total_memory() -> usize {
     let text = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
     let size = text.lines().find_map(|l| l.strip_prefix("MemTotal:")?.split_whitespace().next()?.parse::<usize>().ok());
     size.map_or(4 << 30, |kb| kb * 1024)
+}
+
+/// Vue calculée à part, et non l'image après une étape légère.
+fn apart(view: &str) -> bool {
+    view == GLOW || HEAVY.contains(&view)
 }
 
 fn is_neutral(step: &str) -> bool {
@@ -559,6 +564,7 @@ impl Developer {
         let (a, c) = (y0.saturating_sub(OVERLAP), x0.saturating_sub(OVERLAP));
         let wide = [a, (y1 + OVERLAP).min(self.height), c, (x1 + OVERLAP).min(self.width)];
         let sky = match view {
+            Some(GLOW) => self.glow(r, &Area { region: wide, step: 1, width: self.width, height: self.height })?,
             Some(view) => self.heavy_region(r, view, wide, m)?,
             None => self.region_colour(r, wide, m, "stars")?.sky,
         };
@@ -641,6 +647,39 @@ impl Developer {
         done(sky, Arc::new(made))
     }
 
+    /// Ce que « gradient » a enlevé, posé sur un ciel uni.
+    ///
+    /// Même palette et même lumière que la photo : la lueur a l'éclat qu'elle y avait. L'étirer davantage
+    /// ferait paraître grave une correction minuscule.
+    fn glow(&self, r: &Recipe, area: &Area) -> Result<Arc<Rgb>> {
+        let (names, surfaces) = (names(r, &self.names), self.surfaces(r)?);
+        // Une image nulle, moins la surface : l'opposé de ce qui a été enlevé
+        let removed = |area: &Area| {
+            let [y0, y1, x0, x1] = area.region;
+            let stacks = names.iter().map(|name| {
+                let sky = Arc::new(Plane::new(x1 - x0, y1 - y0));
+                Stack { name: name.clone(), sky, lights: Arc::default(), unit: 1.0 }
+            }).collect();
+            stages::gradient(Linear::whole(stacks), &surfaces, area)
+        };
+        // Pour chaque pile : ce qui amène le point le plus bas de la surface à l'éclat du ciel corrigé
+        let levels = self.cache.get(&format!("glow {} {names:?}", r.key("gradient")), || {
+            let sky = self.state("gradient", r)?.linear()?;
+            let levels = removed(&self.preview_area(r)?).stacks.iter().map(|s| {
+                let highest = s.sky.data.iter().copied().fold(f32::MIN, f32::max);
+                let own = sky.stacks.iter().find(|o| o.name == s.name).ok_or_else(|| Error::data("pile absente"))?;
+                Ok(highest + stats::median(&sky.sky(own).data) as f32)
+            }).collect::<Result<Vec<f32>>>()?;
+            Ok((levels, 0))
+        })?;
+        let mut x = removed(area);
+        for (s, level) in x.stacks.iter_mut().zip(levels.iter()) {
+            Arc::make_mut(&mut s.sky).data.iter_mut().for_each(|v| *v = level - *v);
+        }
+        let x = stages::palette(x, r, &*self.units(r)?, &self.names);
+        Ok(stages::light(x, r, &self.curves(r)?, area.step).sky)
+    }
+
     // ------------------------------------------------- sorties
 
     /// Pour voir l'image à une étape : les étapes suivantes sont neutralisées.
@@ -653,7 +692,8 @@ impl Developer {
     }
 
     fn framed_preview(&self, r: &Recipe, view: Option<&str>) -> Result<Arc<Rgb>> {
-        let image = match view.filter(|v| HEAVY.contains(v)) {
+        let image = match view.filter(|v| apart(v)) {
+            Some(GLOW) => self.glow(r, &self.preview_area(r)?)?,
             Some(view) => self.heavy_preview(r, view)?,
             None => self.state("stars", r)?.colour()?.sky,
         };
@@ -768,9 +808,9 @@ impl Developer {
             (f * full as f64 - size as f64 / 2.0).max(0.0).min((full - size) as f64) as usize
         };
         let (x, y) = (start(fx, out.width, width), start(fy, out.height, height));
-        let heavy = view.filter(|v| HEAVY.contains(v));
-        let m = self.measures(&r, if heavy.is_some() { "light" } else { "stars" })?;
-        Ok(Image::from_rgb(&self.framed(&r, &out, [y, y + height, x, x + width], &m, heavy)?))
+        let view = view.filter(|v| apart(v));
+        let m = self.measures(&r, if view.is_some() { "light" } else { "stars" })?;
+        Ok(Image::from_rgb(&self.framed(&r, &out, [y, y + height, x, x + width], &m, view)?))
     }
 
     /// Image complète en 16 bits, calculée par tuiles. `report` reçoit l'avancement et peut annuler.

@@ -90,6 +90,7 @@ Confidentialité et sécurité. L'app n'a pas d'icône dans le Dock : tout se pa
 - **Empiler** : aligne les étoiles (rotation et retournement au méridien compris) et rejette satellites
   et avions **pixel par pixel** : le reste de la photo est gardé. Chaque trace se vérifie et peut être refusée.
 - Aplanit les lueurs irrégulières : un cercle protège votre nébuleuse, le reste du ciel est corrigé.
+  La lueur enlevée se regarde à part, pour vérifier qu'aucun morceau de nébuleuse n'est parti avec elle.
 - Cherche et télécharge des images publiques de vrais observatoires (Las Cumbres, Hubble, James Webb, DSS).
 - Copie les photos gardées dans un Seestar par le Wi-Fi, sans câble ni rien effacer du télescope. Une copie coupée reprend
   où elle en était.

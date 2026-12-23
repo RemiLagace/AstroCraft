@@ -318,6 +318,7 @@ def images(pair):
         ("GET", f"trails/{streak['photo']}/zoom?{line}", None),
         ("POST", "preview", {"recipe": {}}),
         ("POST", "preview", {"recipe": {"palette": "HOO"}, "view": "light"}),
+        ("POST", "preview", {"recipe": {"gradient": 2}, "view": "glow"}),
         ("POST", "loupe", {"recipe": {}, "view": "optics", "x": 0.4, "y": 0.6,
                            "width": 300, "height": 200}),
     ]

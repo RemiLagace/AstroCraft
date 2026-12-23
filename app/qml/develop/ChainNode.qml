@@ -93,7 +93,7 @@ AbstractButton {
         glyphSize: 16
         glyph: "eye"
         fill: Theme.glass
-        on: Dev.view === card.node
+        on: Dev.seen === card.node
         text: Tr.t("develop.eye", { step: card.text })
         onClicked: Dev.look(card.node)
     }
