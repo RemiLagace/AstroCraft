@@ -68,6 +68,8 @@ Project {
         Dev.node = "light"
     }
     function test_auto_propose_un_cercle() {
+        Recipe.edit({ gradient: 1 })
+        Dev.auto_ = null
         Dev.enter(false)
         tryVerify(() => !Dev.preview.busy)
         Dev.select("gradient")

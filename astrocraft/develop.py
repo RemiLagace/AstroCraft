@@ -70,7 +70,7 @@ PARAMS = {
     "crop": {"autocrop": (0, 1, 1), "mirror": (0, 1, 0), "angle": (-180, 180, 0),
              "crop_left": (0, 45, 0),
              "crop_right": (0, 45, 0), "crop_top": (0, 45, 0), "crop_bottom": (0, 45, 0)},
-    "gradient": {"gradient": (0, 5, 1), "zones": None},  # 4 : sur mesure, 5 : auto (glow.py)
+    "gradient": {"gradient": (0, 5, 5), "zones": None},  # 4 : sur mesure, 5 : auto (glow.py)
     "palette": {"palette": None, "mix": None, "base": None},
     "light": {"brightness": (0, 100, 50)},
     "denoise": {"denoise": (0, 100, 50)},

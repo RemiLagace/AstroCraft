@@ -6,7 +6,7 @@ import "../logic/zones.js" as Zones
 // Fond du ciel : force de la correction, et cercles à protéger si elle est « sur mesure ».
 ColumnLayout {
     id: panel
-    property var limits: [0, 5, 1]
+    property var limits: [0, 5, 5]
     readonly property int zones: Recipe.value.zones.length
     spacing: 8
 

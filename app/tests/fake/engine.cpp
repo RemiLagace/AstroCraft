@@ -92,7 +92,7 @@ void begin()
         "palettes": ["HOO", "CUSTOM", "MONO"], "mix": {"Ha": [1, 0, 0], "OIII": [0, 0.5, 1]}, "mixes": {"HOO": {"Ha": [1, 0, 0], "OIII": [0, 1, 1]}},
         "steps": [{"id": "crop", "can_skip": false, "params": {"autocrop": [0, 1, 1], "mirror": [0, 1, 0], "angle": [-180, 180, 0],
                 "crop_left": [0, 45, 0], "crop_right": [0, 45, 0], "crop_top": [0, 45, 0], "crop_bottom": [0, 45, 0]}},
-            {"id": "gradient", "can_skip": true, "params": {"gradient": [0, 5, 1], "zones": null}},
+            {"id": "gradient", "can_skip": true, "params": {"gradient": [0, 5, 5], "zones": null}},
             {"id": "palette", "can_skip": false, "params": {}},
             {"id": "light", "can_skip": false, "params": {"brightness": [0, 100, 50]}},
             {"id": "denoise", "can_skip": true, "params": {"denoise": [0, 100, 50]}},

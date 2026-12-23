@@ -143,6 +143,10 @@ pub struct Found {
 ///
 /// Une nébuleuse a des filaments et des bords ; la lueur du ciel n'en a pas.
 fn details(a: &Plane) -> (Vec<f64>, f64) {
+    // Autour de zéro, l'arrondi du lissage est plus petit : il ferait changer de camp une zone à la limite
+    // du calme, donc le fond, d'un processeur à l'autre
+    let middle = stats::median(&a.data) as f32;
+    let a = &a.map(|v| v - middle);
     let soft = gaussian(a, 3.0);
     let band = soft.zip(&gaussian(&soft, 12.0), |a, b| a - b);
     let grain = a.zip(&gaussian(a, 1.5), |a, b| a - b);

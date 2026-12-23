@@ -63,6 +63,9 @@ def details(a: np.ndarray) -> tuple[np.ndarray, float]:
 
     Une nébuleuse a des filaments et des bords ; la lueur du ciel n'en a pas.
     """
+    # Autour de zéro, l'arrondi du lissage est plus petit : il ferait changer de camp une zone à la
+    # limite du calme, donc le fond, d'un processeur à l'autre
+    a = a - np.float32(np.median(a))
     soft = cv2.GaussianBlur(a, (0, 0), 3)
     band, grain = soft - cv2.GaussianBlur(soft, (0, 0), 12), a - cv2.GaussianBlur(a, (0, 0), 1.5)
     places = boxes(a.shape)

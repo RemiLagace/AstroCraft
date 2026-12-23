@@ -46,7 +46,7 @@ pub const PARAMS: [(&str, &[(&str, Limits)]); 9] = [
     ("crop", &[("autocrop", Some((0, 1, 1))), ("mirror", Some((0, 1, 0))), ("angle", Some((-180, 180, 0))),
                ("crop_left", Some((0, 45, 0))), ("crop_right", Some((0, 45, 0))), ("crop_top", Some((0, 45, 0))),
                ("crop_bottom", Some((0, 45, 0)))]),
-    ("gradient", &[("gradient", Some((0, 5, 1))), ("zones", None)]), // 4 : sur mesure, 5 : auto (surface.rs)
+    ("gradient", &[("gradient", Some((0, 5, 5))), ("zones", None)]), // 4 : sur mesure, 5 : auto (surface.rs)
     ("palette", &[("palette", None), ("mix", None), ("base", None)]),
     ("light", &[("brightness", Some((0, 100, 50)))]),
     ("denoise", &[("denoise", Some((0, 100, 50)))]),
@@ -422,7 +422,7 @@ mod tests {
     #[test]
     fn une_recette_vide_donne_les_defauts() {
         let r = sanitize(&json!({}));
-        assert_eq!(r["gradient"], json!(1));
+        assert_eq!(r["gradient"], json!(5));
         assert_eq!(r["stars"], json!(70.0));
         assert_eq!(sanitize(&r), r);
     }
