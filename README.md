@@ -49,15 +49,16 @@ Confidentialité et sécurité. L'app n'a pas d'icône dans le Dock : tout se pa
 ### Application native, sans navigateur (en préparation)
 
 Une nouvelle version, dans `app/` et `rust/`, n'a besoin ni de Python ni d'un navigateur. Sur Android, le téléphone fait
-tout lui-même, dehors, sans ordinateur ni Internet : trier, empiler, embellir, exporter. Elle n'a pas encore été essayée
-sur un vrai téléphone. Pour la fabriquer : [app/README.md](app/README.md).
+tout lui-même, dehors, sans ordinateur ni Internet : trier, empiler, embellir, exporter.
+Pour la fabriquer : [app/README.md](app/README.md).
 
 `sh packaging/linux/build-qt.sh` fabrique `dist/AstroCraft-qt-….AppImage`, un seul fichier pour Linux 64 bits (x86) : Ubuntu
 22.04, Debian 12, Fedora 35 ou plus récents. Il faut podman ou docker, et Qt.
 
 `sh packaging/android/build.sh` fabrique `dist/AstroCraft-…-android-arm64_v8a.apk` (Android 9 ou plus récent). Copiez
 ce fichier sur le téléphone, ouvrez-le et permettez l'installation. Les projets sont gardés dans l'application :
-la désinstaller les efface. Enregistrez d'abord une copie de vos images.
+la désinstaller les efface. Les images exportées (JPEG, PNG) vont aussi dans la Galerie, album « AstroCraft » (Android 10
+ou plus récent), et y restent. Pour un TIFF, enregistrez-en une copie.
 
 ## Ce que fait AstroCraft
 
@@ -89,7 +90,7 @@ la désinstaller les efface. Enregistrez d'abord une copie de vos images.
 | Copie des photos d'un Seestar | Un seul S50 Pro, sous Linux, avec des photos et des vidéos du Soleil. Les photos brutes d'un objet du ciel profond (dossier « _sub ») : faux télescope seulement |
 | Windows | Tests et exécutable essayés sur un seul ordinateur (Windows 11, machine virtuelle), avec de vraies photos de caméras mono ; pas de télescope |
 | Application native, Linux | Du dossier de photos à l'export, avec de vraies photos ; télescope simulé seulement. AppImage : ouverte sur Ubuntu 22.04 et Debian 12 en conteneur, et sous Wayland |
-| Application native, Android | Émulateur seulement (Android 10, 4 Go) : du dossier de photos à l'export. Aucun vrai téléphone, donc vitesse inconnue |
+| Application native, Android | Un seul vrai téléphone, un Galaxy S9 (Android 10, 4 Go) : 90 photos de 61 Mpx, du dossier à la Galerie, dont 16 minutes d'empilement. Jamais avec un vrai télescope |
 | Application native, Windows, macOS, iOS | Jamais construite |
 | macOS | Tests et app essayés sur un seul Mac (Apple Silicon, macOS 27), avec de vraies photos de caméras mono ; ni télescope, ni Mac Intel |
 

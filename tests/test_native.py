@@ -138,7 +138,7 @@ def test_memes_halos():
 def test_etoiles_retirees_pareil(monkeypatch):
     """Seul le grain ajouté diffère : même force, même finesse, et rien d'autre ne change."""
     a = field()
-    slow, fast = both(monkeypatch, lambda: stars.remove_stars(a))
+    slow, fast = both(monkeypatch, lambda: stars.remove_stars(a, "L/0"))
     assert np.percentile(np.abs(fast - fast.mean()), 99.9) < 0.05  # étoiles jusqu'à 1
     smooth = [stars.cv2.GaussianBlur(v, (0, 0), 8) for v in (slow, fast)]
     assert np.abs(smooth[0] - smooth[1])[20:-20, 20:-20].max() < NOISE

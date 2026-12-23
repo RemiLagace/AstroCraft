@@ -2,6 +2,9 @@
 
 #include <QGuiApplication>
 
+#include <algorithm>
+#include <memory>
+
 #ifdef Q_OS_ANDROID
 #include <QJniEnvironment>
 #include <QJniObject>
@@ -50,6 +53,19 @@ void ask()
     activity().callMethod<void>("startActivity", "(Landroid/content/Intent;)V", intent.object());
 }
 
+bool albums()
+{
+    return QNativeInterface::QAndroidApplication::sdkVersion() >= 29;
+}
+
+bool addToAlbum(const QString &image)
+{
+    const QString type = image.endsWith(QLatin1String(".png"), Qt::CaseInsensitive) ? QStringLiteral("image/png") : QStringLiteral("image/jpeg");
+    return QJniObject::callStaticMethod<jboolean>(
+        "org/astrocraft/app/Album", "add", "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Z",
+        activity().object(), QJniObject::fromString(image).object<jstring>(), QJniObject::fromString(type).object<jstring>());
+}
+
 void keepScreenOn(bool on)
 {
     QNativeInterface::QAndroidApplication::runOnAndroidMainThread([on] {
@@ -62,6 +78,8 @@ void keepScreenOn(bool on)
 namespace {
 bool allowed() { return true; }
 void ask() { }
+bool albums() { return false; }
+bool addToAlbum(const QString &) { return false; }
 void keepScreenOn(bool) { }
 bool recent() { return true; }
 }
@@ -90,6 +108,18 @@ void Device::look()
 void Device::askToRead()
 {
     ask();
+}
+
+bool Device::hasAlbum() const
+{
+    return albums();
+}
+
+void Device::addToAlbum(const QStringList &images)
+{
+    const auto saved = std::make_shared<bool>(false);
+    m_courier.run(m_pool, this, false, [images, saved] { *saved = std::all_of(images.begin(), images.end(), ::addToAlbum); },
+                  [this, saved] { emit albumDone(*saved); });
 }
 
 void Device::setAwake(bool awake)

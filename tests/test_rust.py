@@ -212,9 +212,11 @@ def test_memes_piles(pair):
         for kind in ("stack", "full"):
             gap = (read("python", a[kind]) - read("rust", b[kind]))[inside]
             assert np.median(np.abs(gap)) < 0.1 * noise, (a["filter"], kind)
-        # Étoiles retirées de la même image. Le grain dessous est tiré au hasard : seul compte le
-        # niveau, une fois ce grain lissé
-        gap = (stars.remove_stars(full) - read("rust", b["starless"]))[inside]
+        # Étoiles retirées de la même image : même niveau, une fois le grain lissé, et même grain
+        # si Python se sert du moteur natif
+        gap = (stars.remove_stars(full, f"{a['filter']}/0") - read("rust", b["starless"]))[inside]
+        if stars.native:
+            assert np.percentile(np.abs(gap), 90) < 0.1 * noise, a["filter"]
         gap = np.abs(cv2.GaussianBlur(gap, (0, 0), 6))
         assert np.median(gap) < 0.1 * noise and np.percentile(gap, 99) < noise, a["filter"]
 

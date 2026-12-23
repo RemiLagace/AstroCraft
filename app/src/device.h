@@ -1,7 +1,10 @@
-// Ce que seul un téléphone demande : lire les photos, et rester éveillé.
+// Ce que seul un téléphone demande : lire les photos, remplir la Galerie, et rester éveillé.
 #pragma once
 
+#include "courier.h"
+
 #include <QObject>
+#include <QThreadPool>
 #include <QtQmlIntegration>
 
 class Device : public QObject {
@@ -12,6 +15,8 @@ class Device : public QObject {
     Q_PROPERTY(bool canRead READ canRead NOTIFY canReadChanged)
     /// Faux sur Android 10 et moins : la fenêtre s'arrête déjà aux barres du système.
     Q_PROPERTY(bool behindBars READ behindBars CONSTANT)
+    /// Vrai si les images peuvent aller dans la Galerie : Android 10 ou plus.
+    Q_PROPERTY(bool hasAlbum READ hasAlbum CONSTANT)
     /// Garde l'écran allumé : Android arrête les calculs d'une application qui n'est plus visible.
     Q_PROPERTY(bool awake READ awake WRITE setAwake NOTIFY awakeChanged)
 public:
@@ -19,17 +24,23 @@ public:
 
     bool canRead() const { return m_canRead; }
     bool behindBars() const;
+    bool hasAlbum() const;
     bool awake() const { return m_awake; }
     void setAwake(bool awake);
     /// Ouvre la question du système. La réponse change `canRead`.
     Q_INVOKABLE void askToRead();
+    /// Copie des images dans l'album « AstroCraft », puis `albumDone`.
+    Q_INVOKABLE void addToAlbum(const QStringList &images);
 
 signals:
     void canReadChanged();
     void awakeChanged();
+    void albumDone(bool saved);
 
 private:
     void look();
     bool m_canRead = true;
     bool m_awake = false;
+    Courier m_courier;
+    QThreadPool m_pool; // après `m_courier` : détruit, donc terminé, avant lui
 };

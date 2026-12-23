@@ -376,7 +376,7 @@ def star_flux(image, sky, catalogue=CROWD, minimum=0.03):
 
 def check_removal(sky, neb, beta):
     image, truth = scene(sky, neb, beta)
-    result = stars.remove_stars(image)
+    result = stars.remove_stars(image, "L/0")
     before, after = star_flux(image, truth, sky), star_flux(result, truth, sky)
     assert np.abs(after).sum() / before.sum() < 0.05
     blocks = [np.median((result - truth)[y : y + 40, x : x + 40])
@@ -446,12 +446,23 @@ def soft_sky(seed):
     return (a + star + small).astype(np.float32), r
 
 
+def test_un_arrondi_ne_change_pas_le_grain():
+    """La mémoire et le processeur changent les derniers chiffres : l'image doit rester la même."""
+    image, _ = soft_sky(1)
+    nearly = image * np.float32(1 + np.finfo(np.float32).eps)
+    assert np.any(nearly != image)
+    one, two, other = (stars.remove_stars(a, name) for a, name in (
+        (image, "Ha/0"), (nearly, "Ha/0"), (image, "OIII/0")))
+    assert np.percentile(np.abs(one - two), 99.9) < 0.01 * synth.NOISE
+    assert np.percentile(np.abs(one - other), 99.9) > synth.NOISE  # chaque filtre a le sien
+
+
 def test_grain_sous_une_etoile_eblouissante():
     """Le ciel reconstruit a le grain du vrai, et chaque filtre a le sien."""
     first, r = soft_sky(1)
     second, _ = soft_sky(2)
-    skies = [stars.remove_stars(a) for a in (first, second)]
-    np.testing.assert_array_equal(skies[0], stars.remove_stars(first))  # reproductible
+    skies = [stars.remove_stars(a, name) for a, name in ((first, "Ha/0"), (second, "OIII/0"))]
+    np.testing.assert_array_equal(skies[0], stars.remove_stars(first, "Ha/0"))  # reproductible
     under, around = r < 25, (r > 150) & (r < 300)
     for sky in skies:
         ratio = np.sqrt(stars.grain_sizes(sky, under) / stars.grain_sizes(sky, around))
@@ -464,7 +475,7 @@ def test_grain_sous_une_etoile_eblouissante():
 def test_halo_sans_grain():
     """La couche d'étoiles garde l'éclat du halo, pas son grain, et ne déborde pas."""
     image, r = soft_sky(1)
-    sky = stars.remove_stars(image)
+    sky = stars.remove_stars(image, "L/0")
     light = develop.only_stars(sky, image, synth.NOISE) - sky
     halo = (r > 28) & (r < 45)
     truth = 0.06 * np.exp(-r / 14)
@@ -485,7 +496,7 @@ def test_voisines_d_une_etoile_geante():
     image = synth.add_stars(image, small).astype(np.float32)
     found, _ = stars.catalogue(image, 5.0)
     assert [(round(x), round(y)) for x, y, _ in stars.giants(image, found)] == [(450, 450)]
-    sky = stars.remove_stars(image)
+    sky = stars.remove_stars(image, "L/0")
     assert sky[r < 20].max() < 0.3  # la géante est partie
     # Autour, aucun disque : le ciel garde la lueur, régulière d'un côté à l'autre
     ring = (r > 170) & (r < 230)  # au-delà de la zone remplie
@@ -514,5 +525,5 @@ def test_amas_serre_efface_avec_sa_lueur():
                                0.05 / rng.uniform(0.03, 1, 300)])
     image = synth.add_stars(image, cluster)
     image = synth.add_stars(image, synth.field(3, 200, 800, 800, peaks=(0.05, 2.0)))
-    sky = stars.remove_stars(image.astype(np.float32))
+    sky = stars.remove_stars(image.astype(np.float32), "L/0")
     assert sky[r < 60].max() < 0.065

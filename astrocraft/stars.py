@@ -9,7 +9,6 @@ résultat explicable, et aucun détail inventé.
 """
 
 import os
-import zlib
 from concurrent.futures import ThreadPoolExecutor
 
 import cv2
@@ -45,14 +44,34 @@ def grain_sizes(a: np.ndarray, sel=None) -> np.ndarray:
     return np.array(out)
 
 
-def grain_layer(shape, sigma: float, rng) -> np.ndarray:
+class Draws:
+    """Tirages du grain (SplitMix64), à partir du seul nom de l'image : son filtre et sa couleur.
+
+    Chaque filtre a son hasard : le même grain dans tous s'additionnerait en points visibles au lieu
+    de s'atténuer. Il ne vient pas des pixels : un arrondi différent, d'un appareil à l'autre,
+    changerait alors tout le grain. Mêmes nombres que `stars.rs`.
+    """
+
+    def __init__(self, name: str):
+        self.state = 0xCBF29CE484222325
+        for byte in name.encode():
+            self.state = (self.state ^ byte) * 0x100000001B3 % 2**64
+
+    def __call__(self) -> int:
+        self.state = (self.state + 0x9E3779B97F4A7C15) % 2**64
+        z = (self.state ^ self.state >> 30) * 0xBF58476D1CE4E5B9 % 2**64
+        z = (z ^ z >> 27) * 0x94D049BB133111EB % 2**64
+        return z ^ z >> 31
+
+
+def grain_layer(shape, sigma: float, draw: Draws) -> np.ndarray:
     if native:
-        return native.grain(*shape, int(rng.integers(2**63)), [(sigma, 1.0)])
-    g = rng.standard_normal(shape, np.float32)
+        return native.grain(*shape, draw(), [(sigma, 1.0)])
+    g = np.random.default_rng(draw()).standard_normal(shape, np.float32)
     return cv2.GaussianBlur(g, (0, 0), sigma) if sigma else g
 
 
-def grain_recipe(a: np.ndarray, hole: np.ndarray, rng) -> list[tuple[float, float]]:
+def grain_recipe(a: np.ndarray, hole: np.ndarray, draw: Draws) -> list[tuple[float, float]]:
     """Couches (flou, force) d'un grain de même force et de même finesse que celui du ciel.
 
     L'alignement des poses lie chaque pixel à ses voisins. Un grain sans ce lien paraît plus dur,
@@ -66,22 +85,22 @@ def grain_recipe(a: np.ndarray, hole: np.ndarray, rng) -> list[tuple[float, floa
     wanted = grain_sizes(a[box], clear)
     # Mélange de grains fin, moyen et gros qui redonne les trois mesures
     blurs = (0.0, 0.7, 1.5)
-    parts = np.column_stack([grain_sizes(grain_layer((512, 512), s, rng)) for s in blurs])
+    parts = np.column_stack([grain_sizes(grain_layer((512, 512), s, draw)) for s in blurs])
     share, _ = nnls(parts / wanted[:, None], np.ones(3))
     return [(sigma, float(np.sqrt(part))) for sigma, part in zip(blurs, share, strict=True)
             if part > 0]
 
 
-def patch(image: np.ndarray, hole: np.ndarray, rng) -> np.ndarray:
+def patch(image: np.ndarray, hole: np.ndarray, draw: Draws) -> np.ndarray:
     """Remplace les trous (`hole` = 1) par leur entourage, avec le même grain et un bord doux."""
     filled = native.fill(image, hole) if native else fill(image, hole > 0)
-    layers = grain_recipe(filled, hole > 0, rng)
+    layers = grain_recipe(filled, hole > 0, draw)
     if native:  # tout se fait sur place, bande par bande
-        native.patch(image, hole, int(rng.integers(2**63)), layers, filled)
+        native.patch(image, hole, draw(), layers, filled)
         return filled
     # Grain identique autour et dedans, sinon chaque étoile laisse une tache lisse
     for sigma, force in layers:
-        filled += np.float32(force) * grain_layer(image.shape, sigma, rng)
+        filled += np.float32(force) * grain_layer(image.shape, sigma, draw)
     soft = cv2.GaussianBlur(hole.astype(np.float32), (0, 0), 0.8)
     soft[hole > 0] = 1
     return image + soft * (filled - image)
@@ -394,14 +413,13 @@ def fill(a: np.ndarray, hole: np.ndarray) -> np.ndarray:
     return current
 
 
-def remove_stars(a: np.ndarray, report=lambda p: None) -> np.ndarray:
+def remove_stars(a: np.ndarray, name: str, report=lambda p: None) -> np.ndarray:
+    """`name` choisit le grain (`Draws`) : un nom par filtre et par couleur."""
     a = np.ascontiguousarray(a, dtype=np.float32)
     h, w = a.shape
     result = a
     noise0 = pixel_noise(a)
-    # Un hasard propre à chaque image : le même grain dans tous les filtres s'additionnerait en
-    # points visibles au lieu de s'atténuer. Tiré de l'image, il reste le même d'une fois à l'autre.
-    rng = np.random.default_rng(zlib.crc32(np.ascontiguousarray(a[::61, ::53]).tobytes()))
+    draw = Draws(name)
     shape = None
     # Deuxième passe : attrape les étoiles faibles que cachaient les grosses
     for turn, threshold in enumerate((5.0, 5.0)):
@@ -446,6 +464,6 @@ def remove_stars(a: np.ndarray, report=lambda p: None) -> np.ndarray:
             odd = cv2.compare(gap, 4.5 * noise0, cv2.CMP_GT) & 1
             del gap
             hole |= cv2.dilate(odd, np.ones((3, 3), np.uint8))
-        result = patch(result, hole, rng)
+        result = patch(result, hole, draw)
         report(0.5 + 0.5 * turn)
     return result

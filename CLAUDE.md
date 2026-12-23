@@ -77,7 +77,8 @@ Python reste la référence : un calcul ou une route changés d'un côté le son
 - **Réduire, puis éclaircir, blanchit les petites étoiles.** L'aperçu doit éclaircir d'abord, comme l'export :
   voir `packets` dans `develop.py`. Le défaut ne se voit bien que sur une grande image très étoilée.
 - **Même hasard dans tous les filtres = points colorés.** Le grain ajouté sous les étoiles retirées doit
-  différer d'un filtre à l'autre.
+  différer d'un filtre à l'autre. Il vient du nom du filtre, jamais des pixels : un simple arrondi (mémoire, processeur)
+  changerait tout le grain, donc l'image.
 - **Sens des lignes FITS.** Sans `ROWORDER`, certains appareils et services ne suivent pas la convention, et
   l'image sort en miroir. Vérifier avec un relevé du ciel avant d'ajouter un cas à `fitsio.bottom_up`.
 - **Retrait des étoiles** : le vérifier sur l'image entière, près d'une étoile saturée et dans un amas
@@ -115,5 +116,6 @@ Une session par ordinateur (Linux, Windows, macOS), sans GitHub Actions.
   la console.
 - Windows : tests et exécutable essayés sur une seule machine virtuelle, avec de vraies photos mono.
 - macOS : tests et app essayés sur un seul Mac Apple Silicon, avec de vraies photos mono.
+- Android : un seul vrai téléphone (Galaxy S9, Android 10), de vraies photos mono jusqu'à la Galerie. Jamais avec un vrai télescope.
 - Télescope : un seul vrai (Seestar S50 Pro, Alpaca) pour le branchement, les photos d'essai, les filtres, la
   mise au point et la copie de ses photos (du Soleil seulement). Jamais essayé : pointage, suivi, séance sous le ciel, INDI réel. Ne pas laisser croire le contraire.

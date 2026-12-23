@@ -46,15 +46,16 @@ everything happens in the browser.
 ### Native app, no browser (in progress)
 
 A new version, in `app/` and `rust/`, needs neither Python nor a browser. On Android, the phone does everything by
-itself, outdoors, with no computer or Internet: sort, stack, enhance, export. It has not been tried on a real phone yet.
+itself, outdoors, with no computer or Internet: sort, stack, enhance, export.
 To build it: [app/README.md](app/README.md) (in French).
 
 `sh packaging/linux/build-qt.sh` makes `dist/AstroCraft-qt-….AppImage`, a single file for 64-bit (x86) Linux: Ubuntu 22.04,
 Debian 12, Fedora 35 or later. You need podman or docker, and Qt.
 
 `sh packaging/android/build.sh` makes `dist/AstroCraft-…-android-arm64_v8a.apk` (Android 9 or later). Copy this file to
-the phone, open it and allow the installation. Projects are kept inside the app: uninstalling it deletes them. Save a
-copy of your images first.
+the phone, open it and allow the installation. Projects are kept inside the app: uninstalling it deletes them. Exported
+images (JPEG, PNG) also go to the Gallery, in the “AstroCraft” album (Android 10 or later), and stay there. For a TIFF,
+save a copy.
 
 ## What it does
 
@@ -86,7 +87,7 @@ copy of your images first.
 | Copying photos from a Seestar | A single S50 Pro, on Linux, with photos and videos of the Sun. The separate photos of a deep-sky object (“_sub” folder): fake telescope only |
 | Windows | Tests and program tried on one computer only (Windows 11, virtual machine), with real photos from mono cameras; no telescope |
 | Native app, Linux | From the photo folder to the export, with real photos; simulated telescope only. AppImage: opened on Ubuntu 22.04 and Debian 12 in containers, and under Wayland |
-| Native app, Android | Emulator only (Android 10, 4 GB): from the photo folder to the export. No real phone, so its speed is unknown |
+| Native app, Android | One real phone only, a Galaxy S9 (Android 10, 4 GB): 90 photos of 61 MP, from the folder to the Gallery, including 16 minutes of stacking. Never with a real telescope |
 | Native app, Windows, macOS, iOS | Never built |
 | macOS | Tests and app tried on one Mac only (Apple silicon, macOS 27), with real photos from mono cameras; no telescope, no Intel Mac |
 

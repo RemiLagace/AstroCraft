@@ -26,7 +26,7 @@ from .jobs import Job
 from .project import Project, write_json
 
 OPTICS_VERSION = 5
-STARLESS_VERSION = 6
+STARLESS_VERSION = 7
 CACHE_LIMIT = int(float(os.environ.get("ASTROCRAFT_CACHE_GB", 15)) * 1e9)
 
 
@@ -327,7 +327,7 @@ def build_star_steps(plan: Plan, names: list[str], job: Job, report) -> None:
         if not n["starless"].is_file():
             for c, plane in enumerate(planes):
                 planes[c] = stars.remove_stars(
-                    plane,
+                    plane, f"{name}/{c}",
                     lambda p, c=c: tell(name, 0.4 + 0.6 * (c + p) / len(planes), "stars.remove"))
             write_fits(n["starless"], np.stack(planes), FILTER=name)
 

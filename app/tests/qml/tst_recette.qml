@@ -23,6 +23,18 @@ Project {
         compare(Recipe.value.palette, "MONO")
         Recipe.unsaved = false
     }
+    function test_la_galerie_recoit_les_images_seulement() {
+        const files = ["a-web.jpg", "a.jpg", "a.PNG", "a.tif", "a.json"].map(name => ({ name: name, path: "/x/" + name }))
+        compare(Sharing.pictures(files), ["/x/a-web.jpg", "/x/a.jpg", "/x/a.PNG"])
+        compare(Sharing.pictures(null), [])
+        verify(!Device.hasAlbum) // un ordinateur garde ses images dans un dossier visible
+    }
+    function test_le_dernier_enregistrement_est_en_haut() {
+        const file = name => ({ name: name, kind: name.endsWith("json") ? "recipe" : "jpeg" })
+        const found = ["a-3.json", "a-3.jpg", "a-3-web.jpg", "a-2.json", "a-2-1080x2220.jpg", "a-2.jpg", "a-1.jpg", "a-1.json"]
+        compare(Sharing.ordered(found.map(file)).map(f => f.name),
+                ["a-3.jpg", "a-3-web.jpg", "a-3.json", "a-2-1080x2220.jpg", "a-2.jpg", "a-2.json", "a-1.jpg", "a-1.json"])
+    }
     function test_elle_est_enregistree_une_fois_apres_une_pause() {
         for (let v = 10; v <= 30; v++)
             Recipe.change("brightness", v, "brightness")

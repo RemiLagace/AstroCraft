@@ -314,16 +314,18 @@ fn draw(seed: &mut u64) -> u64 {
     z ^ (z >> 31)
 }
 
-/// Un hasard propre à chaque image : le même grain dans tous les filtres s'additionnerait en points
-/// visibles au lieu de s'atténuer. Tiré de l'image, il reste le même d'une fois à l'autre.
-fn seed_of(a: &Plane) -> u64 {
-    a.every(0, 61, 0, 53).data.iter().fold(0xcbf2_9ce4_8422_2325, |h, v| (h ^ v.to_bits() as u64).wrapping_mul(0x0100_0000_01b3))
+/// Un hasard propre à chaque filtre et à chaque couleur : le même grain dans tous s'additionnerait en
+/// points visibles au lieu de s'atténuer. Il ne vient pas des pixels : un arrondi différent, d'un
+/// appareil à l'autre, changerait alors tout le grain. Mêmes nombres que `Draws` dans `stars.py`.
+fn seed_of(name: &str) -> u64 {
+    name.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3))
 }
 
-pub fn remove_stars(a: &Plane, report: Report) -> Result<Plane> {
+/// `name` choisit le grain : il doit différer d'un filtre et d'une couleur à l'autre.
+pub fn remove_stars(a: &Plane, name: &str, report: Report) -> Result<Plane> {
     let (w, h) = (a.width, a.height);
     let noise = pixel_noise(a);
-    let mut seed = seed_of(a);
+    let mut seed = seed_of(name);
     let mut shape: Option<Vec<f64>> = None;
     let mut result: Option<Plane> = None;
     // Deuxième passe : attrape les étoiles faibles que cachaient les grosses
@@ -411,11 +413,30 @@ mod tests {
     #[test]
     fn les_etoiles_disparaissent_et_le_ciel_reste() {
         let a = field(600, 500);
-        let b = remove_stars(&a, &|_| Ok(())).unwrap();
+        let b = remove_stars(&a, "Ha/0", &|_| Ok(())).unwrap();
         let noise = pixel_noise(&a);
         assert!((median(&a.data) - median(&b.data)).abs() < 0.5 * noise);
         assert!(percentile(&a.data, 99.9) > 0.055 && percentile(&b.data, 99.99) < 0.05 + 6.0 * noise);
         assert!((pixel_noise(&b) / noise - 1.0).abs() < 0.15);
+    }
+
+    /// La mémoire et le processeur changent les derniers chiffres d'une pile : l'image doit rester la même.
+    #[test]
+    fn un_arrondi_ne_change_pas_le_grain() {
+        let a = field(600, 500);
+        let nearly = a.map(|v| v * (1.0 + f32::EPSILON));
+        let [one, two, other] = [(&a, "Ha/0"), (&nearly, "Ha/0"), (&a, "OIII/0")]
+            .map(|(a, name)| remove_stars(a, name, &|_| Ok(())).unwrap());
+        let noise = pixel_noise(&a);
+        let gap = |b: &Plane| percentile(&one.zip(b, |x, y| (x - y).abs()).data, 99.9);
+        assert!(gap(&two) < 0.01 * noise, "{}", gap(&two) / noise);
+        assert!(gap(&other) > noise, "chaque filtre a son grain");
+    }
+
+    #[test]
+    fn memes_tirages_que_python() {
+        let mut seed = seed_of("Ha/0");
+        assert_eq!([draw(&mut seed), draw(&mut seed)], [5386797361813411327, 11194547341971829580]);
     }
 
     #[test]

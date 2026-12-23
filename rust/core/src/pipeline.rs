@@ -27,7 +27,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 pub const OPTICS_VERSION: i64 = 5;
-pub const STARLESS_VERSION: i64 = 6;
+pub const STARLESS_VERSION: i64 = 7;
 const STEPS: [&str; 3] = ["stack", "optics", "starless"];
 
 /// Photos lues et mesurées, gardées dans photos.json.
@@ -353,11 +353,11 @@ fn build_star_steps(plan: &Plan, nodes: &[&Node], tell: Tell) -> Result<()> {
         let filter = [("FILTER", Card::from(n.filter.as_str()))];
         // Applique `work` à chaque couleur ; `from` et `part` : sa place dans l'avancement du filtre
         let each = |source: &Path, target: &Path, code: &str, from: f64, part: f64,
-                    work: &(dyn Fn(&Plane, stars::Report) -> Result<Option<Plane>> + Sync)| {
+                    work: &(dyn Fn(&Plane, usize, stars::Report) -> Result<Option<Plane>> + Sync)| {
             let planes = read_planes(source)?;
             let done = Mutex::new(vec![0.0; planes.len()]);
             let out = memory::share(planes.len(), room / filters, |c| {
-                work(&planes[c], &|p| {
+                work(&planes[c], c, &|p| {
                     let value = {
                         let mut done = done.lock().unwrap();
                         done[c] = p;
@@ -375,10 +375,11 @@ fn build_star_steps(plan: &Plan, nodes: &[&Node], tell: Tell) -> Result<()> {
             fits::write(target, &out, &filter)
         };
         if !n.optics.is_file() {
-            each(&n.stack, &n.optics, "stars.optics", 0.0, 0.4, &|a, report| stars::sharpen_optics(a, plan.optics, report))?;
+            each(&n.stack, &n.optics, "stars.optics", 0.0, 0.4, &|a, _, report| stars::sharpen_optics(a, plan.optics, report))?;
         }
         if !n.starless.is_file() {
-            each(&n.optics, &n.starless, "stars.remove", 0.4, 0.6, &|a, report| stars::remove_stars(a, report).map(Some))?;
+            each(&n.optics, &n.starless, "stars.remove", 0.4, 0.6,
+                 &|a, c, report| stars::remove_stars(a, &format!("{}/{c}", n.filter), report).map(Some))?;
         }
         Ok(())
     })?;

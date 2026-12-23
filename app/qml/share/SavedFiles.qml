@@ -13,15 +13,12 @@ ColumnLayout {
     spacing: 6
     Component.onCompleted: load()
 
-    function stem(f) { return f.name.replace(/(-web|-\d+x\d+)?\.\w+$/, "") }
     function load() {
         const id = Store.projectId
         Net.attempt(Net.get(Store.path("/exports"))).then(found => {
             if (!saved || !found || id !== Store.projectId)
                 return
-            // Les images d'abord, leur recette ensuite, sans changer l'ordre des dates
-            found.sort((a, b) => stem(a) === stem(b) ? (a.kind === "recipe") - (b.kind === "recipe") : 0)
-            files = found.slice(0, 40)
+            files = Sharing.ordered(found).slice(0, 40)
         })
     }
     Connections {
@@ -36,6 +33,7 @@ ColumnLayout {
     }
 
     Txt { text: Tr.t(saved.fresh.length ? "share.done" : "share.files"); kind: Txt.H2; Layout.fillWidth: true }
+    Txt { visible: Sharing.inAlbum; text: Tr.t("share.album"); kind: Txt.Muted; Layout.fillWidth: true }
     Repeater {
         model: saved.files
 
@@ -77,6 +75,7 @@ ColumnLayout {
         }
     }
     LinkBtn {
+        visible: Qt.platform.os !== "android" // dossier privé, qu'aucune autre application ne peut ouvrir
         text: Tr.t("share.folder") + " " + saved.folder
         Layout.fillWidth: true
         onClicked: Api.open(saved.folder)

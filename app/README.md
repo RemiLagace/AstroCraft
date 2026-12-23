@@ -9,6 +9,7 @@ Qt Quick (6.9 ou plus), pour Linux, Windows, macOS, Android et iOS. Modules LGPL
 - `qml/shell/` : fenêtre, barres, réglages. Puis un dossier par écran : `home`, `capture`, `archives`, `gallery`, `sort`,
   `stack`, `develop`, `share`.
 - `formats/formats.json` : unités, dates et pluriels par langue. Les textes viennent de `astrocraft/web/locales`.
+- `android/` : manifeste, icône, et `Album.java`, qui copie les images exportées dans la Galerie.
 - `tests/` : logique, fils de calcul, et `shots`, qui rejoue un scénario et prend des captures d'écran.
 
 Trois mises en page (`qml/base/Theme.qml`) : ordinateur ; téléphone debout, étapes en bas ; téléphone couché, étapes

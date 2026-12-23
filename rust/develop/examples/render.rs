@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-const ALGORITHMS: recipefile::Algorithms = recipefile::Algorithms { stack: 11, optics: 5, starless: 6 };
+const ALGORITHMS: recipefile::Algorithms = recipefile::Algorithms { stack: 11, optics: 5, starless: 7 };
 
 fn strings(v: &Value) -> Vec<String> {
     v.as_array().into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect()

@@ -56,7 +56,9 @@ app/ (Qt Quick) ─► rust/bridge ─► core, develop, archives, rig ─► na
   fixe la limite, pour essayer sur un ordinateur ce que fera un téléphone.
 - **Cache à part.** Les signatures de Rust diffèrent de celles de Python : les deux peuvent ouvrir le même projet, mais
   chacun refait ses piles. Les recettes, elles, passent de l'un à l'autre.
-- **Hasard.** Le grain ajouté sous les étoiles retirées n'a pas le même tirage : comparer les niveaux, pas les pixels.
+- **Hasard.** Le grain ajouté sous les étoiles retirées vient du nom du filtre, avec les mêmes
+  nombres des deux côtés : rien à noter dans la recette. Sans le moteur natif, Python tire un autre grain : comparer alors
+  les niveaux, pas les pixels.
 
 ## Règles à respecter
 
