@@ -1091,8 +1091,19 @@ Fill a list with whether each object in the list survived the cleaning
 (assumes that mthresh has already been calculated for all objects in the list)
 */
 
+/* AstroCraft: objects are grouped by CLEAN_GROUP, in list order. A whole group too far from the
+   test object is skipped at once; the pairs left are examined in the same order as before, so the
+   result is unchanged. */
+#define CLEAN_GROUP 64
+
+typedef struct {
+  double xmin, xmax, ymin, ymax;
+  float a;
+} cleangroup;
+
 void clean(objliststruct * objlist, double clean_param, int * survives) {
   objstruct *obj1, *obj2;
+  cleangroup *groups, *group;
   int64_t i, j;
   double amp, ampin, alpha, alphain, unitarea, unitareain, beta, val;
   float dx, dy, rlim;
@@ -1102,6 +1113,24 @@ void clean(objliststruct * objlist, double clean_param, int * survives) {
   /* initialize to all surviving */
   for (i = 0; i < objlist->nobj; i++) {
     survives[i] = 1;
+  }
+
+  /* without memory for the groups, every pair is examined */
+  groups = (cleangroup *)malloc((objlist->nobj / CLEAN_GROUP + 1) * sizeof(cleangroup));
+  for (i = 0; groups && i < objlist->nobj; i++) {
+    obj2 = objlist->obj + i;
+    group = groups + i / CLEAN_GROUP;
+    if (i % CLEAN_GROUP == 0) {
+      group->xmin = group->xmax = obj2->mx;
+      group->ymin = group->ymax = obj2->my;
+      group->a = obj2->a;
+      continue;
+    }
+    if (obj2->mx < group->xmin) group->xmin = obj2->mx;
+    if (obj2->mx > group->xmax) group->xmax = obj2->mx;
+    if (obj2->my < group->ymin) group->ymin = obj2->my;
+    if (obj2->my > group->ymax) group->ymax = obj2->my;
+    if (obj2->a > group->a) group->a = obj2->a;
   }
 
   obj1 = objlist->obj;
@@ -1118,6 +1147,21 @@ void clean(objliststruct * objlist, double clean_param, int * survives) {
     /* loop over remaining objects in list*/
     obj2 = obj1 + 1;
     for (j = i + 1; j < objlist->nobj; j++, obj2++) {
+      if (groups && j % CLEAN_GROUP == 0) {
+        double gx = 0, gy = 0, reach;
+        group = groups + j / CLEAN_GROUP;
+        if (obj1->mx < group->xmin) gx = group->xmin - obj1->mx;
+        if (obj1->mx > group->xmax) gx = obj1->mx - group->xmax;
+        if (obj1->my < group->ymin) gy = group->ymin - obj1->my;
+        if (obj1->my > group->ymax) gy = obj1->my - group->ymax;
+        /* slightly wider than the test below, which rounds to float */
+        reach = 1.001 * CLEAN_ZONE * ((double)obj1->a + group->a) + 0.01;
+        if (gx * gx + gy * gy > reach * reach) {
+          j += CLEAN_GROUP - 1;
+          obj2 += CLEAN_GROUP - 1;
+          continue;
+        }
+      }
       if (!survives[j]) {
         continue;
       }
@@ -1160,6 +1204,7 @@ void clean(objliststruct * objlist, double clean_param, int * survives) {
 
     } /* inner loop over objlist (obj2) */
   } /* outer loop of objlist (obj1) */
+  free(groups);
 }
 
 /************************** get_mean_thresh **********************************/

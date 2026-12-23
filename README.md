@@ -112,7 +112,7 @@ Confidentialité et sécurité. L'app n'a pas d'icône dans le Dock : tout se pa
 | Photos de Seestar S50 et S30 Pro, Dwarf mini, Stellina, ASIAIR + ASI533, caméras mono | Essayées avec de vrais fichiers publics |
 | Pilotage Alpaca et INDI | Simulateurs officiels. Sur un vrai télescope, un seul Seestar S50 Pro : branchement, photo d'essai, filtres et mise au point ; **le pointage et une séance sous le ciel n'ont jamais été essayés** |
 | Copie des photos d'un Seestar | Un seul S50 Pro, sous Linux, avec des photos et des vidéos du Soleil. Les photos brutes d'un objet du ciel profond (dossier « _sub ») : faux télescope seulement |
-| Retrait des étoiles par le catalogue | Cinq objets de vrais télescopes (M42, M31, NGC 5078, IC 4605, Sh2-124), sur ordinateur. Pas encore sur un vrai téléphone, ni avec des photos de télescope intelligent |
+| Retrait des étoiles par le catalogue | Cinq objets de vrais télescopes (M42, M31, NGC 5078, IC 4605, Sh2-124), sur ordinateur. Sur un seul téléphone (Galaxy S9) : téléchargement et Sh2-124. Jamais avec des photos de télescope intelligent |
 | Windows | Tests et exécutable essayés sur un seul ordinateur (Windows 11, machine virtuelle), avec de vraies photos de caméras mono ; pas de télescope |
 | Application native, Linux | Du dossier de photos à l'export, avec de vraies photos ; télescope simulé seulement. AppImage : ouverte sur Ubuntu 22.04 et Debian 12 en conteneur, et sous Wayland |
 | Application native, Android | Un seul vrai téléphone, un Galaxy S9 (Android 10, 4 Go) : 90 photos de 61 Mpx, du dossier à la Galerie, dont 16 minutes d'empilement. Jamais avec un vrai télescope |
