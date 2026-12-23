@@ -156,6 +156,7 @@ et `optics` (0..100, netteté optique : étape LOURDE, un changement rend `heavy
 - `POST /api/projects/{id}/export {formats: [share, screen, jpeg, png, tiff], screen}` : tâche `export`,
   `screen` (fond d'écran) = `{width, height, x, y, zoom}` : taille en pixels, centre du cadre en parts de l'image, zoom >= 1 ;
   résultat `[{kind, name, path, size}]` (`kind: recipe` pour le JSON, toujours produit).
+  `software` dans la recette, et le champ standard « Software » de chaque image : « AstroCraft 0.1.0 (11451cb) », sans commit s'il est inconnu.
 - `GET /api/projects/{id}/exports` → `[{kind, name, path, size, date}]` ;
   `GET /api/projects/{id}/exports/{name}` → le fichier.
 - `GET /api/projects/{id}/recipe` → la recette JSON à télécharger.

@@ -1379,7 +1379,8 @@ def export(project: Project, raw: dict, formats: list[str], stem: str, job,
         path = folder / f"{stem}{suffix}"
         if kind == "tiff":
             tifffile.imwrite(path, image, photometric="rgb", compression="zlib",
-                             description=embedded.decode("ascii"), metadata=None)
+                             description=embedded.decode("ascii"), metadata=None,
+                             software=recipefile.SOFTWARE)
         else:
             a = image[..., ::-1]
             if kind == "share" and max(a.shape) > 2048:

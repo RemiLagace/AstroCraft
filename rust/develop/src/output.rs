@@ -197,7 +197,7 @@ fn stem(name: &str) -> &str {
 }
 
 /// PNG 8 bits écrit au fil de l'eau, recette juste après l'en-tête.
-fn write_png(path: &Path, image: &Image16, recipe: &[u8]) -> Result<()> {
+fn write_png(path: &Path, image: &Image16, recipe: &[u8], software: &str) -> Result<()> {
     let bad = |e: png::EncodingError| match e {
         png::EncodingError::IoError(e) => Error::Io(e),
         e => Error::data(e.to_string()),
@@ -207,6 +207,7 @@ fn write_png(path: &Path, image: &Image16, recipe: &[u8]) -> Result<()> {
     encoder.set_depth(png::BitDepth::Eight);
     encoder.set_compression(png::Compression::Fast);
     let mut writer = encoder.write_header().map_err(bad)?;
+    writer.write_chunk(png::chunk::ChunkType(*b"tEXt"), &recipefile::png_software(software)).map_err(bad)?;
     writer.write_chunk(png::chunk::ChunkType(*b"iTXt"), &recipefile::png_text(recipe)).map_err(bad)?;
     let mut stream = writer.stream_writer_with_size(1 << 20).map_err(bad)?;
     let mut line = vec![0u8; image.width * 3];
@@ -227,6 +228,7 @@ impl Developer {
                   job: &Job) -> Result<Value> {
         let image = self.full(raw, |p| job.report(0.7 * p, "export.render", json!({})))?;
         let embedded = recipefile::dumps(note)?;
+        let software = note["software"].as_str().unwrap_or("AstroCraft");
         std::fs::create_dir_all(folder)?;
         // Un export n'écrase jamais le précédent
         let taken: Vec<String> = std::fs::read_dir(folder)?
@@ -248,12 +250,12 @@ impl Developer {
             let bytes = match (*kind, screen) {
                 ("tiff", _) => {
                     let mut file = BufWriter::new(File::create(&path)?);
-                    crate::tiff::write(&mut file, &image.data, image.width, image.height, &embedded)?;
+                    crate::tiff::write(&mut file, &image.data, image.width, image.height, &embedded, software)?;
                     file.flush()?;
                     None
                 }
                 ("png", _) => {
-                    write_png(&path, &image, &embedded)?;
+                    write_png(&path, &image, &embedded, software)?;
                     None
                 }
                 ("screen", Some(s)) => {
@@ -276,7 +278,7 @@ impl Developer {
                 })?),
             };
             if let Some(bytes) = bytes {
-                std::fs::write(&path, recipefile::embed_jpeg(&bytes, &embedded))?;
+                std::fs::write(&path, recipefile::embed_jpeg(&bytes, &embedded, software))?;
             }
             add(kind, &path)?;
         }

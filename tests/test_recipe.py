@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import synth
 import tifffile
-from conftest import job, make_project
+from conftest import job, make_project, software
 
 from astrocraft import develop, pipeline, recipefile
 from astrocraft.errors import UserError
@@ -142,6 +142,22 @@ def test_reproduction_a_l_identique(tmp_path, monkeypatch):
     again = develop.export(other, other.data["recipe"], ["tiff"], "n", job())
     np.testing.assert_array_equal(tifffile.imread(again[0]["path"]),
                                   tifffile.imread(paths["tiff"]))
+
+
+def test_version_et_commit_dans_chaque_image(tmp_path, monkeypatch):
+    """Dans la recette, et dans le champ « Software » que lisent les autres logiciels."""
+    monkeypatch.setattr(recipefile, "SOFTWARE", "AstroCraft 1.2.0 (11451cb)")
+    synth.lights(tmp_path / "brutes", synth.field(seed=5, count=150, **SIZE), 4, "Ha", **SIZE)
+    project = make_project(tmp_path / "brutes")
+    pipeline.build(project, job())
+    phone = {"width": 132, "height": 287, "x": 0.5, "y": 0.5, "zoom": 1}
+    for file in develop.export(project, {}, list(develop.FORMATS), "n", job(), phone):
+        data = synth.Path(file["path"]).read_bytes()
+        assert b"AstroCraft 1.2.0 (11451cb)" in data
+        if file["kind"] == "recipe":
+            assert json.loads(data)["software"] == "AstroCraft 1.2.0 (11451cb)"
+        else:
+            assert software(data) == "AstroCraft 1.2.0 (11451cb)", file["kind"]
 
 
 def test_fond_d_ecran(tmp_path):

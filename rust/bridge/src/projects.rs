@@ -240,7 +240,7 @@ impl Engine {
     /// Recette complète ; `recipe` : réglages d'« Embellir » vraiment rendus, sinon ceux du projet.
     fn note(&self, p: &Project, recipe: Option<&Value>) -> Result<Value> {
         let frames = values(&pipeline::graded(p, &pipeline::load(p)))?;
-        Ok(recipefile::build(&Value::Object(p.data()), &frames, recipe, ALGORITHMS, env!("CARGO_PKG_VERSION")))
+        Ok(recipefile::build(&Value::Object(p.data()), &frames, recipe, ALGORITHMS, &crate::system::software()))
     }
 
     pub fn recipe_file(&self, p: &Project) -> Result<Reply> {

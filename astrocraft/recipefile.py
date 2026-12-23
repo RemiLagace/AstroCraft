@@ -11,7 +11,7 @@ import struct
 import time
 import zlib
 
-from . import __version__, develop, pipeline, stacking
+from . import SOFTWARE, develop, pipeline, stacking
 from .errors import UserError
 from .project import Project
 
@@ -36,7 +36,7 @@ def build(project: Project, recipe: dict | None = None) -> dict:
     return {
         "format": FORMAT,
         "format_version": FORMAT_VERSION,
-        "software": f"AstroCraft {__version__}",
+        "software": SOFTWARE,
         "algorithms": algorithms(),
         "saved": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "name": data["name"],
@@ -55,11 +55,20 @@ def dumps(recipe: dict) -> bytes:
 
 # --------------------------------------------------------------- dans une image
 
+# Chaque format a aussi un champ standard, « Software », que montrent les autres logiciels.
+
+def _exif() -> bytes:
+    """Segment EXIF avec une seule étiquette, « Software » (305)."""
+    text = SOFTWARE.encode("ascii") + b"\0"
+    body = b"Exif\0\0MM\0*" + struct.pack(">IHHHIII", 8, 1, 305, 2, len(text), 26, 0) + text
+    return b"\xff\xe1" + struct.pack(">H", len(body) + 2) + body
+
+
 def embed_jpeg(jpeg: bytes, recipe: bytes) -> bytes:
     """Segments « commentaire » (COM), limités à 64 Ko chacun."""
     size = 65000
     parts = [recipe[i : i + size] for i in range(0, len(recipe), size)]
-    out = b""
+    out = _exif()
     for i, part in enumerate(parts, 1):
         body = KEYWORD + b" %d/%d\n" % (i, len(parts)) + part
         out += b"\xff\xfe" + struct.pack(">H", len(body) + 2) + body
@@ -70,10 +79,12 @@ def embed_jpeg(jpeg: bytes, recipe: bytes) -> bytes:
 
 
 def embed_png(png: bytes, recipe: bytes) -> bytes:
-    body = b"iTXt" + KEYWORD + b"\0\0\0\0\0" + recipe
-    chunk = struct.pack(">I", len(body) - 4) + body + struct.pack(">I", zlib.crc32(body))
+    out = b""
+    for body in (b"tEXtSoftware\0" + SOFTWARE.encode("ascii"),
+                 b"iTXt" + KEYWORD + b"\0\0\0\0\0" + recipe):
+        out += struct.pack(">I", len(body) - 4) + body + struct.pack(">I", zlib.crc32(body))
     end = 8 + 12 + 13  # juste après l'en-tête IHDR
-    return png[:end] + chunk + png[end:]
+    return png[:end] + out + png[end:]
 
 
 def _from_jpeg(data: bytes) -> bytes | None:

@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 
-// Langue, mode nuit et lieu d'observation.
+// Langue, mode nuit, lieu d'observation et version de l'application.
 AppDialog {
     id: dialog
     title: Tr.has("settings.title") ? Tr.t("settings.title") : Application.name
@@ -49,6 +49,8 @@ AppDialog {
                 onSaved: dialog.close()
             }
         }
+        // Aussi au bas de l'accueil, mais sur un téléphone la liste des projets la repousse loin
+        Txt { text: Store.version; kind: Txt.Small; Layout.fillWidth: true }
     }
     Component { id: rename; RenameDialog { } }
 }

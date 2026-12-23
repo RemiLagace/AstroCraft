@@ -10,9 +10,10 @@ const LONG: u16 = 4;
 const LONG8: u16 = 16;
 const ASCII: u16 = 2;
 const DESCRIPTION: u16 = 270;
+const SOFTWARE: u16 = 305;
 
-/// Écrit l'image, bandes compressées sans perte. `text` : description, en ASCII.
-pub fn write(file: &mut (impl Write + Seek), data: &[u16], width: usize, height: usize, text: &[u8]) -> Result<()> {
+/// Écrit l'image, bandes compressées sans perte. `text` : description, en ASCII ; `software` : nom du logiciel.
+pub fn write(file: &mut (impl Write + Seek), data: &[u16], width: usize, height: usize, text: &[u8], software: &str) -> Result<()> {
     let line = width * 3;
     // Bandes d'environ 256 Ko, comme tifffile
     let rows = ((256 << 10) / (line * 2)).clamp(1, height.max(1));
@@ -39,6 +40,7 @@ pub fn write(file: &mut (impl Write + Seek), data: &[u16], width: usize, height:
     let place = if big { LONG8 } else { LONG };
     let mut description = text.to_vec();
     description.push(0);
+    let software = [software.as_bytes(), b"\0"].concat();
     let number = |kind: u16, values: &[u64]| -> Vec<u8> {
         let size = match kind {
             SHORT => 2,
@@ -59,6 +61,7 @@ pub fn write(file: &mut (impl Write + Seek), data: &[u16], width: usize, height:
         (278, LONG, 1, number(LONG, &[rows as u64])),
         (279, place, sizes.len(), number(place, &sizes)),
         (284, SHORT, 1, number(SHORT, &[1])),
+        (SOFTWARE, ASCII, software.len(), software),
     ];
     // Les longues valeurs d'abord, puis la table, puis son adresse dans l'en-tête
     let room = if big { 8 } else { 4 };
@@ -133,7 +136,7 @@ mod tests {
     #[test]
     fn la_description_se_relit() {
         let mut file = std::io::Cursor::new(Vec::new());
-        write(&mut file, &[7; 5 * 3 * 3], 5, 3, b"{\"a\": 1}").unwrap();
+        write(&mut file, &[7; 5 * 3 * 3], 5, 3, b"{\"a\": 1}", "AstroCraft").unwrap();
         assert_eq!(description(file.get_ref()).unwrap(), b"{\"a\": 1}");
         for cut in 0..file.get_ref().len() {
             let _ = description(&file.get_ref()[..cut]); // jamais d'arrêt brutal

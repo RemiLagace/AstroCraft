@@ -23,7 +23,8 @@ export async function render(el) {
       choice('archive', 'archives', () => { setProject(null); go('archives', null); })),
     h('div.home-more', recent,
       h('section', h('h2', t('home.recipe')), h('p.muted', t('home.recipe.help')),
-        button([icon('file'), t('home.recipe.open')], () => file.click()), file))));
+        button([icon('file'), t('home.recipe.open')], () => file.click()), file)),
+    h('p.version', S.info.commit ? t('home.version.commit', S.info) : t('home.version', S.info))));
   const projects = await attempt(() => get('projects'));
   if (root !== el || !projects) return;
   recent.append(h('h2', t('home.recent')), projects.length

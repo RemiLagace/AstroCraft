@@ -100,6 +100,7 @@ Confidentialité et sécurité. L'app n'a pas d'icône dans le Dock : tout se pa
   dépendent d'un réglage modifié sont recalculées.
 - **Partager** : JPEG, PNG, TIFF 16 bits, ou fond d'écran (iPhone, ordinateur...). Chaque image contient sa **recette** : avec les photos
   brutes, elle permet de refaire l'image. Elle ne contient ni vos dossiers ni votre position.
+  La version et le commit d'AstroCraft y sont aussi, dans le champ « Software » que montrent les autres logiciels.
 - **Piloter un télescope** par Alpaca (ASCOM) ou INDI, avec protection contre le Soleil.
 
 ## Ce qui a été essayé, et ce qui ne l'a pas été
@@ -123,6 +124,8 @@ Au premier essai sur un vrai télescope, restez à côté et gardez le bouton d'
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) : comment le logiciel est construit, comment ajouter
   une langue, une palette, une étape ou un télescope.
 - [docs/API.md](docs/API.md) : le contrat entre le serveur et l'interface.
+- Pour signaler un défaut, donnez la version et le commit écrits au bas de l'accueil (sur un téléphone, au bas des
+  Réglages). Le commit n'apparaît que dans un programme fabriqué, pas avec `uv run`.
 
 ```
 uv run pytest

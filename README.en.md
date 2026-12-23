@@ -96,6 +96,7 @@ everything happens in the browser.
   a changed setting are recalculated.
 - **Share**: JPEG, PNG, 16-bit TIFF, or wallpaper (iPhone, computer...). Every image carries its **recipe**: with the raw photos, it can
   remake the image. It contains neither your folders nor your location.
+  The AstroCraft version and commit are there too, in the “Software” field that other programs show.
 - **Control a telescope** through Alpaca (ASCOM) or INDI, with protection against the Sun.
 
 ## What has been tried, and what has not
@@ -119,6 +120,8 @@ The first time you use a real telescope, stay beside it and keep the stop button
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (in French): how the program is built, and how to add a
   language, a palette, a step or a telescope.
 - [docs/API.md](docs/API.md) (in French): the contract between the server and the interface.
+- To report a problem, give the version and commit shown at the bottom of the home page (on a phone, at the bottom of
+  Settings). The commit only appears in a packaged program, not with `uv run`.
 
 ```
 uv run pytest

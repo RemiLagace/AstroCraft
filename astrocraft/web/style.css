@@ -176,6 +176,7 @@ main > .bar, main > .note, main > .tools, main > .panel, main > .more, main > .g
 .choice:hover { border-color: var(--accent); background: var(--raised); }
 .home-more { display: grid; grid-template-columns: 1.4fr 1fr; gap: 48px; }
 .home-more section { display: grid; gap: 12px; align-content: start; justify-items: start; }
+.version { margin-top: 48px; font-size: 13px; color: var(--muted); }
 .recent ul { margin-top: 8px; max-height: 300px; overflow: auto; }
 .recent a { display: flex; gap: 14px; align-items: baseline; padding: 11px 8px; color: inherit; text-decoration: none; border-bottom: 1px solid var(--line); }
 .recent a:hover { background: var(--raised); }

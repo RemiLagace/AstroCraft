@@ -7,6 +7,18 @@ use astrocraft_core::{drives, json, library, Error, Result, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+/// Commit git du programme ; None s'il a été fabriqué sans dépôt.
+const COMMIT: Option<&str> = match option_env!("ASTROCRAFT_COMMIT") {
+    Some(c) if !c.is_empty() => Some(c),
+    _ => None,
+};
+
+/// « AstroCraft 0.1.0 (11451cb) », écrit dans les images exportées.
+pub fn software() -> String {
+    let commit = COMMIT.map(|c| format!(" ({c})")).unwrap_or_default();
+    concat!("AstroCraft ", env!("CARGO_PKG_VERSION")).to_string() + &commit
+}
+
 /// Valeurs enregistrées, complétées par celles d'origine.
 pub fn settings(home: &Path) -> Value {
     let mut out = json!({"language": null, "night": false, "latitude": null, "longitude": null,
@@ -39,7 +51,7 @@ impl Engine {
             Some(json!({"code": code, "name": texts["language.name"].as_str().unwrap_or(&code)}))
         }).collect();
         // L'application se ferme par sa fenêtre : pas de bouton Quitter
-        json!({"version": env!("CARGO_PKG_VERSION"), "commit": option_env!("ASTROCRAFT_COMMIT"), "locales": locales,
+        json!({"version": env!("CARGO_PKG_VERSION"), "commit": COMMIT, "locales": locales,
                "home": self.home, "quit": false, "auto_quit": false})
     }
 

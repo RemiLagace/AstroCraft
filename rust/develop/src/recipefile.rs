@@ -29,8 +29,9 @@ impl Algorithms {
 }
 
 /// Document complet. `project` : contenu de `project.json` ; `frames` : photos triées, avec `keep` ;
-/// `recipe` : réglages d'« Embellir », ceux du projet si None ; `version` : celle d'AstroCraft.
-pub fn build(project: &Value, frames: &[Value], recipe: Option<&Value>, algorithms: Algorithms, version: &str) -> Value {
+/// `recipe` : réglages d'« Embellir », ceux du projet si None ; `software` :
+/// « AstroCraft », sa version et son commit.
+pub fn build(project: &Value, frames: &[Value], recipe: Option<&Value>, algorithms: Algorithms, software: &str) -> Value {
     let pick = |from: &Value, keys: &[&str]| -> Map<String, Value> {
         keys.iter().map(|k| (k.to_string(), from[*k].clone())).collect()
     };
@@ -44,7 +45,7 @@ pub fn build(project: &Value, frames: &[Value], recipe: Option<&Value>, algorith
     json!({
         "format": FORMAT,
         "format_version": FORMAT_VERSION,
-        "software": format!("AstroCraft {version}"),
+        "software": software,
         "algorithms": algorithms.value(),
         "saved": now(),
         "name": project["name"],
@@ -89,8 +90,19 @@ pub fn dumps(recipe: &Value) -> Result<Vec<u8>> {
 
 // --------------------------------------------------------------- dans une image
 
+// Chaque format a aussi un champ standard, « Software », que montrent les autres logiciels.
+
+/// Segment EXIF avec une seule étiquette, « Software » (305).
+fn exif(software: &str) -> Vec<u8> {
+    let count = software.len() as u32 + 1;
+    let mut body = b"Exif\0\0MM\0*\0\0\0\x08\0\x01\x01\x31\0\x02".to_vec();
+    body.extend([count, 26, 0].iter().flat_map(|v| v.to_be_bytes()));
+    body.extend(software.bytes().chain([0]));
+    [&[0xff, 0xe1], &(body.len() as u16 + 2).to_be_bytes()[..], &body].concat()
+}
+
 /// Segments « commentaire » (COM), limités à 64 Ko chacun, placés après JFIF et EXIF.
-pub fn embed_jpeg(jpeg: &[u8], recipe: &[u8]) -> Vec<u8> {
+pub fn embed_jpeg(jpeg: &[u8], recipe: &[u8], software: &str) -> Vec<u8> {
     let parts: Vec<&[u8]> = recipe.chunks(65000).collect();
     let mut at = 2;
     while jpeg.len() >= at + 4 && jpeg[at] == 0xff && (0xe0..=0xef).contains(&jpeg[at + 1]) {
@@ -99,6 +111,7 @@ pub fn embed_jpeg(jpeg: &[u8], recipe: &[u8]) -> Vec<u8> {
     let at = at.min(jpeg.len());
     let mut out = Vec::with_capacity(jpeg.len() + recipe.len() + 32 * parts.len());
     out.extend_from_slice(&jpeg[..at]);
+    out.extend(exif(software));
     for (i, part) in parts.iter().enumerate() {
         let head = format!("AstroCraft {}/{}\n", i + 1, parts.len());
         out.extend([0xff, 0xfe]);
@@ -122,6 +135,11 @@ pub fn embed_png(png: &[u8], recipe: &[u8]) -> Vec<u8> {
     let mut sum = flate2::Crc::new();
     sum.update(&body);
     [&png[..end], &((body.len() - 4) as u32).to_be_bytes(), &body, &sum.sum().to_be_bytes(), &png[end..]].concat()
+}
+
+/// Contenu du bloc « tEXt » qui nomme le logiciel.
+pub fn png_software(software: &str) -> Vec<u8> {
+    [b"Software\0", software.as_bytes()].concat()
 }
 
 fn from_jpeg(data: &[u8]) -> Vec<u8> {
@@ -318,7 +336,7 @@ mod tests {
         let direct = load(&data, NOW).unwrap();
         assert_eq!(direct["name"], "Nébuleuse 🔭");
         assert_eq!(direct["same_algorithms"], true);
-        assert_eq!(load(&embed_jpeg(&crate::jpeg(&image, 90).unwrap(), &data), NOW).unwrap(), direct);
+        assert_eq!(load(&embed_jpeg(&crate::jpeg(&image, 90).unwrap(), &data, "AstroCraft"), NOW).unwrap(), direct);
         let png = astrocraft_core::pictures::png(&image.data, 20, 10).unwrap();
         assert_eq!(load(&embed_png(&png, &data), NOW).unwrap(), direct);
     }

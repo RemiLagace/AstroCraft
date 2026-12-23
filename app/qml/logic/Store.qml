@@ -8,6 +8,7 @@ QtObject {
     property bool started: false
     property var trouble: null // moteur injoignable au démarrage
     property var info: null
+    readonly property string version: !info ? "" : Tr.t(info.commit ? "home.version.commit" : "home.version", info)
     property var settings: ({})
     property string step: "home"
     property int ticket: 0 // la dernière demande de navigation l'emporte

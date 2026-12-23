@@ -57,6 +57,7 @@ ScrollPage {
             }
         }
     }
+    Txt { text: Store.version; kind: Txt.Small; Layout.fillWidth: true }
 
     function fromFolder() {
         Ui.open(picker, { done: folder => {

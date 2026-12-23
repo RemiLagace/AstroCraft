@@ -60,6 +60,8 @@
   "home.recipe": "Refaire une image",
   "home.recipe.help": "Chaque image AstroCraft contient sa recette : tous les réglages pour la refaire à partir des photos brutes.",
   "home.recipe.open": "Ouvrir une recette ou une image AstroCraft",
+  "home.version": "AstroCraft {version}",
+  "home.version.commit": "AstroCraft {version}, commit {commit}",
   "recipe.otherversion": "Cette recette vient d’une autre version d’AstroCraft : le résultat pourrait être légèrement différent.",
   "browse.title": "Où sont vos photos?",
   "browse.choose": "Choisir ce dossier",

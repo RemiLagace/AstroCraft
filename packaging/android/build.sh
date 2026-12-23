@@ -13,6 +13,9 @@ export RUSTUP_HOME="$dev/rustup" CARGO_HOME="$dev/cargo" PATH="$dev/cargo/bin:$d
 ANDROID_NDK_ROOT=$(ls -d "$dev"/sdk/ndk/* | sort -V | tail -1)
 export ANDROID_NDK_ROOT
 version=$(sed -n 's/^project(AstroCraft VERSION \([0-9.]*\).*/\1/p' "$root/app/CMakeLists.txt")
+commit=  # inconnu sans dépôt : code téléchargé en .zip
+[ ! -e "$root/.git" ] || commit=$(git -C "$root" describe --always --dirty --abbrev=7 "--exclude=*")
+export ASTROCRAFT_COMMIT="$commit"  # lu par cargo (rust/bridge)
 
 "$qt/android_$abi/bin/qt-cmake" -S "$root/app" -B "$work" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DQT_HOST_PATH="$qt/gcc_64" -DASTROCRAFT_ENGINE=ON

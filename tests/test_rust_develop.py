@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 import synth
 import tifffile
-from conftest import job
+from conftest import job, software
 
 from astrocraft import develop, recipefile
 from astrocraft.errors import UserError
@@ -242,6 +242,8 @@ def test_fichiers_exportes(exported):
         old, new = recipefile.load(a), recipefile.load(b)
         notes.append(new)
         assert new == old
+        if a[:1] != b"{":
+            assert (software(a), software(b)) == (recipefile.SOFTWARE, "AstroCraft essai")
     assert all(n == notes[0] for n in notes)
     raw = [json.loads(Path(files[-1]["path"]).read_text(encoding="utf-8")) for files in exported]
     assert {**raw[0], "saved": 0, "software": 0} == {**raw[1], "saved": 0, "software": 0}

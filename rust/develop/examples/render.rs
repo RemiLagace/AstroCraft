@@ -88,7 +88,7 @@ fn run(dev: Option<&Developer>, task: &Value, out: &Path) -> Result<Value> {
             });
             let recipe = dev()?.recipe(recipe).value();
             let frames = task["frames"].as_array().cloned().unwrap_or_default();
-            let note = recipefile::build(&task["project"], &frames, Some(&recipe), ALGORITHMS, "essai");
+            let note = recipefile::build(&task["project"], &frames, Some(&recipe), ALGORITHMS, "AstroCraft essai");
             dev()?.export(&recipe, &note, &strings(&task["formats"]), screen, &path, "image", &Job::new("export", "essai"))?
         }
         "load" => recipefile::load_file(Path::new(task["path"].as_str().unwrap_or("")), ALGORITHMS)?,
