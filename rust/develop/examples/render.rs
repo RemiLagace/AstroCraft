@@ -56,7 +56,7 @@ fn run(dev: Option<&Developer>, task: &Value, out: &Path) -> Result<Value> {
             let p = dev()?.preview(recipe, view)?;
             std::fs::write(path, &p.image.data)?;
             json!({"width": p.image.width, "height": p.image.height, "size": [p.size.0, p.size.1], "place": p.place,
-                   "computed": p.computed})
+                   "computed": p.computed, "auto": p.auto.map(|(doubt, [x, y, r])| [doubt as u8 as f64, x, y, r])})
         }
         "loupe" => {
             let image = dev()?.loupe(recipe, number("x", 0.5), number("y", 0.5), number("width", 640.0) as usize,

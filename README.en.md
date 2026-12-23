@@ -86,6 +86,7 @@ everything happens in the browser.
 - **Stack**: aligns the stars (rotation and meridian flip included) and rejects satellites and planes
   **pixel by pixel**: the rest of the photo is kept. Every trail can be checked and refused.
 - Flattens uneven glows: a circle protects your nebula, the rest of the sky is corrected.
+  In “Auto”, it follows the calm parts of the sky, and warns you when the nebula may have been affected.
   You can view the removed glow on its own, to check that no part of the nebula went with it.
 - Searches and downloads public images from real observatories (Las Cumbres, Hubble, James Webb, DSS).
 - Copies the photos kept in a Seestar over Wi-Fi, with no cable and without deleting anything from the telescope. An

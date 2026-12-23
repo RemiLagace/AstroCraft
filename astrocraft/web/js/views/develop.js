@@ -12,7 +12,7 @@ import { build, opticsText, stepText } from './stack.js';
 const HEAVY = ['photos', 'stack', 'optics', 'starless'];
 const SPLIT = 'stars'; // l'étape où les étoiles rejoignent la nébuleuse
 const D = { id: null };
-const FRESH = { node: 'light', view: null, states: {}, ms: null, loupe: null, before: null, shown: null, asked: null, thumbs: {}, thumbKey: null, balance: false, glow: false, place: null, size: null };
+const FRESH = { node: 'light', view: null, states: {}, ms: null, loupe: null, before: null, shown: null, asked: null, thumbs: {}, thumbKey: null, balance: false, glow: false, auto: null, place: null, size: null };
 let root = null;
 let ui = {};
 let resize = null;
@@ -26,7 +26,9 @@ const isOff = (id) => R.value.off.includes(id);
 const hasGlow = () => D.node === 'gradient' && R.value.gradient > 0 && !isOff('gradient');
 const glowing = () => D.glow && hasGlow();
 const seen = () => (glowing() ? 'glow' : D.view);
-const circling = () => D.node === 'gradient' && R.value.gradient === 4 && !isOff('gradient');
+const [CUSTOM_SKY, AUTO_SKY] = [4, 5];
+const doubtful = () => R.value.gradient === AUTO_SKY && hasGlow() && Boolean(D.auto?.[0]);
+const circling = () => D.node === 'gradient' && R.value.gradient === CUSTOM_SKY && !isOff('gradient');
 
 export function render(el) {
   root = el;
@@ -105,6 +107,7 @@ export function update(what, data) {
     if (data?.kind === 'build' && data.state === 'done') {
       D.before = null;
       D.asked = null;
+      D.auto = null;
       drawPanel();
       sync();
       refresh();
@@ -153,6 +156,9 @@ async function refresh() {
         D.size = size.length === 2 && size.every((v) => v > 0) ? size : null;
         const place = (r.headers.get('X-Place') || '').split(',').map(Number);
         D.place = place.length === 7 && place.every(Number.isFinite) ? place : null;
+        // Gardé hors du mode « auto » : son cercle sert encore si l'on passe à « sur mesure »
+        const auto = (r.headers.get('X-Auto') || '').split(',').map(Number);
+        if (auto.length === 4 && auto.every(Number.isFinite)) D.auto = auto;
         D.states = Object.fromEntries(S.project.steps.map((s) => [s.id, computed.includes(s.id) ? 'fresh' : 'reused']));
         const old = D.shown;
         D.shown = URL.createObjectURL(blob);
@@ -399,7 +405,7 @@ function keyValue(id) {
     case 'optics': return opticsText(r.optics);
     case 'starless': return tn('count.filters', p.heavy.filters.length || p.built.length);
     case 'crop': return r.angle ? `${num(r.angle, 1).replace('-', '−')}°` : isCropped(r) ? t('value.cropped') : r.autocrop ? t('value.auto') : t('value.full');
-    case 'gradient': return r.gradient === 4 ? t('value.circles') : t(`gradient.${r.gradient}`);
+    case 'gradient': return r.gradient === CUSTOM_SKY ? t('value.circles') : t(`gradient.${r.gradient}`);
     case 'palette': return label('palette.short', r.palette);
     case 'light': return num(r.brightness);
     case 'colour': return num(r.saturation);
@@ -447,6 +453,7 @@ function sync() {
     chip.setAttribute('aria-pressed', String(Object.entries(S.project.styles[chip.dataset.style]).every(([k, v]) => R.value[k] === v)));
   }
   ui.zones.panel.hidden = !circling();
+  if (ui.doubt) ui.doubt.hidden = !doubtful();
   if (ui.glow) {
     ui.glow.hidden = !hasGlow();
     ui.glow.querySelector('.switch').setAttribute('aria-checked', String(glowing()));
@@ -531,6 +538,7 @@ function drawPanel() {
   ui.controls = {};
   ui.skipped = null;
   ui.glow = null;
+  ui.doubt = null;
   const body = [h('h2', t(`node.${id}`)), h('p.muted', t(`node.${id}.help`))];
   if (step?.can_skip) {
     ui.skipped = h('p.note', h('span', t('develop.skipped'), ' ', link(t('develop.turnon'), () => switchStep(id))));
@@ -599,15 +607,26 @@ function levels(name, [min, max]) {
     if (box.dataset.v === String(v)) return;
     box.dataset.v = v;
     const had = box.contains(document.activeElement);
-    box.replaceChildren(segmented(t(`param.${name}`), Array.from({ length: max - min + 1 }, (_, i) => ({ value: min + i, label: t(`gradient.${min + i}`) })),
+    const order = [0, AUTO_SKY, 1, 2, 3, CUSTOM_SKY].filter((x) => x >= min && x <= max);
+    box.replaceChildren(segmented(t(`param.${name}`), order.map((x) => ({ value: x, label: t(`gradient.${x}`) })),
       v, (x) => {
-        // « Sur mesure » commence avec un cercle au milieu : il ne reste qu'à le glisser sur l'objet
-        if (x === 4 && !R.value.zones.length) edit({ zones: [ui.zones.fresh()], [name]: x, off: R.value.off.filter((s) => s !== 'gradient') });
+        if (x === CUSTOM_SKY) protect();
         else change(name, x);
       }));
     if (had) box.querySelector('input:checked')?.focus();
   };
-  return [h('div.field', h('div.field-head', h('span', t(`param.${name}`))), box, h('p.muted', t(`param.${name}.help`))), glowSwitch(), ui.zones.panel];
+  return [h('div.field', h('div.field-head', h('span', t(`param.${name}`))), box, h('p.muted', t(`param.${name}.help`))), doubtNote(), glowSwitch(), ui.zones.panel];
+}
+
+/** « Sur mesure » commence avec un cercle, sur l'objet si « auto » l'a trouvé, sinon au milieu. */
+function protect() {
+  const zones = R.value.zones.length ? R.value.zones : [D.auto ? D.auto.slice(1) : ui.zones.fresh()];
+  edit({ gradient: CUSTOM_SKY, zones, off: R.value.off.filter((s) => s !== 'gradient') });
+}
+
+function doubtNote() {
+  ui.doubt = h('p.note', { hidden: true }, icon('warn', 18), h('span', t('develop.auto.doubt'), ' ', link(t('develop.auto.circle'), protect)));
+  return ui.doubt;
 }
 
 function glowSwitch() {

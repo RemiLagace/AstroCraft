@@ -107,8 +107,11 @@ impl Engine {
             ("POST", ["preview"]) => {
                 let body = r.json()?;
                 let made = self.developer(p)?.preview(&recipe(&body)?, text(&body, "view", 40)?)?;
-                let headers = json!({"X-Computed": made.computed.join(","), "X-Ms": made.ms.to_string(), "X-Place": joined(&made.place),
+                let mut headers = json!({"X-Computed": made.computed.join(","), "X-Ms": made.ms.to_string(), "X-Place": joined(&made.place),
                                      "X-Size": joined(&[made.size.0, made.size.1])});
+                if let Some((doubt, [x, y, r])) = made.auto {
+                    headers["X-Auto"] = json!(joined(&[doubt as u8 as f64, x, y, r]));
+                }
                 Ok(Reply { headers, ..Reply::jpeg(jpeg(&made.image, 90)?) })
             }
             ("POST", ["loupe"]) => {

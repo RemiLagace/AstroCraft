@@ -143,7 +143,8 @@ Une recette est un objet plat : tous les paramètres de `steps`, plus `palette`,
   En-tête `X-Place` : matrice 2x3 (aperçu → image d'origine, en parts de chacune), puis largeur de l'image d'origine en
   largeurs d'aperçu. `view: "glow"` montre la lueur enlevée par `gradient`, avec la palette et la lumière de la photo, sur un
   ciel uni ; même chose à la loupe. Uniforme si rien n'est enlevé. Réglage `gradient: 4` = « sur mesure » : `zones: [[x, y, rayon]]` protège les objets, en parts de
-  l'image d'origine (le rayon, en part de sa largeur).
+  l'image d'origine (le rayon, en part de sa largeur). Réglage `gradient: 5` = « auto » : fond ajusté sur le ciel calme. En-tête
+  `X-Auto`, dans ce cas seulement : `1` si la nébuleuse a pu être entamée, sinon `0`, puis le cercle à proposer (x, y, rayon).
   En-têtes : `X-Computed: tone,stars` (étapes recalculées, vide = tout en cache), `X-Ms: 94`.
 - `POST /api/projects/{id}/loupe {recipe, x, y, width?, height?, view?}` → JPEG 1:1 ; `x`, `y` de 0 à 1.
 - Palettes : `SHO` (Hubble), `GOLD` (Hubble doré), `FORAXX` (dynamique), `BLUEGOLD` (bleu et orange), `HSO`, `HOS` (Canada-France-Hawaï),

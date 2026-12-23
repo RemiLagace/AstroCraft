@@ -645,8 +645,10 @@ class PreviewBody(BaseModel):
 @app.post("/api/projects/{pid}/preview")
 def preview(pid: str, body: PreviewBody):
     image, stats = develop.developer(store.get(pid)).preview(body.recipe, body.view)
+    auto = {"X-Auto": ",".join(map(str, stats["auto"]))} if stats["auto"] else {}
     return Response(develop.to_jpeg(image), media_type="image/jpeg",
-                    headers={"X-Computed": ",".join(stats["computed"]), "X-Ms": str(stats["ms"]),
+                    headers={**auto, "X-Computed": ",".join(stats["computed"]),
+                             "X-Ms": str(stats["ms"]),
                              "X-Place": ",".join(map(str, stats["place"])),
                              "X-Size": ",".join(map(str, stats["size"]))})
 

@@ -4,13 +4,17 @@
 //! irrégulier : une surface souple, ajustée partout sauf sur l'objet désigné par l'utilisateur.
 //! Une lueur et une grande nébuleuse pâle se ressemblent trop pour qu'un calcul les sépare à coup sûr.
 
+use crate::filters::gaussian;
 use crate::measure::percentile;
+use crate::settings::rounded;
 use astrocraft_core::{stats, Plane};
 use rayon::prelude::*;
 
 const PIECES: (usize, usize) = (6, 8); // morceaux de la surface, petit et grand côté
 const STIFF: f64 = 0.3; // raideur : plus grand = plus lisse
 const BOXES: (usize, usize) = (20, 30); // zones de mesure, petit et grand côté
+const CALM: f64 = 60.0; // « Auto » : part des zones, les moins détaillées, où le ciel est jugé calme
+const DOUBT: f64 = 0.3; // désaccord, en bruits d'un pixel, au-delà duquel la nébuleuse a pu être entamée
 
 #[derive(Clone, Debug)]
 pub enum Surface {
@@ -67,16 +71,22 @@ impl Surface {
     }
 }
 
+/// Zones de mesure d'une image, ligne par ligne, sans les vides : (y0, y1, x0, x1).
+fn places((w, h): (usize, usize), (ny, nx): (usize, usize)) -> Vec<[usize; 4]> {
+    (0..ny * nx).map(|n| (n / nx, n % nx))
+        .map(|(i, j)| [i * h / ny, (i + 1) * h / ny, j * w / nx, (j + 1) * w / nx])
+        .filter(|[y0, y1, x0, x1]| y0 < y1 && x0 < x1).collect()
+}
+
+fn centre([y0, y1, x0, x1]: [usize; 4], u: &[f64], v: &[f64]) -> [f64; 2] {
+    [stats::median64(&u[x0..x1]), stats::median64(&v[y0..y1])]
+}
+
 /// Fond de chaque zone : (u, v, éclat).
-fn boxes(a: &Plane, u: &[f64], v: &[f64], (ny, nx): (usize, usize)) -> Vec<[f64; 3]> {
-    let (w, h) = (a.width, a.height);
-    (0..ny * nx).into_par_iter().filter_map(|n| {
-        let (i, j) = (n / nx, n % nx);
-        let (y0, y1, x0, x1) = (i * h / ny, (i + 1) * h / ny, j * w / nx, (j + 1) * w / nx);
-        let mut part = a.cut(y0, y1, x0, x1).data;
-        (!part.is_empty()).then(|| {
-            [stats::median64(&u[x0..x1]), stats::median64(&v[y0..y1]), percentile(&mut part, 30.0)]
-        })
+fn boxes(a: &Plane, u: &[f64], v: &[f64], count: (usize, usize)) -> Vec<[f64; 3]> {
+    places((a.width, a.height), count).into_par_iter().map(|b| {
+        let [pu, pv] = centre(b, u, v);
+        [pu, pv, percentile(&mut a.cut(b[0], b[1], b[2], b[3]).data, 30.0)]
     }).collect()
 }
 
@@ -95,11 +105,16 @@ fn chosen(v: &[f64], ok: &[bool]) -> Vec<f64> {
 /// Fond lisse, ajusté sur les zones les plus sombres de l'image.
 pub fn fit(a: &Plane, u: &[f64], v: &[f64], degree: usize) -> Surface {
     let points = boxes(a, u, v, BOXES);
+    Surface::Poly { degree, k: fit_among(&points, degree, &vec![true; points.len()]) }
+}
+
+/// `among` : zones permises.
+fn fit_among(points: &[[f64; 3]], degree: usize, among: &[bool]) -> Vec<f64> {
     let terms: Vec<Vec<f64>> = points.iter().map(|[u, v, _]| {
         (0..=degree).flat_map(|i| powers(*v, degree - i).map(move |v| u.powi(i as i32) * v)).collect()
     }).collect();
     let z: Vec<f64> = points.iter().map(|p| p[2]).collect();
-    let mut ok = vec![true; z.len()];
+    let mut ok = among.to_vec();
     let count = (degree + 1) * (degree + 2) / 2;
     let mut k = vec![0.0; count];
     for _ in 0..8 {
@@ -109,13 +124,88 @@ pub fn fit(a: &Plane, u: &[f64], v: &[f64], degree: usize) -> Surface {
         let rest: Vec<f64> = terms.iter().zip(&z).map(|(t, z)| z - t.iter().zip(&k).map(|(t, k)| t * k).sum::<f64>()).collect();
         // Rejet dissymétrique : ce qui dépasse du fond est de la nébuleuse, pas du gradient
         let s = spread(&chosen(&rest, &ok));
-        let new: Vec<bool> = rest.iter().map(|r| *r < s && *r > -3.5 * s).collect();
+        let new: Vec<bool> = rest.iter().zip(among).map(|(r, among)| *among && *r < s && *r > -3.5 * s).collect();
         if new.iter().filter(|v| **v).count() < 4 * count || new == ok {
             break;
         }
         ok = new;
     }
-    Surface::Poly { degree, k }
+    k
+}
+
+/// Ce que « Auto » a trouvé dans une pile : détails de chaque zone, et désaccord en bruits d'un pixel.
+pub struct Found {
+    details: Vec<f64>,
+    doubt: f64,
+}
+
+/// Détails de taille moyenne dans chaque zone, sans ceux que le bruit explique ; et le bruit.
+///
+/// Une nébuleuse a des filaments et des bords ; la lueur du ciel n'en a pas.
+fn details(a: &Plane) -> (Vec<f64>, f64) {
+    let soft = gaussian(a, 3.0);
+    let band = soft.zip(&gaussian(&soft, 12.0), |a, b| a - b);
+    let grain = a.zip(&gaussian(a, 1.5), |a, b| a - b);
+    let measure = |x: &Plane| -> Vec<f64> {
+        places((a.width, a.height), BOXES).into_par_iter().map(|[y0, y1, x0, x1]| match stats::mad(&x.cut(y0, y1, x0, x1).data) {
+            s if s > 0.0 => s,
+            _ => 1e-9,
+        }).collect()
+    };
+    let (wide, fine) = (measure(&band), measure(&grain));
+    // Ce que le bruit seul laisse dans la bande
+    let share = stats::percentile64(&wide.iter().zip(&fine).map(|(w, f)| (w / f).powi(2)).collect::<Vec<_>>(), 10.0);
+    let found = wide.iter().zip(&fine).map(|(w, f)| (w * w - share * f * f).max(0.0).sqrt()).collect();
+    (found, stats::median64(&fine))
+}
+
+/// Fond suivi sur le ciel calme seulement : la nébuleuse, pleine de détails, ne l'attire pas.
+pub fn fit_auto(a: &Plane, u: &[f64], v: &[f64]) -> (Surface, Found) {
+    let (details, noise) = details(a);
+    let points = boxes(a, u, v, BOXES);
+    let among = |part: f64| {
+        let most = stats::percentile64(&details, part);
+        fit_among(&points, 3, &details.iter().map(|d| *d <= most).collect::<Vec<_>>())
+    };
+    let [k, strict, large] = [CALM, CALM - 20.0, CALM + 20.0].map(among);
+    // Le vrai fond ne dépend pas des zones choisies. S'il en dépend, la nébuleuse est partout.
+    let line = |a: &[f64], n: usize| -> Vec<f64> { (0..n).map(|i| a[0] + (a[a.len() - 1] - a[0]) * i as f64 / (n - 1) as f64).collect() };
+    let mut gap = Plane::new(30, 20);
+    let apart = Surface::Poly { degree: 3, k: strict.iter().zip(&large).map(|(a, b)| a - b).collect() };
+    apart.subtract(&mut gap, &line(u, 30), &line(v, 20));
+    let count = gap.data.len() as f64;
+    let mean = gap.data.iter().map(|v| *v as f64).sum::<f64>() / count;
+    let spread = (gap.data.iter().map(|v| (*v as f64 - mean).powi(2)).sum::<f64>() / count).sqrt();
+    (Surface::Poly { degree: 3, k }, Found { details, doubt: spread / noise })
+}
+
+/// Le fond « auto » a-t-il pu entamer la nébuleuse ? Et le cercle [x, y, rayon] à proposer, autour de la
+/// région la plus riche en détails, tous filtres confondus.
+pub fn advise(found: &[&Found], u: &[f64], v: &[f64]) -> (bool, [f64; 3]) {
+    let step = |p: &[f64]| (p[p.len() - 1] - p[0]) / (p.len() - 1).max(1) as f64;
+    let ratio = step(u).abs() / step(v).abs().max(1e-12);
+    let points: Vec<[f64; 2]> = places((u.len(), v.len()), BOXES).into_iter().map(|b| centre(b, u, v)).collect();
+    let mut rich = vec![0.0; points.len()];
+    for f in found {
+        let (low, high) = (stats::percentile64(&f.details, 50.0), stats::percentile64(&f.details, 95.0));
+        rich.iter_mut().zip(&f.details).for_each(|(r, t)| *r += ((t - low) / (high - low).max(1e-12)).clamp(0.0, 1.0) / found.len() as f64);
+    }
+    let (mut best, mut zone) = (f64::NEG_INFINITY, [0.5, 0.5, 0.15]);
+    for n in 0..15 {
+        let r = (0.06 + 0.02 * n as f64) * ratio.max(1.0);
+        let scores: Vec<f64> = points.par_iter().map(|[x, y]| {
+            // Une zone sans détails coûte : le cercle s'arrête au bord de l'objet
+            let sum: f64 = points.iter().zip(&rich).filter(|([pu, pv], _)| (x - pu).hypot((y - pv) * ratio) <= 2.0 * r)
+                .map(|(_, rich)| rich - 0.2).sum();
+            rounded(sum, 9)
+        }).collect();
+        for (score, [x, y]) in scores.iter().zip(&points) {
+            if *score > best {
+                (best, zone) = (*score, [(x + 1.0) / 2.0, (y + 1.0) / 2.0, r.min(1.0)]);
+            }
+        }
+    }
+    (found.iter().any(|f| f.doubt > DOUBT), zone.map(|v| rounded(v, 4)))
 }
 
 /// Courbure de la surface : rappel ajouté aux équations.

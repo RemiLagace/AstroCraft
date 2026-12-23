@@ -318,7 +318,7 @@ def images(pair):
         ("GET", f"trails/{streak['photo']}/zoom?{line}", None),
         ("POST", "preview", {"recipe": {}}),
         ("POST", "preview", {"recipe": {"palette": "HOO"}, "view": "light"}),
-        ("POST", "preview", {"recipe": {"gradient": 2}, "view": "glow"}),
+        ("POST", "preview", {"recipe": {"gradient": 5}, "view": "glow"}),
         ("POST", "loupe", {"recipe": {}, "view": "optics", "x": 0.4, "y": 0.6,
                            "width": 300, "height": 200}),
     ]
@@ -333,7 +333,7 @@ def test_memes_images(pair):
             image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
             # Le grain ajouté sous les étoiles est tiré au hasard : on compare sans lui
             shown.append((kind, image.shape, cv2.GaussianBlur(np.float32(image), (0, 0), 3),
-                          [float(v) for k in ("X-Size", "X-Place") if k in headers
+                          [float(v) for k in ("X-Size", "X-Place", "X-Auto") if k in headers
                            for v in headers[k].split(",")]))
         a, b = shown
         assert a[:2] == b[:2] and a[3] == pytest.approx(b[3], abs=1e-5), path

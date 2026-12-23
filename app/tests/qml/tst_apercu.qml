@@ -67,6 +67,24 @@ Project {
         compare(seen(), undefined)
         Dev.node = "light"
     }
+    function test_auto_propose_un_cercle() {
+        Dev.enter(false)
+        tryVerify(() => !Dev.preview.busy)
+        Dev.select("gradient")
+        compare(Dev.auto_, null)
+        Recipe.edit({ gradient: 5, zones: [], off: [] })
+        tryVerify(() => Dev.doubtful)
+        Dev.setGradient(1)
+        tryVerify(() => !Dev.preview.busy)
+        verify(!Dev.doubtful) // l'avertissement ne vaut que pour « auto »
+        Dev.setGradient(4)
+        compare(Recipe.value.zones, [[0.3, 0.6, 0.2]])
+        Recipe.edit({ zones: [[0.5, 0.5, 0.1]], gradient: 5 })
+        Dev.setGradient(4)
+        compare(Recipe.value.zones, [[0.5, 0.5, 0.1]]) // le cercle de l'utilisateur reste
+        Dev.select("light")
+        Dev.active = false
+    }
     function test_le_cadre_ne_part_pas_pendant_le_recadrage() {
         Recipe.edit({ crop_left: 12 })
         Dev.node = "crop"

@@ -46,7 +46,7 @@ pub const PARAMS: [(&str, &[(&str, Limits)]); 9] = [
     ("crop", &[("autocrop", Some((0, 1, 1))), ("mirror", Some((0, 1, 0))), ("angle", Some((-180, 180, 0))),
                ("crop_left", Some((0, 45, 0))), ("crop_right", Some((0, 45, 0))), ("crop_top", Some((0, 45, 0))),
                ("crop_bottom", Some((0, 45, 0)))]),
-    ("gradient", &[("gradient", Some((0, 4, 1))), ("zones", None)]), // 4 : sur mesure (voir glow.rs)
+    ("gradient", &[("gradient", Some((0, 5, 1))), ("zones", None)]), // 4 : sur mesure, 5 : auto (surface.rs)
     ("palette", &[("palette", None), ("mix", None), ("base", None)]),
     ("light", &[("brightness", Some((0, 100, 50)))]),
     ("denoise", &[("denoise", Some((0, 100, 50)))]),
@@ -433,7 +433,7 @@ mod tests {
                                  "zones": [[0.5, 0.5, 0.1], [2, 0, 1], "x"], "mix": {"Ha": [9, 0, "1"], "x": 3}}));
         assert_eq!(r["angle"], json!(-90.0));
         assert_eq!(r["stars"], json!(70.0));
-        assert_eq!(r["gradient"], json!(4));
+        assert_eq!(r["gradient"], json!(5));
         assert_eq!(r["off"], json!(["tone"]));
         assert_eq!(r["zones"], json!([[0.5, 0.5, 0.1]]));
         assert_eq!(r["mix"], json!({"Ha": [4.0, 0.0, 1.0]}));

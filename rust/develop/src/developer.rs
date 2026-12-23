@@ -13,6 +13,7 @@ use crate::output::{jpeg, Image, Image16};
 use crate::settings::{self, available_palettes, palette_mix, part, place, start_mix, Recipe};
 use crate::settings::{CAN_SKIP, DUO_SOURCES, GLOW, HEAVY, STEPS};
 use crate::stages::{self, names, packets, pixel_noise, shares, star_light, Colour, Curve, Linear, Stack, Surfaces, Units};
+use crate::surface::advise;
 use crate::view::{Area, Region, View};
 use astrocraft_core::fits::{self, FitsImage};
 use astrocraft_core::{cv, stats, Error, Plane, Result, Value};
@@ -117,6 +118,8 @@ pub struct Preview {
     /// Étapes recalculées ; vide = tout en cache
     pub computed: Vec<&'static str>,
     pub ms: u64,
+    /// Fond « auto » : a-t-il pu entamer la nébuleuse ? Et le cercle à proposer
+    pub auto: Option<(bool, [f64; 3])>,
 }
 
 /// Piles d'un projet, ouvertes et prêtes à être rendues.
@@ -721,6 +724,7 @@ impl Developer {
         lock(&self.computed).clear();
         let image = self.framed_preview(&r, view)?;
         let out = self.view(&r)?;
+        let auto = self.advice(&r)?;
         let mut computed = Vec::new();
         for step in lock(&self.computed).drain(..) {
             if !computed.contains(&step) {
@@ -732,8 +736,23 @@ impl Developer {
             size: (out.width, out.height),
             place: self.place(&out),
             computed,
+            auto,
             ms: started.elapsed().as_millis() as u64,
         })
+    }
+
+    fn advice(&self, r: &Recipe) -> Result<Option<(bool, [f64; 3])>> {
+        if r.get("gradient") != stages::AUTO_SKY || r.is_off("gradient") {
+            return Ok(None);
+        }
+        let names = names(r, &self.names);
+        let found = self.cache.get(&format!("advice {} {names:?}", r.key("gradient")), || {
+            let surfaces = self.surfaces(r)?;
+            let used: Vec<_> = surfaces.iter().filter(|(n, ..)| names.contains(n)).filter_map(|(.., found)| found.as_ref()).collect();
+            let (u, v) = self.preview_area(r)?.uv();
+            Ok((advise(&used, &u, &v), 0))
+        })?;
+        Ok(Some(*found))
     }
 
     fn place(&self, view: &View) -> [f64; 7] {

@@ -108,6 +108,7 @@ RECIPES = {
     "sur_mesure": {"gradient": 4, "zones": [[0.55, 0.45, 0.15]]},
     "tout_protege": {"gradient": 4, "zones": [[0.5, 0.5, 1.0]]},
     "gradient_3": {"gradient": 3},
+    "auto": {"gradient": 5},
     "sans_recadrage": {"autocrop": 0},
     "curseurs": {"brightness": 72, "denoise": 100, "detail": 90, "saturation": 90, "degreen": 15,
                  "red": 25, "green": -10, "blue": 5, "contrast": 85, "stars": 100,
@@ -129,7 +130,7 @@ def test_apercu_identique(projects, tmp_path, label):
     cases = [({"palette": p}, None) for p in palettes] + [(r, None) for r in RECIPES.values()]
     cases += [({}, view) for view in (*develop.HEAVY, *develop.STEPS)]
     cases += [({"palette": p}, develop.GLOW) for p in palettes]
-    cases += [(RECIPES[k], develop.GLOW) for k in ("sur_mesure", "gradient_3", "sauts", "cadre")]
+    cases += [(RECIPES[k], develop.GLOW) for k in ("sur_mesure", "auto", "sauts", "cadre")]
     cases += [(MIX, None), ({**MIX, "mix": {n: [0.5, -0.2, 0.7] for n in dev.images}}, None)]
     cases += [({**MIX, "base": p, "mix": {first: [0.6, 0.4, 0.1]}}, None) for p in palettes]
     tasks = [{"kind": "preview", "name": str(i), "recipe": r, "view": v}
@@ -138,6 +139,7 @@ def test_apercu_identique(projects, tmp_path, label):
         image, info = dev.preview(*cases[i])
         same(to8(image), pixels(tmp_path / str(i), answer))
         assert answer["size"] == list(info["size"])
+        assert answer["auto"] == info["auto"]
         np.testing.assert_allclose(answer["place"], info["place"], atol=2e-7)
 
 

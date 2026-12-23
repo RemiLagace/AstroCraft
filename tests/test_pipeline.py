@@ -490,7 +490,58 @@ def test_cercles_dans_la_recette(built):
         assert wide >= 1
 
 
-@pytest.mark.parametrize("level", [1, 4])
+def cloudy(cover, h=480, w=720):
+    """Ciel, lueur connue, et nébuleuse pleine de filaments qui couvre `cover` de l'image."""
+    rng = np.random.default_rng(3)
+    y, x = np.mgrid[0:h, 0:w]
+    u, v = 2 * (x + 0.5) / w - 1, 2 * (y + 0.5) / h - 1
+    light = 0.01 * (u - v + 0.8 * u**2 - 0.6 * u * v + 0.7 * u**3)  # à la portée d'une surface
+    threads = sum(cv2.GaussianBlur(rng.normal(0, s, (h, w)), (0, 0), s) for s in (6, 12, 40))
+    shape = 1 / (1 + (np.hypot(u + 0.3, (v - 0.2) * h / w) / cover) ** 6)
+    nebula = 0.02 * shape * np.clip(1 + 1.5 * threads, 0, None)
+    image = 0.05 + light + nebula + rng.normal(0, 0.002, (h, w))
+    return u[0], v[:, 0], light, image.astype(np.float32)
+
+
+def test_fond_auto():
+    """« Auto » suit la vraie lueur mieux que toutes les forces, et trouve l'objet."""
+    u, v, light, image = cloudy(0.3)
+    error = {n: np.std(develop.surface(develop.fit_background(image, u, v, n), n, u, v) - light)
+             for n in (1, 2, 3)}
+    found = develop.fit_auto(image, u, v)
+    assert np.std(develop.surface(found.k, 3, u, v) - light) < 0.8 * min(error.values())
+    assert found.doubt < glow.DOUBT
+    x, y, r = glow.suggest([found.details], u, v)
+    assert np.hypot(x - 0.35, (y - 0.6) * 480 / 720) < 0.08
+    assert 0.1 < r < 0.25
+
+
+def test_fond_auto_doute():
+    """Une nébuleuse partout : plus de ciel calme auquel se fier."""
+    u, v, _, image = cloudy(3)
+    assert develop.fit_auto(image, u, v).doubt > glow.DOUBT
+
+
+def test_fond_auto_image_unie():
+    u, v, _, image = cloudy(0.45, 60, 90)
+    for flat in (np.zeros_like(image), np.full_like(image, 0.2)):
+        found = develop.fit_auto(flat, u, v)
+        assert np.isfinite(found.k).all() and found.doubt < glow.DOUBT
+        assert np.isfinite(glow.suggest([found.details], u, v)).all()
+
+
+def test_auto_dans_la_recette(built):
+    dev = developer(built, "Ha", "OIII")
+    _, info = dev.preview({"gradient": 5})
+    doubt, x, y, r = info["auto"]
+    assert doubt in (0, 1) and develop.clean_zones([[x, y, r]]) == [[x, y, r]]
+    for other in ({"gradient": 1}, {"gradient": 5, "off": ["gradient"]}):
+        assert dev.preview(other)[1]["auto"] is None
+    dev.preview({"gradient": 5})
+    assert dev.preview({"gradient": 5, "zones": [[0.1, 0.1, 0.1]]})[1]["computed"] == []
+
+
+@pytest.mark.parametrize("level", [1, 4, 5])
 def test_lueur_enlevee(built, level):
     """La vue montre la lueur seule, sans nébuleuse ni grain, avec l'éclat du ciel comme repère."""
     dev = developer(built, "Ha", "OIII")

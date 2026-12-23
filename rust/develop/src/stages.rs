@@ -16,7 +16,7 @@ use crate::filters::{gaussian, median5, wavelet, Rgb, LAYERS};
 use crate::measure::percentile;
 use crate::pixel::{between, clip, pack, pow, ramp, unpack};
 use crate::settings::{broad, mono, palette_mix, part, Recipe, BLUEGOLD, DUO_SOURCES, HUES, HYDROGEN, PALETTES};
-use crate::surface::{fit, fit_glow, Surface};
+use crate::surface::{fit, fit_auto, fit_glow, Found, Surface};
 use crate::view::{Area, Region};
 use astrocraft_core::{stats, Plane};
 use astrocraft_native::dispatch;
@@ -181,15 +181,23 @@ pub fn packets(block: &mut [f32], sizes: &[usize], out: &mut [f32]) {
 
 // --------------------------------------------------------------- gradient
 
-pub type Surfaces = Vec<(String, Surface)>;
+pub type Surfaces = Vec<(String, Surface, Option<Found>)>;
+pub const AUTO_SKY: f64 = 5.0; // valeur de « gradient » pour un fond choisi sans aide
 
 pub fn measure_gradient(x: &Linear, r: &Recipe, area: &Area) -> Surfaces {
     let (u, v) = area.uv();
     let degree = r.get("gradient") as usize;
     x.stacks.par_iter().map(|s| {
         let sky = x.sky(s);
-        let surface = if degree == 4 { fit_glow(&sky, &u, &v, &r.zones) } else { fit(&sky, &u, &v, degree) };
-        (s.name.clone(), surface)
+        let (surface, found) = match degree {
+            4 => (fit_glow(&sky, &u, &v, &r.zones), None),
+            5 => {
+                let (surface, found) = fit_auto(&sky, &u, &v);
+                (surface, Some(found))
+            }
+            _ => (fit(&sky, &u, &v, degree), None),
+        };
+        (s.name.clone(), surface, found)
     }).collect()
 }
 
@@ -204,7 +212,7 @@ pub fn gradient(mut x: Linear, surfaces: &Surfaces, area: &Area) -> Linear {
         let sky = x.sky(&s);
         s.sky = Arc::default();
         let mut sky = owned(sky);
-        if let Some((_, surface)) = surfaces.iter().find(|(n, _)| *n == s.name) {
+        if let Some((_, surface, _)) = surfaces.iter().find(|(n, ..)| *n == s.name) {
             surface.subtract(&mut sky, &u, &v);
         }
         Stack { sky: Arc::new(sky), ..s }

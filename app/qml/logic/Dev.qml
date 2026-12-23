@@ -15,6 +15,7 @@ QtObject {
     property string node: "light"
     property string view: "" // étape dont on regarde le résultat ; vide : image finale
     property bool glow: false // regarder la lueur enlevée plutôt que l'image
+    property var auto_: null // fond « auto » : doute, puis cercle à proposer ; gardé pour « sur mesure »
     property var states: ({})
     property int ms: -1
     property var loupe: null // {x, y}, en parts de l'image
@@ -35,7 +36,10 @@ QtObject {
     // La lueur se regarde depuis l'étape « Fond du ciel », si celle-ci enlève quelque chose
     readonly property bool hasGlow: node === "gradient" && Recipe.value.gradient > 0 && !Recipe.isOff("gradient")
     readonly property string seen: glow && hasGlow ? "glow" : view
-    readonly property bool circling: node === "gradient" && Recipe.value.gradient === 4 && !Recipe.isOff("gradient")
+    readonly property int customSky: 4
+    readonly property int autoSky: 5
+    readonly property bool doubtful: hasGlow && Recipe.value.gradient === autoSky && auto_ !== null && auto_[0] !== 0
+    readonly property bool circling: node === "gradient" && Recipe.value.gradient === customSky && !Recipe.isOff("gradient")
 
     readonly property LatestImage preview: LatestImage {
         onDone: (headers, last) => dev.received(headers, last)
@@ -74,6 +78,7 @@ QtObject {
             node = compact ? "styles" : "light"
             view = ""
             glow = false
+            auto_ = null
             states = {}
             ms = -1
             loupe = null
@@ -139,6 +144,7 @@ QtObject {
         ms = Number(headers["x-ms"]) || 0
         size = numbers(headers["x-size"], 2)
         place = numbers(headers["x-place"], 7)
+        auto_ = numbers(headers["x-auto"], 4) ?? auto_
         const next = {}
         for (const s of Store.steps)
             next[s.id] = computed.includes(s.id) ? "fresh" : "reused"
@@ -247,7 +253,7 @@ QtObject {
         case "optics": return Tr.optics(r.optics)
         case "starless": return Tr.tn("count.filters", p.heavy.filters.length || p.built.length)
         case "crop": return r.angle ? Tr.minus(Tr.num(r.angle, 1)) + "°" : Tr.t(Frame.isCropped(r) ? "value.cropped" : r.autocrop ? "value.auto" : "value.full")
-        case "gradient": return Tr.t(r.gradient === 4 ? "value.circles" : "gradient." + r.gradient)
+        case "gradient": return Tr.t(r.gradient === customSky ? "value.circles" : "gradient." + r.gradient)
         case "palette": return Tr.label("palette.short", r.palette)
         case "light": return Tr.num(r.brightness)
         case "colour": return Tr.num(r.saturation)
@@ -263,9 +269,9 @@ QtObject {
     function removeZone(i) { Recipe.edit({ zones: Recipe.value.zones.filter((_, n) => n !== i) }) }
     function setZone(i, zone, key) { Recipe.edit({ zones: Recipe.value.zones.map((z, n) => n === i ? zone : z) }, key) }
     function setGradient(level) {
-        // « Sur mesure » commence avec un cercle au milieu : il ne reste qu'à le glisser sur l'objet
-        if (level === 4 && !Recipe.value.zones.length)
-            Recipe.edit({ gradient: 4, zones: [Zones.fresh(place)], off: Recipe.without(["gradient"]) })
+        // « Sur mesure » commence avec un cercle, sur l'objet si « auto » l'a trouvé, sinon au milieu
+        if (level === customSky && !Recipe.value.zones.length)
+            Recipe.edit({ gradient: level, zones: [auto_ ? auto_.slice(1) : Zones.fresh(place)], off: Recipe.without(["gradient"]) })
         else
             Recipe.change("gradient", level)
     }

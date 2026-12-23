@@ -70,7 +70,7 @@ PARAMS = {
     "crop": {"autocrop": (0, 1, 1), "mirror": (0, 1, 0), "angle": (-180, 180, 0),
              "crop_left": (0, 45, 0),
              "crop_right": (0, 45, 0), "crop_top": (0, 45, 0), "crop_bottom": (0, 45, 0)},
-    "gradient": {"gradient": (0, 4, 1), "zones": None},  # 4 : sur mesure (voir glow.py)
+    "gradient": {"gradient": (0, 5, 1), "zones": None},  # 4 : sur mesure, 5 : auto (glow.py)
     "palette": {"palette": None, "mix": None, "base": None},
     "light": {"brightness": (0, 100, 50)},
     "denoise": {"denoise": (0, 100, 50)},
@@ -86,6 +86,7 @@ HUES = {"red": 0, "orange": 30, "yellow": 60, "green": 120, "cyan": 180, "blue":
         "magenta": 300}
 STEPS = list(PARAMS)
 HEAVY = ("stack", "optics", "starless")  # étapes lourdes, visibles elles aussi
+CUSTOM_SKY, AUTO_SKY = 4, 5  # valeurs de « gradient » qui ne sont pas un degré
 GLOW = "glow"  # vue de la lueur enlevée par « gradient »
 CAN_SKIP = {"gradient", "denoise", "detail", "colour", "tone", "stars"}
 STYLES = {
@@ -255,8 +256,12 @@ def surface(k, degree, u, v) -> np.ndarray:
     return out
 
 
-def fit_background(a: np.ndarray, u: np.ndarray, v: np.ndarray, degree: int) -> np.ndarray:
-    """Coefficients d'un fond lisse, ajusté sur les zones les plus sombres de l'image."""
+def fit_background(a: np.ndarray, u: np.ndarray, v: np.ndarray, degree: int,
+                   among: np.ndarray | None = None) -> np.ndarray:
+    """Coefficients d'un fond lisse, ajusté sur les zones les plus sombres de l'image.
+
+    `among` : zones permises ; toutes par défaut.
+    """
     h, w = a.shape
     ny, nx = 20, 30
     pts = []
@@ -268,18 +273,35 @@ def fit_background(a: np.ndarray, u: np.ndarray, v: np.ndarray, degree: int) -> 
                 pts.append((np.median(u[xs]), np.median(v[ys]), np.percentile(box, 30)))
     pu, pv, z = np.array(pts, float).T
     terms = np.stack(poly(pu, pv, degree))
-    ok = np.ones(len(z), bool)
+    ok = among = np.ones(len(z), bool) if among is None else among
     k = np.zeros(len(terms))
     for _ in range(8):
         k = np.linalg.lstsq(terms[:, ok].T, z[ok], rcond=None)[0]
         rest = z - k @ terms
         # Rejet dissymétrique : ce qui dépasse du fond est de la nébuleuse, pas du gradient
         spread = mad(rest[ok])
-        new = (rest < 1.0 * spread) & (rest > -3.5 * spread)
+        new = among & (rest < 1.0 * spread) & (rest > -3.5 * spread)
         if new.sum() < 4 * len(terms) or (new == ok).all():
             break
         ok = new
     return k
+
+
+@dataclass
+class AutoSky:
+    """Fond suivi sur le ciel calme seulement : la nébuleuse, pleine de détails, ne l'attire pas."""
+    k: np.ndarray
+    details: np.ndarray
+    doubt: float  # désaccord entre deux idées du ciel calme, en bruits d'un pixel
+
+
+def fit_auto(a: np.ndarray, u: np.ndarray, v: np.ndarray) -> AutoSky:
+    found, noise = glow.details(a)
+    k, strict, large = (fit_background(a, u, v, 3, glow.calm(found, part))
+                        for part in (glow.CALM, glow.CALM - 20, glow.CALM + 20))
+    # Le vrai fond ne dépend pas des zones choisies. S'il en dépend, la nébuleuse est partout.
+    places = np.linspace(u[0], u[-1], 30), np.linspace(v[0], v[-1], 20)
+    return AutoSky(k, found, float(surface(strict - large, 3, *places).std()) / noise)
 
 
 def midtone(level: float, target: float) -> float:
@@ -487,8 +509,10 @@ class Gradient:
     def measure(x, r, area):
         u, v = area.uv()
         degree = r["gradient"]
-        if degree == 4:
+        if degree == CUSTOM_SKY:
             return {name: glow.fit(planes[0], u, v, r["zones"]) for name, planes in x.items()}
+        if degree == AUTO_SKY:
+            return {name: fit_auto(planes[0], u, v) for name, planes in x.items()}
         return {name: fit_background(planes[0], u, v, degree) for name, planes in x.items()}
 
     @staticmethod
@@ -496,7 +520,8 @@ class Gradient:
         u, v = area.uv()
         out = {}
         for name, planes in x.items():
-            sky = stats[name](u, v) if r["gradient"] == 4 else \
+            sky = stats[name](u, v) if r["gradient"] == CUSTOM_SKY else \
+                surface(stats[name].k, 3, u, v) if r["gradient"] == AUTO_SKY else \
                 surface(stats[name], r["gradient"], u, v)
             out[name] = tuple(p - sky for p in planes)
         return out
@@ -916,7 +941,7 @@ class Developer:
         used = {k: r[k] for k in PARAMS[step]}
         if step == "crop":  # l'angle et le cadre n'agissent qu'à la fin
             used = {"autocrop": r["autocrop"]}
-        if step == "gradient" and r["gradient"] != 4:
+        if step == "gradient" and r["gradient"] != CUSTOM_SKY:
             used["zones"] = []  # sans effet : ne doit pas invalider le cache
         if step in ("light", "colour"):
             used["palette"] = r["palette"]
@@ -1106,8 +1131,21 @@ class Developer:
             image = self._framed_preview(r, view)
             info = {"computed": list(dict.fromkeys(self.computed)),
                     "ms": round((time.monotonic() - started) * 1000),
-                    "place": self._place(r), "size": self._size(r)}
+                    "place": self._place(r), "size": self._size(r), "auto": self._advice(r)}
         return image, info
+
+    def _advice(self, r) -> list[float] | None:
+        """Fond « auto » : [1 s'il a pu entamer la nébuleuse, puis le cercle à proposer]."""
+        if r["gradient"] != AUTO_SKY or "gradient" in r["off"]:
+            return None
+        names, stats = Palette.names(r, self.images), self._stats("gradient", r, self.scale)
+
+        def compute():
+            used = [stats[n] for n in names]
+            return [int(max(s.doubt for s in used) > glow.DOUBT),
+                    *glow.suggest([s.details for s in used], *self._area(r).uv())]
+
+        return self._memo(("advice", self.key("gradient", r), tuple(names)), compute)
 
     def _size(self, r) -> tuple[int, int]:
         """Largeur et hauteur de l'image finale, en pixels."""

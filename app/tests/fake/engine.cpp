@@ -92,7 +92,7 @@ void begin()
         "palettes": ["HOO", "CUSTOM", "MONO"], "mix": {"Ha": [1, 0, 0], "OIII": [0, 0.5, 1]}, "mixes": {"HOO": {"Ha": [1, 0, 0], "OIII": [0, 1, 1]}},
         "steps": [{"id": "crop", "can_skip": false, "params": {"autocrop": [0, 1, 1], "mirror": [0, 1, 0], "angle": [-180, 180, 0],
                 "crop_left": [0, 45, 0], "crop_right": [0, 45, 0], "crop_top": [0, 45, 0], "crop_bottom": [0, 45, 0]}},
-            {"id": "gradient", "can_skip": true, "params": {"gradient": [0, 4, 1], "zones": null}},
+            {"id": "gradient", "can_skip": true, "params": {"gradient": [0, 5, 1], "zones": null}},
             {"id": "palette", "can_skip": false, "params": {}},
             {"id": "light", "can_skip": false, "params": {"brightness": [0, 100, 50]}},
             {"id": "denoise", "can_skip": true, "params": {"denoise": [0, 100, 50]}},
@@ -161,6 +161,8 @@ Answer route(const QString &method, const QString &path, const QUrlQuery &query,
             return failure(400, u"invalid"_s);
         Answer out = picture(600, 400, int(brightness) * 3);
         out.headers = R"({"X-Size": "3000,2000", "X-Place": "1,0,0,0,1,0,1", "X-Computed": "light, stars", "X-Ms": "12"})";
+        if (body[u"recipe"_s][u"gradient"_s].toInt() == 5)
+            out.headers.replace("}", R"(, "X-Auto": "1,0.3,0.6,0.2"})");
         return out;
     }
     if (rest == "/steps"_L1 || rest == "/palettes"_L1) {

@@ -28,6 +28,9 @@ click Cadrage
 click 16:9
 drag 500 400 540 420
 click Fond du ciel
+click Auto
+wait 300
+shot auto
 click Sur mesure
 drag 520 380 560 400
 key Ctrl+Z

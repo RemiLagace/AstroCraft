@@ -6,20 +6,32 @@ import "../logic/zones.js" as Zones
 // Fond du ciel : force de la correction, et cercles à protéger si elle est « sur mesure ».
 ColumnLayout {
     id: panel
-    property var limits: [0, 4, 1]
+    property var limits: [0, 5, 1]
     readonly property int zones: Recipe.value.zones.length
     spacing: 8
 
     Txt { text: Tr.t("param.gradient"); kind: Txt.Strong; Layout.fillWidth: true }
     Choice {
         label: Tr.t("param.gradient")
-        options: Array.from({ length: panel.limits[1] - panel.limits[0] + 1 }, (_, i) => panel.limits[0] + i).map(v => ({ value: v, label: Tr.t("gradient." + v) }))
+        options: [0, Dev.autoSky, 1, 2, 3, Dev.customSky].filter(v => v >= panel.limits[0] && v <= panel.limits[1]).map(v => ({ value: v, label: Tr.t("gradient." + v) }))
         value: Recipe.value.gradient
         Layout.fillWidth: true
         onChosen: value => Dev.setGradient(value)
     }
     Txt { text: Tr.t("param.gradient.help"); kind: Txt.Small; Layout.fillWidth: true }
 
+    ColumnLayout {
+        visible: Dev.doubtful
+        spacing: 0
+        Layout.fillWidth: true
+
+        Note { text: Tr.t("develop.auto.doubt"); Layout.fillWidth: true }
+        LinkBtn {
+            text: Tr.t("develop.auto.circle")
+            Layout.leftMargin: 28
+            onClicked: Dev.setGradient(Dev.customSky)
+        }
+    }
     ColumnLayout {
         visible: Dev.hasGlow
         spacing: 4
