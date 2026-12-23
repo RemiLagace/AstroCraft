@@ -14,24 +14,7 @@ ColumnLayout {
 
     Txt { text: Tr.t("source." + section.source); kind: Txt.H2; Layout.fillWidth: true }
     Txt { text: Tr.t("source." + section.source + ".help"); kind: Txt.Muted; Layout.fillWidth: true }
-    RowLayout {
-        visible: section.result === null
-        spacing: 10
-
-        Rectangle {
-            implicitWidth: 10
-            implicitHeight: 10
-            radius: 5
-            color: Theme.accent
-            SequentialAnimation on opacity {
-                running: section.result === null
-                loops: Animation.Infinite
-                NumberAnimation { from: 1; to: 0.2; duration: 1200 }
-                NumberAnimation { from: 0.2; to: 1; duration: 1200 }
-            }
-        }
-        Txt { text: Tr.t("archive.searching"); kind: Txt.Muted; Layout.fillWidth: true }
-    }
+    Searching { visible: section.result === null; text: Tr.t("archive.searching"); Layout.fillWidth: true }
     Note {
         visible: Boolean(section.result?.error)
         text: section.result?.error ? Net.errorText(section.result.error) : ""

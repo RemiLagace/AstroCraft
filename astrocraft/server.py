@@ -35,6 +35,7 @@ from .errors import UserError
 from .jobs import Job, JobRunner
 from .presence import Presence
 from .project import Project, ProjectStore, home, slugify, write_json
+from .rig import gallery
 from .rig.manager import RigManager
 
 WEB = Path(__file__).parent / "web"
@@ -345,6 +346,14 @@ class FolderBody(BaseModel):
     path: str | None = None
 
 
+def link_folder(project: Project, path: Path) -> None:
+    """Ajoute un dossier de photos au projet, sauf s'il est dans un dossier déjà choisi."""
+    with project.lock:
+        known = [Path(f) for f in project.data["folders"]]
+        if not any(path == k or k in path.parents for k in known):
+            project.update(folders=[*project.data["folders"], str(path)])
+
+
 def scan_work(project: Project):
     def work(job: Job):
         def reading(p, done, total):
@@ -371,10 +380,7 @@ def add_folder(pid: str, body: FolderBody):
         path = Path(body.path).expanduser()
         if not path.is_absolute() or not path.is_dir():
             raise UserError("folder_missing", path=body.path)
-        # Un sous-dossier d'un dossier déjà choisi est déjà parcouru
-        known = [Path(f) for f in project.data["folders"]]
-        if not any(path == k or k in path.parents for k in known):
-            project.update(folders=[*project.data["folders"], str(path)])
+        link_folder(project, path)
     return jobs.start("scan", pid, scan_work(project)).as_dict()
 
 
@@ -439,17 +445,52 @@ def archive_download(pid: str, body: ArchiveBody):
         done = archives.download(wanted, body.filters, body.per_filter, folder,
                                  JobPart(job, 0, 0.8))
         with project.lock:
-            changes = {}
-            known = [Path(f) for f in project.data["folders"]]
-            if not any(folder == k or k in folder.parents for k in known):
-                changes["folders"] = [*project.data["folders"], str(folder)]
+            link_folder(project, folder)
             if wanted["credit"] not in project.data["credits"]:
-                changes["credits"] = [*project.data["credits"], wanted["credit"]]
-            if changes:
-                project.update(**changes)
+                project.update(credits=[*project.data["credits"], wanted["credit"]])
         return {**done, **scan_work(project)(JobPart(job, 0.8, 1))}
 
     return jobs.start("archives", pid, work).as_dict()
+
+
+# --------------------------------------------------------------- photos gardées dans un télescope
+
+class GalleryBody(BaseModel):
+    host: str | None = Field(None, max_length=260)
+
+
+@app.post("/api/gallery")
+def gallery_find(body: GalleryBody):
+    # POST : une page web étrangère ne doit pas pouvoir faire visiter une adresse à AstroCraft
+    return gallery.find(body.host)
+
+
+@app.get("/api/gallery/preview/{number}")
+def gallery_preview(number: str):
+    return Response(gallery.preview(number), media_type="image/jpeg",
+                    headers={"Cache-Control": "private, max-age=3600"})
+
+
+class GalleryChoice(BaseModel):
+    set: str = Field(max_length=40)
+    kinds: list[str] | None = Field(None, max_length=10)
+
+
+@app.post("/api/projects/{pid}/gallery")
+def gallery_download(pid: str, body: GalleryChoice):
+    project = store.get(pid)
+    wanted = gallery.known(body.set)
+    files = gallery.choose(wanted, body.kinds)
+    folder = project.path / "telechargements" / gallery.folder_name(wanted)
+
+    def work(job: Job):
+        folder.mkdir(parents=True, exist_ok=True)
+        # Dès le départ : arrêté en route, le projet connaît déjà les photos reçues
+        link_folder(project, folder)
+        done = gallery.download(wanted, files, folder, JobPart(job, 0, 0.8))
+        return {**done, **scan_work(project)(JobPart(job, 0.8, 1))}
+
+    return jobs.start("gallery", pid, work).as_dict()
 
 
 # --------------------------------------------------------------- photos

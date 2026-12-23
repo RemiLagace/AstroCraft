@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Dialogs
 import QtQuick.Layouts
 
-// Accueil : quatre grands choix, projets récents, ouverture d'une recette.
+// Accueil : les grands choix, projets récents, ouverture d'une recette.
 ScrollPage {
     id: page
     property var projects: null
@@ -16,7 +16,7 @@ ScrollPage {
     Txt { text: Tr.t("home.title"); kind: Txt.H1; Layout.fillWidth: true }
 
     GridLayout {
-        columns: Theme.width >= 1100 ? 4 : Theme.width >= 640 ? 2 : 1
+        columns: Theme.width >= 1100 ? 5 : Theme.width >= 640 ? 2 : 1
         columnSpacing: 16
         rowSpacing: Theme.compact ? 10 : 16
         uniformCellWidths: true
@@ -24,6 +24,7 @@ ScrollPage {
         Layout.fillWidth: true
 
         ChoiceCard { glyph: "folder"; topic: "photos"; onClicked: page.fromFolder() }
+        ChoiceCard { glyph: "download"; topic: "gallery"; onClicked: Store.go("gallery", null) }
         ChoiceCard { glyph: "telescope"; topic: "telescope"; onClicked: Store.go("capture", null) }
         ChoiceCard { glyph: "simulator"; topic: "simulator"; onClicked: Scope.trySimulator() }
         ChoiceCard { glyph: "archive"; topic: "archives"; onClicked: Store.go("archives", null) }

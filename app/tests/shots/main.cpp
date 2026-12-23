@@ -26,7 +26,8 @@ public:
     void send(const Request &request, QObject *owner, Backend::Done done) override
     {
         const bool real = request.path.endsWith(QLatin1String("rig/connect")) && !request.body.contains("simulator");
-        if (real || request.path.contains(QLatin1String("discover")))
+        const bool search = request.path == QLatin1String("gallery") && !request.body.contains("127.0.0.1");
+        if (real || search || request.path.contains(QLatin1String("discover")))
             qFatal("vrai télescope interdit dans les captures : %s", qPrintable(request.path));
         Base::send(request, owner, std::move(done));
     }

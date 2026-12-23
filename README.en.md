@@ -16,8 +16,8 @@ You need [uv](https://docs.astral.sh/uv/getting-started/installation/), which in
 uv run astrocraft
 ```
 
-The interface opens in your browser. There are three ways to begin: a folder of FITS photos, a
-telescope, or the simulated telescope to try it without any equipment. The ⏻ button at the top right
+The interface opens in your browser. There are four ways to begin: a folder of FITS photos, the
+photos kept in a Seestar, a telescope to control, or the simulated telescope to try it without any equipment. The ⏻ button at the top right
 closes AstroCraft; otherwise it closes by itself 3 minutes after the last tab, unless a calculation is
 running or a telescope is connected (the same button lets you change this). Your projects are in the `AstroCraft` folder of your home folder.
 
@@ -66,6 +66,8 @@ copy of your images first.
   **pixel by pixel**: the rest of the photo is kept. Every trail can be checked and refused.
 - Flattens uneven glows: a circle protects your nebula, the rest of the sky is corrected.
 - Searches and downloads public images from real observatories (Las Cumbres, Hubble, James Webb, DSS).
+- Copies the photos kept in a Seestar over Wi-Fi, with no cable and without deleting anything from the telescope. An
+  interrupted copy picks up where it stopped.
 - Spots clouds that cover only part of a photo, and removes only that part.
 - **Enhance**: optical sharpening, noise reduction and star separation, palettes (Hubble, bicolour,
   natural, your own mix), cropping with rotation.
@@ -81,6 +83,7 @@ copy of your images first.
 |---|---|
 | Photos from Seestar S50 and S30 Pro, Dwarf mini, Stellina, ASIAIR + ASI533, mono cameras | Tried with real public files |
 | Alpaca and INDI control | Official simulators. On real hardware, a single Seestar S50 Pro: connection, test photos, filters and focus; **pointing and a session under the sky have never been tried** |
+| Copying photos from a Seestar | A single S50 Pro, on Linux, with photos and videos of the Sun. The separate photos of a deep-sky object (“_sub” folder): fake telescope only |
 | Windows | Tests and program tried on one computer only (Windows 11, virtual machine), with real photos from mono cameras; no telescope |
 | Native app, Linux | From the photo folder to the export, with real photos; simulated telescope only. AppImage: opened on Ubuntu 22.04 and Debian 12 in containers, and under Wayland |
 | Native app, Android | Emulator only (Android 10, 4 GB): from the photo folder to the export. No real phone, so its speed is unknown |

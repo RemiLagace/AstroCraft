@@ -1,4 +1,4 @@
-// Accueil : quatre grands choix, projets récents, ouverture d'une recette.
+// Accueil : les grands choix, projets récents, ouverture d'une recette.
 import { attempt, errorText, get, post, upload } from '../api.js';
 import { date, label, t, tn } from '../i18n.js';
 import { button, dialog, h, icon, iconButton, primary, toast } from '../dom.js';
@@ -17,6 +17,7 @@ export async function render(el) {
     h('h1', t('home.title')),
     h('div.choices',
       choice('folder', 'photos', fromFolder),
+      choice('download', 'gallery', () => { setProject(null); go('gallery', null); }),
       choice('telescope', 'telescope', () => { setProject(null); go('capture', null); }),
       choice('simulator', 'simulator', trySimulator),
       choice('archive', 'archives', () => { setProject(null); go('archives', null); })),

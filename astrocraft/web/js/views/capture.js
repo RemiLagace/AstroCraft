@@ -78,6 +78,7 @@ function connect() {
     h('p', t(`connect.${driver}.help`)),
     driver === 'alpaca' ? smartPanel() : [addressForm('indi'),
       details(t('connect.what'), false, null, h('p', t('connect.what.text')))],
+    driver === 'alpaca' && button([icon('download'), t('home.gallery')], () => go('gallery')),
     h('p.or', t('connect.or')),
     button([icon('simulator'), t('connect.simulator')], (e) => connectTo({ driver: 'simulator' }, e.currentTarget))));
 }

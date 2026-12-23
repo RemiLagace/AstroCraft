@@ -9,6 +9,7 @@ use astrocraft_core::project::{slugify, Project};
 use astrocraft_core::quality::Graded;
 use astrocraft_core::{json, library, pipeline, quality, stacking, Error, Map, Result, Value};
 use astrocraft_develop::{self as develop, recipefile};
+use astrocraft_rig::gallery;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -38,6 +39,18 @@ fn values(frames: &[Graded]) -> Result<Vec<Value>> {
         Value::Array(v) => Ok(v),
         _ => Err(Error::data("photos")),
     }
+}
+
+/// Ajoute un dossier de photos au projet, sauf s'il est dans un dossier déjà choisi.
+fn link_folder(p: &Project, path: &Path) -> Result<()> {
+    p.change(|data| {
+        let mut all = list(&data["folders"]).to_vec();
+        if all.iter().filter_map(Value::as_str).any(|f| path.starts_with(f)) {
+            return json!({});
+        }
+        all.push(json!(path));
+        json!({"folders": all})
+    })
 }
 
 /// Lit les photos des dossiers du projet et mesure les nouvelles.
@@ -153,15 +166,7 @@ impl Engine {
             if !path.is_absolute() || !path.is_dir() {
                 return Err(Error::with("folder_missing", json!({"path": given})));
             }
-            p.change(|data| {
-                let mut all = list(&data["folders"]).to_vec();
-                // Un sous-dossier d'un dossier déjà choisi est déjà parcouru
-                if all.iter().filter_map(Value::as_str).any(|f| path.starts_with(f)) {
-                    return json!({});
-                }
-                all.push(json!(path));
-                json!({"folders": all})
-            })?;
+            link_folder(p, &path)?;
         }
         let project = p.clone();
         Ok(self.jobs.start("scan", &p.id, move |job| scan(&project, job))?.as_value())
@@ -183,6 +188,30 @@ impl Engine {
         Ok(self.jobs.start("archives", &p.id, move |job| {
             let mut done = archives.download(&choice, &project.path, &Part { job, start: 0.0, end: 0.8 })?;
             project.change(|data| choice.changes(&project.path, &Value::Object(data.clone())))?;
+            done["frames"] = scan(&project, &Part { job, start: 0.8, end: 1.0 })?["frames"].clone();
+            Ok(done)
+        })?.as_value())
+    }
+
+    pub fn find_gallery(&self, body: &Value) -> Result<Value> {
+        self.gallery.find(text(body, "host", 260)?, || {
+            let found = self.rig.discover().unwrap_or_default();
+            let mut hosts: Vec<String> = found.iter().filter_map(|d| d["host"].as_str().map(String::from)).collect();
+            hosts.dedup();
+            hosts
+        })
+    }
+
+    /// Copie des photos du télescope dans le projet, puis les lit.
+    pub fn copy_gallery(&self, p: &Arc<Project>, body: &Value) -> Result<Value> {
+        let choice = self.gallery.choose(body)?;
+        let project = p.clone();
+        Ok(self.jobs.start("gallery", &p.id, move |job| {
+            let folder = choice.folder(&project.path);
+            std::fs::create_dir_all(&folder).map_err(|_| Error::user("save_failed"))?;
+            // Dès le départ : arrêté en route, le projet connaît déjà les photos reçues
+            link_folder(&project, &folder)?;
+            let mut done = gallery::download(&choice, &folder, &|part, params| job.report(0.8 * part, "archive.download", params))?;
             done["frames"] = scan(&project, &Part { job, start: 0.8, end: 1.0 })?["frames"].clone();
             Ok(done)
         })?.as_value())

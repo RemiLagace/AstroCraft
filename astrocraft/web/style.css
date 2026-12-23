@@ -168,7 +168,7 @@ main > .bar, main > .note, main > .tools, main > .panel, main > .more, main > .g
 .connect .more > summary { margin: 0 auto; }
 
 .home { max-width: 1060px; margin: 0 auto; padding: 7vh 28px 40px; }
-.choices { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: 30px 0 48px; }
+.choices { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; margin: 30px 0 48px; }
 .choice { display: grid; gap: 8px; align-content: start; justify-items: start; min-height: 210px; padding: 26px 24px; text-align: left; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .choice .icon { color: var(--accent); margin-bottom: 14px; }
 .choice strong { font-size: 19px; font-weight: 600; }
@@ -206,6 +206,9 @@ main > .bar, main > .note, main > .tools, main > .panel, main > .more, main > .g
 .archive-limit { display: flex; align-items: center; gap: 10px; font-size: 14px; }
 .archive-limit select { width: auto; min-height: 34px; padding: 4px 10px; }
 .archive-act { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.gallery-kinds { display: grid; gap: 8px; }
+.gallery-kinds .check { align-items: flex-start; }
+.gallery-kinds small { display: block; font-size: 13px; }
 .archive-credit, .credits { font-size: 13px; color: var(--muted); }
 .credits { display: grid; gap: 6px; margin-top: 16px; }
 .credits h3 { color: var(--text); }

@@ -26,7 +26,7 @@ photos ─► calibration ─► empilement ─► netteté ─► sans étoiles
 | `pipeline.py` | Graphe des étapes lourdes et cache |
 | `develop.py` | Étapes légères : aperçu, loupe 1:1 et export partagent le même code |
 | `recipefile.py` | Recette JSON, seule ou dans l'image |
-| `rig/` | Télescopes : simulateur, INDI, Alpaca |
+| `rig/` | Télescopes : simulateur, INDI, Alpaca. `gallery.py` copie les photos gardées dans un Seestar, par `smb.py` (partage réseau, lecture seule) |
 | `server.py` | API, décrite dans [API.md](API.md) |
 | `web/` | Interface |
 

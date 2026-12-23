@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from astrocraft import archives, develop, quality, stacking
+from astrocraft.rig import gallery
 
 ROOT = Path(__file__).parent.parent / "astrocraft"
 WEB = ROOT / "web"
@@ -85,7 +86,8 @@ def test_server_codes_are_translated():
         "problem": ["damaged", "nostars", "blur", "clouds", "sky", "trail"],
         "problem.long": ["damaged", "nostars", "blur", "clouds", "sky", "trail"],
         "ignored": ["unreadable", "work", "other_format"],
-        "job": ["scan", "build", "export", "archives"],
+        "job": ["scan", "build", "export", "archives", "gallery"],
+        "gallery.kind": gallery.KINDS,
         "browse": ["home", "pictures", "downloads", "captures"],
         "step": ["starting", "scan.read", "scan.measure", "archive.download",
                  "archive.prepare", "stack.calibrate", "stack.stars",
@@ -96,7 +98,7 @@ def test_server_codes_are_translated():
     }
     missing = [f"{family}.{code}" for family, codes in families.items() for code in codes
                if not exists(f"{family}.{code}")]
-    explained = ("node", "param", "palette", "style", "source")
+    explained = ("node", "param", "palette", "style", "source", "gallery.kind")
     missing += [f"{f}.{c}.help" for f in explained for c in families[f]
                 if not exists(f"{f}.{c}.help")]
     assert not missing

@@ -3,7 +3,7 @@ import QtQuick.Layouts
 
 // Lecture ou téléchargement en cours.
 Empty {
-    title: Tr.t(Store.job?.kind === "archives" ? "archive.downloading" : "sort.scanning")
+    title: Tr.t({ archives: "archive.downloading", gallery: "gallery.copying" }[Store.job?.kind] ?? "sort.scanning")
 
     ProgressLine { value: Store.job?.progress ?? 0; label: parent.title ?? ""; Layout.fillWidth: true }
     Txt {

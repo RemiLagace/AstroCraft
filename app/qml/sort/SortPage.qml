@@ -5,19 +5,23 @@ import QtQuick.Layouts
 // Trier : toutes les photos, gardées ou mises de côté, avec la raison en clair.
 Loader {
     id: page
-    readonly property bool scanning: Store.jobRunning("scan") || Store.jobRunning("archives")
-    readonly property bool blank: Store.project !== null && !Store.project.counts.light && !Store.project.counts.stacked && !Store.project.wanted
+    readonly property var reading: ["scan", "archives", "gallery"] // tâches qui apportent des photos
+    readonly property bool scanning: reading.some(kind => Store.jobRunning(kind))
+    readonly property bool blank: Store.hasProject && !Store.project.counts.light && !Store.project.counts.stacked && !Store.project.wanted
 
-    sourceComponent: scanning ? scan : blank ? nothing : photos
+    // Sans projet, on est en train de quitter cet écran : rien à charger
+    sourceComponent: !Store.hasProject ? null : scanning ? scan : blank ? nothing : photos
 
     function add() { Ui.open(picker, { done: folder => Store.addFolder(folder) }) }
 
     Connections {
         target: Store
         function onJobDone(job) {
-            if (!["scan", "archives"].includes(job.kind))
+            if (!page.reading.includes(job.kind))
                 return
-            if (job.result?.failed)
+            if (job.kind === "gallery")
+                Gallery.copied(job)
+            else if (job.result?.failed)
                 Ui.toast(Tr.tn("archive.failed", job.result.failed))
             Folders.nameFromObject()
         }
@@ -30,6 +34,14 @@ Loader {
         Empty {
             title: Tr.t("sort.empty.title")
             text: Tr.t(Store.project?.folders.length ? "sort.empty.none" : "sort.empty.text")
+            Txt { // une copie peut n'avoir apporté que des vidéos : dire où elles sont
+                visible: text !== ""
+                text: (Store.project?.folders ?? []).join("\n")
+                kind: Txt.Small
+                wrapMode: Text.WrapAnywhere
+                horizontalAlignment: Text.AlignHCenter
+                Layout.fillWidth: true
+            }
             IgnoredNote { Layout.fillWidth: true }
             Btn {
                 kind: "primary"
@@ -37,6 +49,12 @@ Loader {
                 text: Tr.t("sort.addfolder")
                 Layout.alignment: Qt.AlignHCenter
                 onClicked: page.add()
+            }
+            Btn {
+                glyph: "download"
+                text: Tr.t("sort.gallery")
+                Layout.alignment: Qt.AlignHCenter
+                onClicked: Store.go("gallery")
             }
             Btn {
                 glyph: "archive"

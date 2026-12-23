@@ -15,6 +15,7 @@ import cv2
 import numpy as np
 import pytest
 import synth
+from fakesmb import FakeShare, telescope
 from fastapi.testclient import TestClient
 
 from astrocraft import server, stars
@@ -288,6 +289,40 @@ def test_export_et_recette(pair):
         data = source.ask("GET", "projects/Ete-1/exports/Ete-1-1.png")[2]
         opened = value(other.ask("POST", "recipes/open", data))
         assert opened["same_algorithms"] and opened["project"]["wanted"]["total"] == 29
+
+
+def test_memes_photos_du_telescope(pair, tmp_path):
+    """Lues puis copiées par les deux moteurs, d'un même faux télescope."""
+    scope = FakeShare(telescope(tmp_path / "modele"))
+    sent = [f"MyWorks\\M 31_sub\\Light_M 31_10.0s_IRCUT_2026122{i}.fit" for i in range(3)]
+    scope.denied.add(sent[1])
+    copies, answers = [], []
+    try:
+        for side in pair[0]:
+            found = value(side.ask("POST", "gallery", {"host": f"http://{scope.host}/"}))
+            m31 = next(s for s in found["sets"] if s["name"] == "M 31")
+            image = side.ask("GET", f"gallery/preview/{m31['id']}")
+            assert image[1:3] == ("image/jpeg", b"\xff\xd8\xff petite pile")
+            project = value(side.ask("POST", "projects", {"name": "M 31"}))
+            scope.cut_after = 2  # le Wi-Fi flanche une fois
+            value(side.ask("POST", f"projects/{project['id']}/gallery", {"set": m31["id"]}))
+            result = wait(side)["result"]
+            folder = Path(result.pop("folder"))
+            assert value(side.ask("GET", f"projects/{project['id']}"))["folders"] == [str(folder)]
+            copies.append({str(p.relative_to(folder)): (p.read_bytes(), round(p.stat().st_mtime))
+                           for p in folder.rglob("*") if p.is_file()})
+            refused = [side.ask("POST", *a) for a in (
+                ("gallery", {"host": "127.0.0.1:1"}), ("gallery", {"host": "a b"}),
+                (f"projects/{project['id']}/gallery", {"set": "rien"}),
+                (f"projects/{project['id']}/gallery", {"set": m31["id"], "kinds": []}))]
+            for s in found["sets"]:
+                assert len(s.pop("id")) == 16
+            answers.append((found, result, [(r[0], json.loads(r[2])) for r in refused]))
+    finally:
+        scope.close()
+    assert answers[0] == answers[1] and copies[0] == copies[1]
+    assert answers[0][1] == {"files": 4, "failed": 1, "frames": 3} and len(copies[0]) == 4
+    assert not scope.writes
 
 
 def test_memes_refus(pair):

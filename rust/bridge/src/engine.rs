@@ -6,7 +6,7 @@ use astrocraft_core::jobs::JobRunner;
 use astrocraft_core::project::ProjectStore;
 use astrocraft_core::{json, quality, Error, Result, Value};
 use astrocraft_develop::Open;
-use astrocraft_rig::RigManager;
+use astrocraft_rig::{Gallery, RigManager};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -17,6 +17,7 @@ pub struct Engine {
     pub jobs: JobRunner,
     pub archives: Arc<Archives>,
     pub rig: RigManager,
+    pub gallery: Gallery,
     pub open: Arc<Open>,
 }
 
@@ -34,6 +35,7 @@ impl Engine {
             jobs: JobRunner::default(),
             archives: Arc::default(),
             rig: RigManager::new(move || crate::system::settings(&folder), measure),
+            gallery: Gallery::default(),
             open: Arc::default(),
         }
     }
@@ -69,6 +71,8 @@ impl Engine {
             ("GET", ["archives", "sources"]) => done(self.archives.sources()),
             ("GET", ["archives", "search"]) => done(self.archives.search(r.query("q").unwrap_or(""), r.query("source").unwrap_or(""))?),
             ("GET", ["archives", "preview", id]) => Ok(Reply::jpeg(self.archives.preview(id)?)),
+            ("POST", ["gallery"]) => done(self.find_gallery(&r.json()?)?),
+            ("GET", ["gallery", "preview", id]) => Ok(Reply::jpeg(self.gallery.preview(id)?)),
             ("POST", ["recipes", "open"]) => done(self.open_recipe(r.body)?),
             ("GET", ["projects"]) => done(Value::Array(self.store.list())),
             ("POST", ["projects"]) => done(self.create(&r.json()?)?),
@@ -94,6 +98,7 @@ impl Engine {
             ("POST", ["folders"]) => done(self.add_folder(&p, &r.json()?)?),
             ("DELETE", ["folders"]) => done(self.remove_folder(&p, &r.json()?)?),
             ("POST", ["archives"]) => done(self.download(&p, &r.json()?)?),
+            ("POST", ["gallery"]) => done(self.copy_gallery(&p, &r.json()?)?),
             ("GET", ["frames"]) => done(self.frames(&p)),
             ("POST", ["frames"]) => done(self.keep(&p, &r.json()?)?),
             ("GET", ["frames", frame, "image"]) => self.frame_image(&p, frame, r.whole_or("width", 400)?),

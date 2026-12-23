@@ -17,8 +17,8 @@ Il faut [uv](https://docs.astral.sh/uv/getting-started/installation/), qui insta
 uv run astrocraft
 ```
 
-L'interface s'ouvre dans le navigateur. Trois façons de commencer : un dossier de photos FITS, un
-télescope, ou le télescope simulé pour essayer sans matériel. Le bouton ⏻, en haut à droite, ferme
+L'interface s'ouvre dans le navigateur. Quatre façons de commencer : un dossier de photos FITS, les photos
+gardées dans un Seestar, un télescope à piloter, ou le télescope simulé pour essayer sans matériel. Le bouton ⏻, en haut à droite, ferme
 AstroCraft ; sinon, il se ferme de lui-même 3 minutes après le dernier onglet, sauf si un calcul est en
 cours ou un télescope branché (ce choix se change avec le même bouton). Vos projets sont dans le dossier `AstroCraft` de votre dossier personnel.
 
@@ -69,6 +69,8 @@ la désinstaller les efface. Enregistrez d'abord une copie de vos images.
   et avions **pixel par pixel** : le reste de la photo est gardé. Chaque trace se vérifie et peut être refusée.
 - Aplanit les lueurs irrégulières : un cercle protège votre nébuleuse, le reste du ciel est corrigé.
 - Cherche et télécharge des images publiques de vrais observatoires (Las Cumbres, Hubble, James Webb, DSS).
+- Copie les photos gardées dans un Seestar par le Wi-Fi, sans câble ni rien effacer du télescope. Une copie coupée reprend
+  où elle en était.
 - Repère les nuages qui ne couvrent qu'une partie d'une photo, et ne retire que cette partie.
 - **Embellir** : netteté optique, réduction du bruit et séparation des étoiles, palettes (Hubble,
   bicolore, naturelle, votre propre mélange), recadrage avec rotation.
@@ -84,6 +86,7 @@ la désinstaller les efface. Enregistrez d'abord une copie de vos images.
 |---|---|
 | Photos de Seestar S50 et S30 Pro, Dwarf mini, Stellina, ASIAIR + ASI533, caméras mono | Essayées avec de vrais fichiers publics |
 | Pilotage Alpaca et INDI | Simulateurs officiels. Sur un vrai télescope, un seul Seestar S50 Pro : branchement, photo d'essai, filtres et mise au point ; **le pointage et une séance sous le ciel n'ont jamais été essayés** |
+| Copie des photos d'un Seestar | Un seul S50 Pro, sous Linux, avec des photos et des vidéos du Soleil. Les photos brutes d'un objet du ciel profond (dossier « _sub ») : faux télescope seulement |
 | Windows | Tests et exécutable essayés sur un seul ordinateur (Windows 11, machine virtuelle), avec de vraies photos de caméras mono ; pas de télescope |
 | Application native, Linux | Du dossier de photos à l'export, avec de vraies photos ; télescope simulé seulement. AppImage : ouverte sur Ubuntu 22.04 et Debian 12 en conteneur, et sous Wayland |
 | Application native, Android | Émulateur seulement (Android 10, 4 Go) : du dossier de photos à l'export. Aucun vrai téléphone, donc vitesse inconnue |

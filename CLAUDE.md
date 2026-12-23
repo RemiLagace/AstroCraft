@@ -84,6 +84,8 @@ Python reste la référence : un calcul ou une route changés d'un côté le son
   serré ; un petit extrait cache des défauts.
 - **Seestar et « halt »** : reçu par un moteur de mise au point immobile, cet ordre l'envoie en butée. Ne l'envoyer
   que si `ismoving`. Sa caméra démarre aussi à gain 0 (`GAINS` dans `alpaca.py`).
+- **Le partage du Seestar est en lecture seule pour nous.** `smb.py` n'ouvre jamais un fichier pour écrire : le faux partage
+  des tests (`tests/fakesmb.py`) le vérifie.
 - **Un ordre d'arrêt peut se perdre** (Wi-Fi faible). `RigManager._insist` interroge la monture et répète l'ordre. Ne jamais
   confirmer un arrêt d'après `status()` : le pilote Alpaca y note « suivi coupé » sans attendre la réponse.
 - **« Mon mélange »** (`CUSTOM`) part du rendu exact de la palette `base` et n'y ajoute que des écarts. Une
@@ -113,5 +115,5 @@ Une session par ordinateur (Linux, Windows, macOS), sans GitHub Actions.
   la console.
 - Windows : tests et exécutable essayés sur une seule machine virtuelle, avec de vraies photos mono.
 - macOS : tests et app essayés sur un seul Mac Apple Silicon, avec de vraies photos mono.
-- Télescope : un seul vrai (Seestar S50 Pro, Alpaca) pour le branchement, les photos d'essai, les filtres et la
-  mise au point. Jamais essayé : pointage, suivi, séance sous le ciel, INDI réel. Ne pas laisser croire le contraire.
+- Télescope : un seul vrai (Seestar S50 Pro, Alpaca) pour le branchement, les photos d'essai, les filtres, la
+  mise au point et la copie de ses photos (du Soleil seulement). Jamais essayé : pointage, suivi, séance sous le ciel, INDI réel. Ne pas laisser croire le contraire.

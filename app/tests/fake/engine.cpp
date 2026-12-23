@@ -133,6 +133,15 @@ Answer route(const QString &method, const QString &path, const QUrlQuery &query,
         return text(json(R"({"path": "/photos", "parent": null, "folders": [{"name": "M42", "path": "/photos/M42"}, {"name": "M51", "path": "/photos/M51"}], "fits": 4, "shortcuts": [], "mount_first": false})"));
     if (path == "archives/sources"_L1)
         return text(json(R"({"sources": [], "suggestions": [], "per_filter": 12, "max_per_filter": 100})"));
+    if (path == "gallery"_L1)
+        return text(json(R"({"host": "192.168.1.20", "sets": [
+            {"id": "a", "name": "M 31", "date": "2026-12-20T03:12:00Z", "preview": true, "kinds": [
+                {"name": "stacked", "count": 1, "bytes": 50000000, "chosen": true}, {"name": "photos", "count": 240, "bytes": 4000000000, "chosen": true},
+                {"name": "pictures", "count": 1, "bytes": 900000, "chosen": true}]},
+            {"id": "b", "name": "Solar_photo", "date": "2026-12-23T15:52:35Z", "preview": false, "kinds": [
+                {"name": "photos", "count": 1, "bytes": 12447360, "chosen": true}, {"name": "videos", "count": 5, "bytes": 91000000, "chosen": false}]}]})"));
+    if (path.startsWith("gallery/preview/"_L1))
+        return picture(400, 300, 20);
 
     const QString mine = u"projects/essai"_s;
     if (!path.startsWith(mine))

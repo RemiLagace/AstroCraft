@@ -11,9 +11,11 @@ import * as stack from './views/stack.js';
 import * as develop from './views/develop.js';
 import * as share from './views/share.js';
 import * as archives from './views/archives.js';
+import * as gallery from './views/gallery.js';
 
 const STEPS = { capture, sort, stack, develop, share };
-const VIEWS = { ...STEPS, archives }; // les archives ne sont pas une étape
+const ALONE = { archives, gallery }; // d'où viennent des photos : pas des étapes
+const VIEWS = { ...STEPS, ...ALONE };
 const main = document.getElementById('main');
 const top = document.getElementById('top');
 let current = null; // vue affichée
@@ -61,7 +63,7 @@ function show() {
   document.title = [step === 'home' ? null : t(`nav.${step}`), S.project?.name, 'AstroCraft']
     .filter(Boolean).join(' · ');
   if (step === 'home') current = home;
-  else if (!['capture', 'archives'].includes(step) && !S.project) {
+  else if (step !== 'capture' && !ALONE[step] && !S.project) {
     main.append(empty(t(`nav.${step}`), t('empty.project'), primary(t('empty.project.go'), () => go('home'))));
     return;
   } else current = VIEWS[step];
@@ -170,7 +172,7 @@ function drawSteps() {
 function drawJob() {
   const running = S.job?.state === 'running';
   const mine = S.job?.project === S.project?.id
-    && { scan: 'sort', archives: 'sort', build: ['stack', 'develop'], export: 'share' }[S.job?.kind]?.includes(step);
+    && { scan: 'sort', archives: 'sort', gallery: 'sort', build: ['stack', 'develop'], export: 'share' }[S.job?.kind]?.includes(step);
   parts.job.hidden = !running || mine;
   if (parts.job.hidden) return;
   const text = t(`job.${S.job.kind}`);
@@ -206,7 +208,7 @@ listen((what, data) => {
   if (what === 'jobdone' && data) {
     if (data.state === 'done') announce(t('job.done'));
     if (data.state === 'error') toast(errorText(data.error), { error: true });
-    if (data.state === 'cancelled') toast(t(data.kind === 'archives' ? 'archive.cancelled' : 'job.cancelled'));
+    if (data.state === 'cancelled') toast(t({ archives: 'archive.cancelled', gallery: 'gallery.cancelled' }[data.kind] || 'job.cancelled'));
   }
   if (what === 'rig') {
     parts.stop.hidden = !S.rig?.connected;

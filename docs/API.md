@@ -29,7 +29,7 @@ fenêtre se ferme), `quit` et `auto_quit` valent `false` dans `/api/info`, et un
   gestionnaire de fichiers pour apparaître).
 - `GET /api/job` → tâche courante ou `null` :
   `{id, kind, project, state: running|done|error|cancelled, progress: 0..1, step: {code, params}, error, result}`.
-  `kind` : `scan | build | export | archives`. `POST /api/job/cancel`.
+  `kind` : `scan | build | export | archives | gallery`. `POST /api/job/cancel`.
   Codes de `step` : `starting, scan.read{done,total}, scan.measure{done,total}, archive.download{done,total,size}, archive.prepare{filter}, stack.calibrate{filter},
   stack.stars{done,total}, stack.stack{filter,count}, stars.optics{filter}, stars.remove{filter},
   export.render, export.write{format}`.
@@ -74,6 +74,18 @@ Rien n'est demandé à Internet sans un geste de l'utilisateur ; seuls l'objet e
   `gp, rp, ip` sans B ni V devient `B, G, R` (usage courant). Hubble : `F656N/F657N/F658N` → `Ha`, `F502N` → `OIII`,
   `F673N` → `SII`, `F435W/F438W/F439W` → `B`, `F555W` → `G`, `F625W/F675W` → `R` ; les autres gardent leur nom.
   Le nom d'origine reste dans l'en-tête (`ORIGFILT`), la mention dans `CREDIT`.
+
+## Photos gardées dans un télescope
+Le Seestar partage sa mémoire sur le réseau local (SMB, sans mot de passe). Rien n'y est écrit ni effacé.
+- `POST /api/gallery {host?}` → `{host, sets: [{id, name, date, preview: bool, kinds: [{name, count, bytes, chosen}]}]}`,
+  les plus récents d'abord. Un ensemble = un objet : ses dossiers `<nom>` et `<nom>_sub` réunis. `name` d'une sorte :
+  `stacked | photos | pictures | videos` ; `chosen` = coché d'emblée. Sans `host`, le télescope est cherché sur le
+  réseau (`gallery_not_found`) ; avec `host` (« adresse » ou « adresse:port »), `gallery_unreachable`.
+- `GET /api/gallery/preview/{id}` → JPEG ; seulement l'`id` d'un ensemble trouvé (`gallery_expired` sinon).
+- `POST /api/projects/{id}/gallery {set, kinds?: [noms]}` : tâche `gallery`. Copie dans
+  `<projet>/telechargements/telescope-<objet>/` les fichiers qui n'y sont pas déjà, puis lit les photos comme
+  `POST folders`. Résultat : `{files, failed, folder, frames}`. Annulée ou coupée (`gallery_lost`), elle garde les
+  fichiers complets : la relancer copie la suite.
 
 ## Photos
 - `GET /api/projects/{id}/frames` →

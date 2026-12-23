@@ -9,7 +9,7 @@ ApplicationWindow {
     readonly property bool mobile: Qt.platform.os === "android" || Qt.platform.os === "ios"
     property bool leaving: false
     readonly property var pages: ({
-        home: homePage, capture: capturePage, archives: archivesPage, sort: sortPage,
+        home: homePage, capture: capturePage, archives: archivesPage, gallery: galleryPage, sort: sortPage,
         stack: stackPage, develop: developPage, share: sharePage
     })
 
@@ -141,7 +141,7 @@ ApplicationWindow {
                 function onStartedChanged() { page.show() }
             }
             function show() {
-                const alone = ["home", "capture", "archives"].includes(Store.step)
+                const alone = ["home", "capture", "archives", "gallery"].includes(Store.step)
                 sourceComponent = null
                 sourceComponent = alone || Store.project ? window.pages[Store.step] : needPage
                 Ui.announce(window.title)
@@ -168,6 +168,7 @@ ApplicationWindow {
     Component { id: homePage; HomePage { } }
     Component { id: capturePage; CapturePage { } }
     Component { id: archivesPage; ArchivesPage { } }
+    Component { id: galleryPage; GalleryPage { } }
     Component { id: sortPage; SortPage { } }
     Component { id: stackPage; StackPage { } }
     Component { id: developPage; DevelopPage { } }
@@ -221,7 +222,7 @@ ApplicationWindow {
             if (job.state === "error")
                 Ui.toast(Net.errorText(job.error), { error: true })
             if (job.state === "cancelled")
-                Ui.toast(Tr.t(job.kind === "archives" ? "archive.cancelled" : "job.cancelled"))
+                Ui.toast(Tr.t({ archives: "archive.cancelled", gallery: "gallery.cancelled" }[job.kind] ?? "job.cancelled"))
         }
     }
     DropArea { // déposer une recette ou une image AstroCraft n'importe où l'ouvre

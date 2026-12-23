@@ -6,7 +6,7 @@ Qt Quick (6.9 ou plus), pour Linux, Windows, macOS, Android et iOS. Modules LGPL
   Python) et `EngineBackend` (moteur Rust dans le même processus, `rust/bridge`). `Courier` fait les calculs hors du
   fil de l'interface : une fonction JavaScript ne doit jamais quitter ce fil.
 - `qml/base/` : composants (boutons, textes, dialogues, image à zoom). `qml/logic/` : état et règles, sans dessin.
-- `qml/shell/` : fenêtre, barres, réglages. Puis un dossier par écran : `home`, `capture`, `archives`, `sort`,
+- `qml/shell/` : fenêtre, barres, réglages. Puis un dossier par écran : `home`, `capture`, `archives`, `gallery`, `sort`,
   `stack`, `develop`, `share`.
 - `formats/formats.json` : unités, dates et pluriels par langue. Les textes viennent de `astrocraft/web/locales`.
 - `tests/` : logique, fils de calcul, et `shots`, qui rejoue un scénario et prend des captures d'écran.

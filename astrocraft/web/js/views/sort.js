@@ -5,6 +5,7 @@ import { button, details, dialog, empty, h, icon, iconButton, link, primary, pro
 import { S, cancelJob, go, jobRunning, loadFrames, patchProject, projectPath, setProject } from '../state.js';
 import { addFolder, isAutoNamed, pickFolder } from './home.js';
 
+const READING = ['scan', 'archives', 'gallery']; // tâches qui apportent des photos
 let root = null;
 let tiles = new Map(); // id -> {el, frame}
 let ui = {};
@@ -19,10 +20,11 @@ export function render(el) {
   ui = {};
   const p = S.project;
   if (lastProject !== p.id) { lastProject = p.id; only = false; folded = true; }
-  if (jobRunning('scan') || jobRunning('archives')) return scanning();
+  if (READING.some(jobRunning)) return scanning();
   if (!p.counts.light && !p.counts.stacked && !p.wanted) {
     el.append(empty(t('sort.empty.title'), p.folders.length ? t('sort.empty.none') : t('sort.empty.text'),
-      h('div.actions', primary([icon('folder'), t('sort.addfolder')], add), ignored(),
+      h('div.actions', p.folders.length > 0 && folderNames(p), primary([icon('folder'), t('sort.addfolder')], add), ignored(),
+        button([icon('download', 18), t('sort.gallery')], () => go('gallery')),
         button([icon('archive', 18), t('sort.archives')], () => go('archives')), button(t('sort.empty.capture'), () => go('capture')))));
     return undefined;
   }
@@ -50,12 +52,20 @@ export const leave = () => { root = null; viewer?.close(); viewer = null; };
 export function update(what, job) {
   if (!root) return;
   if (what === 'project' && ui.title) summary();
-  if (what === 'job' && ['scan', 'archives'].includes(S.job.kind)) ui.scan ? tellScan() : redraw();
-  if (what === 'jobdone' && ['scan', 'archives'].includes(job?.kind)) {
+  if (what === 'job' && READING.includes(S.job.kind)) ui.scan ? tellScan() : redraw();
+  if (what === 'jobdone' && READING.includes(job?.kind)) {
     redraw();
-    if (job.result?.failed) toast(tn('archive.failed', job.result.failed));
+    if (job.kind === 'gallery') copied(job);
+    else if (job.result?.failed) toast(tn('archive.failed', job.result.failed));
     if (isAutoNamed(S.project.id)) nameFromObject();
   }
+}
+/** Copie finie, ou arrêtée en route : les photos déjà reçues sont alors lues quand même. */
+function copied({ state, project, result }) {
+  if (project !== S.project.id) return;
+  if (state !== 'done') { addFolder(null); return; }
+  toast(tn('gallery.done', result.files, { folder: result.folder }));
+  if (result.failed) toast(tn('gallery.failed', result.failed));
 }
 function redraw() {
   const el = root;
@@ -65,10 +75,13 @@ function redraw() {
 
 const add = () => pickFolder(addFolder);
 
+/** Une copie peut n'avoir apporté que des vidéos : dire où elles sont. */
+const folderNames = (p) => h('ul.folder-list', p.folders.map((f) => h('li', icon('folder', 17), h('bdi', { title: f }, f))));
+
 // --------------------------------------------------------------- lecture des photos
 
 function scanning() {
-  const title = S.job.kind === 'archives' ? t('archive.downloading') : t('sort.scanning');
+  const title = t({ archives: 'archive.downloading', gallery: 'gallery.copying' }[S.job.kind] || 'sort.scanning');
   ui.scan = progress(S.job.progress, title);
   ui.scanText = h('p.muted');
   root.append(h('div.empty', h('h1', title), ui.scan, ui.scanText, button(t('common.cancel'), cancelJob)));
@@ -134,6 +147,7 @@ function sources() {
         h('ul.folder-list', p.folders.map((f) => h('li', icon('folder', 17), h('bdi', { title: f }, f),
           iconButton('close', t('sort.removefolder', { path: f }), () => removeFolder(f))))),
         h('div.actions', button([icon('plus', 17), t('sort.addfolder')], add),
+          button([icon('download', 17), t('sort.gallery')], () => go('gallery')),
           button([icon('archive', 17), t('sort.archives')], () => go('archives')),
           p.folders.length > 0 && link(t('sort.rescan'), () => addFolder(null))), credits())));
 }

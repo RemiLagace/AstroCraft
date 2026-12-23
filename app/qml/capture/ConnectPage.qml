@@ -57,6 +57,13 @@ Empty {
         Layout.fillWidth: true
         Txt { text: Tr.t("connect.what.text"); kind: Txt.Muted; Layout.fillWidth: true }
     }
+    Btn {
+        visible: page.driver === "alpaca"
+        glyph: "download"
+        text: Tr.t("home.gallery")
+        Layout.alignment: Qt.AlignHCenter
+        onClicked: Store.go("gallery")
+    }
     Txt {
         text: Tr.t("connect.or")
         color: Theme.muted

@@ -82,6 +82,7 @@ Disclosure {
                 spacing: 10
                 Layout.fillWidth: true
                 Btn { small: true; glyph: "plus"; text: Tr.t("sort.addfolder"); onClicked: sources.add() }
+                Btn { small: true; glyph: "download"; text: Tr.t("sort.gallery"); onClicked: Store.go("gallery") }
                 Btn { small: true; glyph: "archive"; text: Tr.t("sort.archives"); onClicked: Store.go("archives") }
                 LinkBtn {
                     visible: (sources.project?.folders ?? []).length > 0
