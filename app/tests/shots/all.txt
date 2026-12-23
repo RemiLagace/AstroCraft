@@ -31,6 +31,10 @@ click Fond du ciel
 click Auto
 wait 300
 shot auto
+click Essayer « Douce »
+wait 200
+click Auto
+wait 300
 click Sur mesure
 drag 520 380 560 400
 key Ctrl+Z

@@ -116,6 +116,7 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 0; bord
 .panel { background: var(--panel); border-radius: var(--radius); padding: 18px 20px; display: grid; gap: 12px; justify-items: start; }
 .note { display: flex; gap: 10px; align-items: flex-start; color: var(--muted); font-size: 14px; }
 .note .icon { margin-top: 1px; color: var(--accent); }
+.note-links { display: flex; flex-wrap: wrap; gap: 0 18px; }
 .facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; font-size: 14px; }
 .facts dt { color: var(--muted); }
 .facts dd { font-variant-numeric: tabular-nums; }

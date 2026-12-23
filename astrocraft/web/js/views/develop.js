@@ -625,7 +625,8 @@ function protect() {
 }
 
 function doubtNote() {
-  ui.doubt = h('p.note', { hidden: true }, icon('warn', 18), h('span', t('develop.auto.doubt'), ' ', link(t('develop.auto.circle'), protect)));
+  ui.doubt = h('div.note', { hidden: true }, icon('warn', 18), h('div', t('develop.auto.doubt'), h('div.note-links',
+    link(t('develop.auto.circle'), protect), link(t('develop.auto.gentle'), () => change('gradient', 1)))));
   return ui.doubt;
 }
 
