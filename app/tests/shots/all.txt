@@ -1,0 +1,51 @@
+# Ouvre chaque écran avec le moteur factice, en grand puis en format téléphone : aucun avertissement permis.
+size 1400 900
+until Store.projects !== null
+shot accueil
+click J’ai déjà des photos
+wait 300
+shot dossiers
+key Escape
+wait 200
+click Essai
+until Store.project !== null
+wait 600
+shot embellir
+click Palette
+click Mon mélange
+wait 300
+click Cadrage
+click 16:9
+drag 500 400 540 420
+click Fond du ciel
+click Sur mesure
+drag 520 380 560 400
+key Ctrl+Z
+eval Store.go("sort")
+wait 400
+shot trier
+eval Store.go("stack")
+wait 400
+shot empiler
+eval Store.go("share")
+wait 400
+click Fond d’écran
+shot partager
+eval Store.go("capture")
+wait 200
+shot capturer
+eval Store.go("archives")
+wait 200
+eval Store.saveSettings({night: true, language: "en"})
+size 400 860
+eval Store.go("develop")
+wait 600
+shot embellir-debout
+size 860 400
+wait 300
+shot embellir-couche
+eval Store.go("sort")
+wait 300
+eval Store.go("home")
+wait 300
+shot accueil-couche

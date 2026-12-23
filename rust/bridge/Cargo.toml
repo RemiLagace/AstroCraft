@@ -1,0 +1,18 @@
+[package]
+name = "astrocraft-bridge"
+description = "Moteur vu de l'interface : les routes de docs/API.md, sans réseau"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "astrocraft_engine"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+astrocraft-core.workspace = true
+astrocraft-archives.workspace = true
+astrocraft-develop.workspace = true
+astrocraft-rig.workspace = true
+base64 = "0.22"

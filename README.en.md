@@ -43,6 +43,19 @@ it; the macOS version it needs is shown when it is made. It is not signed by a d
 another Mac, you must allow it once in System Settings → Privacy & Security. The app has no Dock icon:
 everything happens in the browser.
 
+### Native app, no browser (in progress)
+
+A new version, in `app/` and `rust/`, needs neither Python nor a browser. On Android, the phone does everything by
+itself, outdoors, with no computer or Internet: sort, stack, enhance, export. It has not been tried on a real phone yet.
+To build it: [app/README.md](app/README.md) (in French).
+
+`sh packaging/linux/build-qt.sh` makes `dist/AstroCraft-qt-….AppImage`, a single file for 64-bit (x86) Linux: Ubuntu 22.04,
+Debian 12, Fedora 35 or later. You need podman or docker, and Qt.
+
+`sh packaging/android/build.sh` makes `dist/AstroCraft-…-android-arm64_v8a.apk` (Android 9 or later). Copy this file to
+the phone, open it and allow the installation. Projects are kept inside the app: uninstalling it deletes them. Save a
+copy of your images first.
+
 ## What it does
 
 - **Sort**: recognises photos, darks, flats and bias frames; spots blurred, cloudy or shaken photos.
@@ -69,6 +82,9 @@ everything happens in the browser.
 | Photos from Seestar S50 and S30 Pro, Dwarf mini, Stellina, ASIAIR + ASI533, mono cameras | Tried with real public files |
 | Alpaca and INDI control | Official simulators. On real hardware, a single Seestar S50 Pro: connection, test photos, filters and focus; **pointing and a session under the sky have never been tried** |
 | Windows | Tests and program tried on one computer only (Windows 11, virtual machine), with real photos from mono cameras; no telescope |
+| Native app, Linux | From the photo folder to the export, with real photos; simulated telescope only. AppImage: opened on Ubuntu 22.04 and Debian 12 in containers, and under Wayland |
+| Native app, Android | Emulator only (Android 10, 4 GB): from the photo folder to the export. No real phone, so its speed is unknown |
+| Native app, Windows, macOS, iOS | Never built |
 | macOS | Tests and app tried on one Mac only (Apple silicon, macOS 27), with real photos from mono cameras; no telescope, no Intel Mac |
 
 The first time you use a real telescope, stay beside it and keep the stop button within reach.

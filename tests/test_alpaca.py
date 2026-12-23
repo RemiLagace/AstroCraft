@@ -42,6 +42,7 @@ class FakeScope:
         self.exposure, self.names, self.gain = None, ["L", "Ha"], 0
         self.label, self.server_name = "Faux", "Faux Seestar"
         self.focusing = False
+        self.lost, self.mute = 0, False  # ordres à la monture perdus en route ; monture muette
         # Valeur = 1000·x + y : toute erreur d'axe se voit
         x, y = np.meshgrid(np.arange(WIDTH), np.arange(HEIGHT), indexing="ij")
         self.image = (1000 * x + y).astype(np.int32)
@@ -169,6 +170,12 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     _, _, kind, number, member = parts
                     assert number == "0"
+                    if kind == "telescope" and (scope.mute or (
+                            self.command == "PUT" and scope.lost > 0)):
+                        scope.lost -= not scope.mute
+                        scope.calls.append(f"perdu {member}")
+                        self.close_connection = True
+                        return None  # Wi-Fi coupé : ni effet, ni réponse
                     if self.command == "PUT":
                         scope.calls.append(member)
                         scope.put(kind, member, p)
@@ -362,6 +369,81 @@ def test_stop_and_lost_server(serve, rig):
     assert s["error"]["code"] == "rig_connection_lost"
 
 
+@pytest.fixture
+def hurried(monkeypatch):
+    monkeypatch.setattr(manager_module, "SETTLE", 0.1)
+    monkeypatch.setattr(manager_module, "WARN", 0.4)
+
+
+def pointing(serve, rig):
+    """Un télescope en plein pointage, long."""
+    scope, port = serve()
+    scope.slew_time = 60
+    rig.connect("alpaca", "127.0.0.1", port)
+    rig.goto("Sh2-124")
+    wait(rig, lambda s: scope.goal)
+    return scope
+
+
+def test_ordre_d_arret_perdu_puis_repete(serve, rig, hurried):
+    """Deux arrêts (le nôtre et celui du pointage interrompu) se perdent : le suivant arrive."""
+    scope = pointing(serve, rig)
+    scope.lost = 6
+    rig.stop()
+    wait(rig, lambda s: scope.goal is None and not scope.tracking, 4)
+    assert scope.lost == 0
+    s = wait(rig, lambda s: idle(s) and not s["mount"]["slewing"])
+    rig._stopping.thread.join(2)
+    assert not rig._stopping.thread.is_alive() and rig.status()["error"] is None, s
+    # Une fois l'arrêt confirmé, plus aucun ordre : la monture peut être relancée à la raquette
+    scope.calls.clear()
+    scope.tracking = True
+    time.sleep(0.5)
+    assert scope.tracking and not {"abortslew", "tracking"} & set(scope.calls)
+
+
+def test_arret_non_confirme(serve, rig, hurried):
+    """L'utilisateur le sait vite, et l'avertissement disparaît quand la monture répond enfin."""
+    scope = pointing(serve, rig)
+    scope.mute = True
+    rig.stop()
+    s = wait(rig, lambda s: s["error"] and idle(s))
+    assert s["error"] == {"code": "stop_unconfirmed", "params": {}} and scope.goal
+    scope.mute = False
+    wait(rig, lambda s: s["error"] is None)
+    assert scope.goal is None and not scope.tracking
+
+
+def test_un_nouveau_pointage_n_est_pas_arrete(serve, rig, hurried):
+    scope = pointing(serve, rig)
+    scope.mute = True
+    rig.stop()
+    wait(rig, idle)
+    scope.mute, scope.slew_time = False, 0.3
+    rig.goto("Sh2-124")
+    s = wait(rig, idle)
+    time.sleep(0.4)
+    assert s["error"] is None and scope.tracking and scope.goal is None
+
+
+def test_debrancher_attend_l_arret(serve, rig, hurried):
+    scope = pointing(serve, rig)
+    scope.lost = 6
+    rig.disconnect()
+    assert scope.goal is None and not scope.tracking and not scope.connected
+
+
+def test_l_arret_repete_ne_coupe_pas_une_photo(serve, rig, hurried):
+    scope = pointing(serve, rig)
+    scope.lost = 8
+    rig.stop()
+    wait(rig, idle)
+    rig.take_shot(60)
+    wait(rig, lambda s: scope.exposure)
+    wait(rig, lambda s: scope.goal is None and not scope.tracking)
+    assert scope.exposure and rig.status()["activity"] == "shot"
+
+
 def test_perte_vue_vite_si_les_refus_sont_lents(serve, rig, monkeypatch):
     """Windows met deux secondes à refuser une connexion : la perte ne doit pas attendre autant
     de refus qu'ailleurs."""
@@ -422,6 +504,7 @@ def test_discovery(serve, rig, monkeypatch, server_name, shown):
 
 def test_watchdog(serve, rig, monkeypatch):
     monkeypatch.setattr(manager_module, "WATCH", 0.05)
+    monkeypatch.setattr(manager_module, "SETTLE", 0.05)
     scope, port = serve()
     scope.alignment = 2  # équatoriale allemande
     rig.settings.update(place(-0.2))
@@ -435,6 +518,7 @@ def test_watchdog(serve, rig, monkeypatch):
     offset[0] = 0.5 * 3600
     s = wait(rig, lambda s: s["error"] and not s["activity"])
     assert s["error"]["code"] == "meridian_reached" and not scope.tracking
+    rig._stopping.thread.join(2)
     offset[0] = 0
     scope.tracking = True  # relancé à la raquette, puis la cible descend
     time.sleep(0.7)  # après une alerte, il laisse la monture tranquille un moment

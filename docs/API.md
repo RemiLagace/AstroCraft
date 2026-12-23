@@ -8,6 +8,13 @@ Clé de traduction : `err.<code>`, avec `{need}` et `{free}` remplacés.
 Toute requête autre que GET exige `Content-Type: application/json` (sauf `/api/recipes/open`,
 qui reçoit le fichier brut avec `application/octet-stream`).
 
+## Sans réseau : le moteur Rust
+L'application native appelle les mêmes routes dans le programme lui-même (`rust/bridge/include/astrocraft.h`) :
+`ac_start(home, locales)` une fois, puis `ac_request("GET", "/api/projects", corps, taille)` autant de fois à la
+fois qu'on veut, hors du fil de l'interface ; `ac_free` rend chaque réponse, `ac_stop` annule la tâche et débranche
+le télescope. Statut, type et en-têtes sont les mêmes. Différences : pas de `/api/presence` ni de `/api/quit` (la
+fenêtre se ferme), `quit` et `auto_quit` valent `false` dans `/api/info`, et un champ refusé donne 400 au lieu de 422.
+
 ## Général
 - `GET /api/info` → `{version, commit, locales: [{code, name}], home, quit}` ; `commit` = commit git de l'exécutable (`-dirty` : dossier modifié), `null` si inconnu ; `quit` = le bouton Quitter est possible ; `name` = clé `language.name` du fichier.
 - `GET /api/presence` : flux d'événements vide, gardé ouvert par la page. Lancé avec son navigateur, AstroCraft
@@ -161,6 +168,9 @@ et `optics` (0..100, netteté optique : étape LOURDE, un changement rend `heavy
 - `GET /api/targets?at=now` → `[{id, name: {fr, en}, kind, ra, dec, size, filters: "narrow"|"broad", difficulty: 1..3,
   altitude, best: "HH:MM"|null, best_altitude, visible}]`, meilleures d'abord ; `altitude` null si le lieu n'est pas réglé.
 - `POST /api/rig/goto {target}` ou `{ra, dec}` (degrés J2000) ; `POST /api/rig/stop` : arrête TOUT mouvement et pose.
+  L'ordre est ensuite vérifié auprès de la monture elle-même, et répété tant qu'elle bouge, suit ou ne répond pas
+  (toutes les secondes, 30 s au plus). `error` vaut `stop_unconfirmed` après 5 s sans confirmation, puis s'efface si elle
+  arrive. Un nouveau pointage met fin à la répétition. Même chose après un arrêt du chien de garde ou de fin de séance.
 - `POST /api/rig/park`, `POST /api/rig/unpark`, `POST /api/rig/focus {steps}` (relatif).
 - `POST /api/rig/shot {exposure, filter?}` : photo d'essai ; `GET /api/rig/shot.jpg?n=` → dernier cliché.
 - `POST /api/rig/session {project, target, plan: [{filter, exposure, count}]}` : lance la séance ;

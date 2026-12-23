@@ -1,0 +1,116 @@
+# Interface native d'AstroCraft (Qt Quick) : Linux, Windows, macOS, Android et iOS.
+cmake_minimum_required(VERSION 3.22)
+project(AstroCraft VERSION 0.1.0 LANGUAGES C CXX)
+
+option(ASTROCRAFT_ENGINE "Intégrer le moteur Rust au lieu de parler au serveur Python" OFF)
+option(ASTROCRAFT_ENGINE_FAKE "Remplacer le moteur Rust par le petit moteur factice des tests" OFF)
+
+set(ASTROCRAFT_SANITIZE "" CACHE STRING "Vérificateur du compilateur pour les tests : address ou thread")
+if(ASTROCRAFT_SANITIZE)
+    add_compile_options(-fsanitize=${ASTROCRAFT_SANITIZE} -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=${ASTROCRAFT_SANITIZE})
+endif()
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+find_package(Qt6 6.9 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 QuickDialogs2 QuickShapes Svg)
+qt_standard_project_setup(REQUIRES 6.8)
+
+set(WEB ${CMAKE_CURRENT_SOURCE_DIR}/../astrocraft/web)
+set(ENGINE_HEADERS ${CMAKE_CURRENT_SOURCE_DIR}/../rust/bridge/include)
+
+function(astrocraft_warnings target)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4)
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wshadow -Wno-missing-field-initializers)
+    endif()
+    target_compile_definitions(${target} PRIVATE QT_NO_CAST_TO_ASCII QT_DEPRECATED_WARNINGS)
+endfunction()
+
+# ---------------------------------------------------------------- interface
+
+file(GLOB_RECURSE QML_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS qml/*.qml qml/*.js)
+foreach(file IN LISTS QML_FILES)
+    file(STRINGS ${file} singleton REGEX "^pragma Singleton")
+    if(singleton)
+        set_source_files_properties(${file} PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+    endif()
+endforeach()
+
+qt_add_library(astrocraftui STATIC)
+qt_add_qml_module(astrocraftui
+    URI AstroCraft
+    OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/qml/AstroCraft
+    QML_FILES ${QML_FILES}
+    SOURCES
+        src/api.cpp src/api.h
+        src/backend.cpp src/backend.h
+        src/courier.cpp src/courier.h
+        src/device.cpp src/device.h
+        src/glyph.cpp src/glyph.h
+        src/httpbackend.cpp src/httpbackend.h
+        src/latestimage.cpp src/latestimage.h
+        src/picture.cpp src/picture.h
+        src/texts.cpp src/texts.h
+        src/truewheel.cpp src/truewheel.h
+)
+target_include_directories(astrocraftui PUBLIC src)
+target_link_libraries(astrocraftui PUBLIC Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
+astrocraft_warnings(astrocraftui)
+
+# Les textes et l'icône viennent de l'interface web : aucune copie dans le dépôt
+file(GLOB LOCALES CONFIGURE_DEPENDS ${WEB}/locales/*.json)
+qt_add_resources(astrocraftui locales PREFIX / BASE ${WEB} FILES ${LOCALES} ${WEB}/icon.svg)
+qt_add_resources(astrocraftui formats PREFIX / BASE formats FILES formats/formats.json)
+
+# ---------------------------------------------------------------- moteur
+
+include(cmake/Engine.cmake)
+
+# ---------------------------------------------------------------- programme
+
+qt_add_executable(astrocraft WIN32 MACOSX_BUNDLE src/main.cpp)
+target_link_libraries(astrocraft PRIVATE astrocraftui astrocraftuiplugin)
+astrocraft_warnings(astrocraft)
+if(ASTROCRAFT_ENGINE)
+    target_link_libraries(astrocraft PRIVATE enginebackend)
+    target_compile_definitions(astrocraft PRIVATE ASTROCRAFT_ENGINE)
+endif()
+
+set_target_properties(astrocraft PROPERTIES
+    QT_ANDROID_PACKAGE_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/android
+    QT_ANDROID_PACKAGE_NAME org.astrocraft.app
+    QT_ANDROID_APP_NAME AstroCraft
+    QT_ANDROID_MIN_SDK_VERSION 28
+    QT_ANDROID_TARGET_SDK_VERSION 36
+    QT_ANDROID_VERSION_NAME ${PROJECT_VERSION}
+    QT_ANDROID_VERSION_CODE 1
+    MACOSX_BUNDLE_GUI_IDENTIFIER org.astrocraft.app
+    MACOSX_BUNDLE_BUNDLE_NAME AstroCraft
+    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
+    MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
+)
+if(IOS)
+    set_target_properties(astrocraft PROPERTIES
+        MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist.in)
+endif()
+
+if(NOT ANDROID) # un APK se construit avec la cible `apk`
+    install(TARGETS astrocraft BUNDLE DESTINATION . RUNTIME DESTINATION bin)
+# Copie Qt et ses modules à côté du programme : il fonctionne alors sans Qt installé
+if(NOT ANDROID AND NOT IOS)
+    set(QT_DEPLOY_LIB_DIR lib) # « lib64 » sur certains systèmes, sinon
+    qt_generate_deploy_qml_app_script(TARGET astrocraft OUTPUT_SCRIPT deploy NO_UNSUPPORTED_PLATFORM_ERROR NO_TRANSLATIONS)
+    install(SCRIPT ${deploy})
+endif()
+endif()
+
+# ---------------------------------------------------------------- tests
+
+include(CTest)
+if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
+    add_subdirectory(tests)
+endif()

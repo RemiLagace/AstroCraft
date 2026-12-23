@@ -1,0 +1,20 @@
+[package]
+name = "astrocraft-archives"
+description = "Images des archives publiques"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+astrocraft-core.workspace = true
+serde_json.workspace = true
+flate2 = "1"
+fs4 = "0.13"
+regex-lite = "0.1"
+sha2 = "0.10"
+unicode-normalization = "0.1"
+zune-jpeg = "0.5"
+# Chiffrement par « ring » et certificats inclus : ni OpenSSL, ni cmake, même pour Android et iOS
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

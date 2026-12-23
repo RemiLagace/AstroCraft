@@ -1,0 +1,53 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Layouts
+import "../logic/zones.js" as Zones
+
+// Fond du ciel : force de la correction, et cercles à protéger si elle est « sur mesure ».
+ColumnLayout {
+    id: panel
+    property var limits: [0, 4, 1]
+    readonly property int zones: Recipe.value.zones.length
+    spacing: 8
+
+    Txt { text: Tr.t("param.gradient"); kind: Txt.Strong; Layout.fillWidth: true }
+    Choice {
+        label: Tr.t("param.gradient")
+        options: Array.from({ length: panel.limits[1] - panel.limits[0] + 1 }, (_, i) => panel.limits[0] + i).map(v => ({ value: v, label: Tr.t("gradient." + v) }))
+        value: Recipe.value.gradient
+        Layout.fillWidth: true
+        onChosen: value => Dev.setGradient(value)
+    }
+    Txt { text: Tr.t("param.gradient.help"); kind: Txt.Small; Layout.fillWidth: true }
+
+    ColumnLayout {
+        visible: Dev.circling
+        spacing: 4
+        Layout.fillWidth: true
+        Layout.topMargin: 10
+
+        Txt { text: Tr.t("param.zones"); kind: Txt.H3; Layout.fillWidth: true }
+        Txt { text: Tr.t("param.zones.help"); kind: Txt.Small; Layout.fillWidth: true }
+        Repeater {
+            model: panel.zones
+            RowLayout {
+                id: row
+                required property int index
+                Layout.fillWidth: true
+                Txt { text: Tr.t("zones.circle", { i: row.index + 1 }); Layout.fillWidth: true }
+                LinkBtn {
+                    text: Tr.t("zones.remove")
+                    Accessible.name: Tr.t("zones.remove.label", { i: row.index + 1 })
+                    onClicked: Dev.removeZone(row.index)
+                }
+            }
+        }
+        Btn {
+            visible: panel.zones < Zones.MAX
+            small: true
+            glyph: "plus"
+            text: Tr.t("zones.add")
+            onClicked: Dev.addZone()
+        }
+    }
+}

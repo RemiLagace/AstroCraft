@@ -251,7 +251,7 @@ def coordinates(text: str) -> tuple[float, float] | None:
         sign = found[2]
     else:
         part = r"(\d{1,3})[\s:hd°]+(\d{1,2})[\s:m'′]+(\d{1,2}(?:\.\d+)?)[s\"″]?"
-        found = re.fullmatch(rf"{part}[\s,;]+([+-−]?)\s*{part}", text)
+        found = re.fullmatch(rf"{part}[\s,;]+([+−-]?)\s*{part}", text)
         if not found:
             return None
         g = found.groups()

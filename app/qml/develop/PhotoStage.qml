@@ -1,0 +1,78 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+// L'image, avec ce qui se pose dessus : cadre, cercles, repère de loupe, outils.
+Rectangle {
+    id: stage
+    color: "#000000"
+    clip: true
+
+    ZoomView {
+        id: view
+        anchors.fill: parent
+        inset: Dev.cropping ? (Theme.compact ? 24 : 18) : 0
+        bottomInset: Dev.cropping ? 66 : 0
+        tapZoom: false
+        image: Dev.comparing && Dev.beforeReady ? Dev.before.image : Dev.preview.image
+        alt: Tr.t("develop.image.alt", { name: Store.project?.name ?? "" })
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Graphic
+        Accessible.name: alt
+        Accessible.description: Tr.t("develop.image.help")
+        onTapped: (x, y) => {
+            forceActiveFocus()
+            Dev.openLoupe(x, y)
+        }
+        Keys.onPressed: event => {
+            const d = { [Qt.Key_Left]: [-1, 0], [Qt.Key_Right]: [1, 0], [Qt.Key_Up]: [0, -1], [Qt.Key_Down]: [0, 1] }[event.key]
+            event.accepted = true
+            if (d && Dev.loupe)
+                Dev.openLoupe(Dev.loupe.x + d[0] * 0.04, Dev.loupe.y + d[1] * 0.04)
+            else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !Dev.loupe)
+                Dev.openLoupe(0.5, 0.5)
+            else if (event.key === Qt.Key_Plus || event.key === Qt.Key_Equal)
+                view.zoomTo(view.zoom * 1.25, view.width / 2, view.height / 2)
+            else if (event.key === Qt.Key_Minus)
+                view.zoomTo(view.zoom / 1.25, view.width / 2, view.height / 2)
+            else
+                event.accepted = false
+        }
+
+        Rectangle { // repère de la loupe
+            visible: Dev.loupe !== null && !Dev.cropping
+            x: (Dev.loupe?.x ?? 0) * parent.width - 13
+            y: (Dev.loupe?.y ?? 0) * parent.height - 13
+            width: 26
+            height: 26
+            radius: 13
+            color: "transparent"
+            border { width: 2; color: Theme.accent }
+        }
+        CropOverlay {
+            visible: Dev.cropping && !Dev.comparing && view.ready
+            anchors.fill: parent
+        }
+        ZonesOverlay {
+            visible: Dev.circling && !Dev.comparing && view.ready
+            anchors.fill: parent
+        }
+    }
+    FocusRing { shown: view.activeFocus && Dev.loupe === null; gap: -2; radius: 0 }
+    Binding { target: Crop; property: "image"; value: view.whole }
+
+    BusyLine {
+        width: parent.width
+        busy: Dev.preview.busy
+    }
+    ViewNote {
+        anchors { top: parent.top; topMargin: 12; horizontalCenter: parent.horizontalCenter }
+        most: parent.width - 24
+    }
+    PhotoTools {
+        anchors { left: parent.left; bottom: parent.bottom; margins: Theme.compact ? 6 : 12 }
+    }
+    Loupe {
+        visible: Dev.loupe !== null && !Dev.cropping
+        room: Qt.size(stage.width, stage.height)
+    }
+}

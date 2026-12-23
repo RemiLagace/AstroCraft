@@ -1,0 +1,35 @@
+// Ce que seul un téléphone demande : lire les photos, et rester éveillé.
+#pragma once
+
+#include <QObject>
+#include <QtQmlIntegration>
+
+class Device : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+    /// Vrai si l'application a le droit de lire les photos de l'appareil. Toujours vrai sur un ordinateur.
+    Q_PROPERTY(bool canRead READ canRead NOTIFY canReadChanged)
+    /// Faux sur Android 10 et moins : la fenêtre s'arrête déjà aux barres du système.
+    Q_PROPERTY(bool behindBars READ behindBars CONSTANT)
+    /// Garde l'écran allumé : Android arrête les calculs d'une application qui n'est plus visible.
+    Q_PROPERTY(bool awake READ awake WRITE setAwake NOTIFY awakeChanged)
+public:
+    explicit Device(QObject *parent = nullptr);
+
+    bool canRead() const { return m_canRead; }
+    bool behindBars() const;
+    bool awake() const { return m_awake; }
+    void setAwake(bool awake);
+    /// Ouvre la question du système. La réponse change `canRead`.
+    Q_INVOKABLE void askToRead();
+
+signals:
+    void canReadChanged();
+    void awakeChanged();
+
+private:
+    void look();
+    bool m_canRead = true;
+    bool m_awake = false;
+};

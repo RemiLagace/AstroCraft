@@ -1,0 +1,56 @@
+import QtQuick
+import AstroCraft
+
+Project {
+    id: test
+    name: "Aperçu"
+    property int answers: 0
+
+    LatestImage { id: latest; onDone: test.answers++ }
+    LatestImage { id: broken; property int status: 0; onFailed: s => status = s }
+
+    function body(v) { return JSON.stringify({ recipe: { brightness: v } }) }
+
+    function test_seule_la_derniere_demande_compte() {
+        answers = 0
+        for (let v = 1; v <= 40; v++)
+            latest.ask("projects/essai/preview", body(v))
+        verify(latest.busy)
+        tryVerify(() => !latest.busy)
+        const sent = requests("/preview").map(r => r.body.recipe.brightness)
+        compare(sent, [1, 40]) // la première, déjà partie, puis la plus récente
+        compare(answers, 2)
+    }
+    function test_une_demande_identique_ne_part_pas() {
+        latest.forget()
+        latest.ask("projects/essai/preview", body(5))
+        tryVerify(() => !latest.busy)
+        latest.ask("projects/essai/preview", body(5))
+        verify(!latest.busy)
+        compare(requests("/preview").length, 1)
+    }
+    function test_une_erreur_ne_bloque_pas_la_suite() {
+        broken.ask("projects/essai/preview", body(-1))
+        tryCompare(broken, "status", 400)
+        verify(!broken.busy)
+        broken.ask("projects/essai/preview", body(8))
+        tryVerify(() => !broken.busy)
+        verify(Net.failure(0, "").code === "offline")
+    }
+    function test_les_entetes_donnent_taille_et_place() {
+        Dev.enter(false)
+        tryVerify(() => Dev.size !== null && !Dev.preview.busy)
+        compare(Dev.size, [3000, 2000])
+        compare(Dev.place.length, 7)
+        compare(Dev.stateOf("light"), "fresh")
+        compare(Dev.stateOf("tone"), "reused")
+        Dev.active = false
+    }
+    function test_le_cadre_ne_part_pas_pendant_le_recadrage() {
+        Recipe.edit({ crop_left: 12 })
+        Dev.node = "crop"
+        compare(JSON.parse(Dev.asked(Recipe.value)).recipe.crop_left, 0)
+        Dev.node = "light"
+        compare(JSON.parse(Dev.asked(Recipe.value)).recipe.crop_left, 12)
+    }
+}

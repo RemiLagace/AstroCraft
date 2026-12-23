@@ -44,6 +44,9 @@ RETRIES = 2  # poses ratées de suite tolérées : une nuit ne s'arrête pas pou
 MIN_FREE = 500_000_000  # octets à laisser sur le disque
 PREVIEW = 1600  # largeur maximale de l'aperçu
 WATCH = 5.0  # secondes entre deux regards du chien de garde
+# Ordre d'arrêt, en secondes : entre deux vérifications, avant d'avertir, avant d'abandonner
+SETTLE, WARN, GIVE_UP = 1.0, 5.0, 30.0
+MOVES = ("slew", "park", "unpark", "session")  # opérations qui font bouger la monture
 
 
 class _Activity:
@@ -54,6 +57,15 @@ class _Activity:
         self.thread: threading.Thread | None = None
 
 
+class _Stopping:
+    """Un ordre d'arrêt qu'on répète jusqu'à ce que la monture le confirme."""
+
+    def __init__(self):
+        self.cancel = threading.Event()
+        self.sure = threading.Event()  # la monture a dit qu'elle ne bouge plus
+        self.thread: threading.Thread | None = None
+
+
 class RigManager:
     def __init__(self, settings: Callable[[], dict]):
         self._settings = settings
@@ -61,6 +73,7 @@ class RigManager:
         self._driver: Driver | None = None
         self._connecting = False
         self._activity: _Activity | None = None
+        self._stopping: _Stopping | None = None
         self._error: dict | None = None
         self._session: dict | None = None
         self._exposing: tuple[float, float] | None = None  # (début, durée réelle)
@@ -196,6 +209,10 @@ class RigManager:
                 pass  # connexion déjà perdue
             if activity and activity.thread:
                 activity.thread.join(3)
+            if (stopping := self._stopping) and driver.alive:
+                stopping.sure.wait(6)  # une fois débranché, plus rien ne peut l'arrêter
+            if stopping:
+                stopping.cancel.set()
             driver.close()
             with self._lock:
                 if self._driver is driver:
@@ -219,14 +236,20 @@ class RigManager:
                 raise UserError("rig_busy")
             activity = self._activity = _Activity(kind)
             self._error = None
-            activity.thread = threading.Thread(target=self._run, args=(driver, activity, work),
-                                               name=f"rig-{kind}", daemon=True)
+            stopping = self._stopping if kind in MOVES else None
+            if stopping:
+                stopping.cancel.set()  # un nouveau mouvement est voulu : ne pas l'arrêter
+            activity.thread = threading.Thread(
+                target=self._run, args=(driver, activity, work, stopping), name=f"rig-{kind}",
+                daemon=True)
             activity.thread.start()
         return self.status()
 
-    def _run(self, driver, activity, work) -> None:
+    def _run(self, driver, activity, work, stopping=None) -> None:
         error = None
         try:
+            if stopping:
+                stopping.thread.join(10)  # son dernier ordre d'arrêt doit partir avant le nôtre
             work(driver, activity)
         except Stopped:
             pass
@@ -250,8 +273,59 @@ class RigManager:
                 activity.cancel.set()  # avant abort : l'opération ne pourra plus rien relancer
             self._pointed = None
         if driver and driver.alive:
-            driver.abort()
+            try:
+                driver.abort()
+            finally:
+                self._insist(driver)
         return self.status()
+
+    def _insist(self, driver: Driver) -> None:
+        """Vérifie que la monture s'est arrêtée, et répète l'ordre sinon.
+
+        Sur un Wi-Fi faible, l'ordre ou sa réponse peuvent se perdre.
+        """
+        if not driver.names()["mount"]:
+            return
+        with self._lock:
+            if self._stopping:
+                self._stopping.cancel.set()
+            mine = self._stopping = _Stopping()
+            mine.thread = threading.Thread(target=self._until_still, args=(driver, mine),
+                                           name="rig-stop", daemon=True)
+            mine.thread.start()
+
+    def _until_still(self, driver: Driver, mine: _Stopping) -> None:
+        def unsure(error) -> bool:
+            return bool(error) and error["code"] == "stop_unconfirmed"
+
+        began, calm, before, pause = time.monotonic(), 0, None, 0.2
+        while not mine.cancel.wait(pause) and self._driver is driver:
+            pause, waited = SETTLE, time.monotonic() - began
+            try:
+                still = driver.still()
+                if still:
+                    calm += 1  # deux fois : un mouvement arrêté peut rétablir le suivi
+                    mine.sure.set()
+                    if calm == 2:
+                        break
+                elif still is False or not calm:
+                    calm = 0
+                    mine.sure.clear()
+                    if waited < GIVE_UP and not mine.cancel.is_set():
+                        log.warning("arrêt non confirmé : on répète l'ordre")
+                        driver.stop_mount()
+            except Exception as e:
+                log.warning("arrêt non confirmé : %s", e)
+            with self._lock:
+                if waited >= WARN and not calm and not mine.cancel.is_set() and not unsure(
+                        self._error):
+                    before = self._error
+                    self._error = {"code": "stop_unconfirmed", "params": {}}
+            if waited >= GIVE_UP:
+                return
+        with self._lock:
+            if calm and unsure(self._error):
+                self._error = before
 
     # --- sécurité
 
@@ -328,6 +402,7 @@ class RigManager:
     def _halt_tracking(self, driver: Driver, danger: UserError) -> None:
         def work(driver, activity):
             driver.stop_tracking()
+            self._insist(driver)
             with self._lock:
                 self._pointed = None
             raise danger  # affiché par status().error
@@ -339,6 +414,7 @@ class RigManager:
                 kind = self._activity.kind if self._activity else None
             if kind in (None, "shot", "focus"):
                 driver.stop_tracking()
+                self._insist(driver)
                 with self._lock:
                     self._pointed, self._error = None, danger.as_dict()
 
@@ -578,6 +654,7 @@ class RigManager:
                 driver.stop_tracking()
             except UserError:
                 pass
+            self._insist(driver)
             with self._lock:
                 self._pointed = None
         with self._lock:

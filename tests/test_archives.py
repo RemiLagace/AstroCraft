@@ -133,6 +133,13 @@ def client():
 
 # --------------------------------------------------------------- position
 
+def test_declinaison_sans_signe():
+    """« 47:11:43 » sans signe donnait 7 degrés : son premier chiffre passait pour un signe."""
+    assert archives.resolve("13:29:52 47:11:43")["dec"] == pytest.approx(47.1953, abs=1e-3)
+    assert archives.resolve("05:35:17 -05:23:28")["dec"] == pytest.approx(-5.3911, abs=1e-3)
+    assert archives.resolve("05:35:17 −05:23:28")["dec"] == pytest.approx(-5.3911, abs=1e-3)
+
+
 def test_nom_ou_coordonnees(network):
     assert archives.resolve("m 51")["name"] == "M51"
     assert archives.resolve("Nébuleuse de l’Aigle")["name"] == "M16"

@@ -54,6 +54,16 @@ class Driver:
     def stop_tracking(self) -> None:
         raise NotImplementedError
 
+    def stop_mount(self) -> None:
+        """Répète l'arrêt, pour la monture seulement : la caméra peut déjà servir à autre chose."""
+        self.abort()
+
+    def still(self) -> bool | None:
+        """La monture dit-elle, maintenant, qu'elle ne bouge plus et ne suit plus ? None : pas de
+        réponse. Jamais d'après un état supposé ou gardé en mémoire."""
+        mount = self.status()["mount"]
+        return not mount or not (mount["slewing"] or mount["tracking"])
+
     def slew(self, ra: float, dec: float, cancel: threading.Event) -> None:
         raise NotImplementedError
 

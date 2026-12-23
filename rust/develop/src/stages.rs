@@ -1,0 +1,1070 @@
+//! Les étapes, dans l'ordre : gradient, palette, lumière, bruit, détails, couleurs, contraste, étoiles.
+//!
+//! Chacune a deux parties : une mesure (`measure_...`), prise sur l'aperçu, et l'application,
+//! identique pour l'aperçu, la loupe et l'export.
+//!
+//! Avant « lumière », tout est linéaire (`Linear`) : pour chaque pile, le ciel sans étoiles et la
+//! lumière que les étoiles y ajoutent. Un gradient ne change que le ciel : la lumière des étoiles,
+//! elle, est partagée d'une étape à l'autre sans copie.
+//!
+//! Éclaircir une moyenne donne plus que la moyenne des pixels éclaircis : réduites d'abord, les
+//! petites étoiles seraient bien plus blanches dans l'aperçu qu'à l'export. L'aperçu réduit garde donc
+//! une image par paquet de pixels (voir `packets`), chacune avec sa couche d'étoiles, et `stars`
+//! en fait la moyenne.
+
+use crate::filters::{gaussian, median5, wavelet, Rgb, LAYERS};
+use crate::measure::percentile;
+use crate::pixel::{between, clip, pack, pow, ramp, unpack};
+use crate::settings::{broad, mono, palette_mix, part, Recipe, BLUEGOLD, DUO_SOURCES, HUES, HYDROGEN, PALETTES};
+use crate::surface::{fit, fit_glow, Surface};
+use crate::view::{Area, Region};
+use astrocraft_core::{stats, Plane};
+use astrocraft_native::dispatch;
+use rayon::prelude::*;
+use std::sync::Arc;
+
+/// Aperçu : parts des pixels les plus vifs, étirées séparément.
+const PACKETS: [f64; 2] = [0.06, 0.22];
+/// Lissage du ciel sous les étoiles, en pixels d'origine.
+const SOFT: f64 = 3.0;
+
+#[derive(Clone)]
+pub struct Stack {
+    pub name: String,
+    pub sky: Arc<Plane>,
+    /// Lumière des étoiles : d'abord la complète, puis une par paquet si l'aperçu est réduit.
+    /// Vide : aucune étoile.
+    pub lights: Arc<Vec<Plane>>,
+    /// La lumière est à diviser par ce nombre
+    pub unit: f32,
+}
+
+/// Piles linéaires. `sky_at`, `light_at` : coin (y, x) de la zone dans ces images.
+#[derive(Clone)]
+pub struct Linear {
+    pub width: usize,
+    pub height: usize,
+    pub stacks: Vec<Stack>,
+    pub sky_at: (usize, usize),
+    pub light_at: (usize, usize),
+}
+
+impl Linear {
+    /// Piles dont la zone est exactement l'image.
+    pub fn whole(stacks: Vec<Stack>) -> Linear {
+        let (width, height) = stacks.first().map_or((0, 0), |s| (s.sky.width, s.sky.height));
+        Linear { width, height, stacks, sky_at: (0, 0), light_at: (0, 0) }
+    }
+
+    /// Zone de l'image, sans rien copier.
+    pub fn cut(&self, [y0, y1, x0, x1]: Region) -> Linear {
+        let shift = |(y, x): (usize, usize)| (y + y0, x + x0);
+        Linear { width: x1 - x0, height: y1 - y0, stacks: self.stacks.clone(), sky_at: shift(self.sky_at),
+                 light_at: shift(self.light_at) }
+    }
+
+    fn row<'a>(&self, a: &'a Plane, (y0, x0): (usize, usize), y: usize) -> &'a [f32] {
+        &a.row(y0 + y)[x0..x0 + self.width]
+    }
+
+    fn sky_row<'a>(&self, s: &'a Stack, y: usize) -> &'a [f32] {
+        self.row(&s.sky, self.sky_at, y)
+    }
+
+    /// Ciel d'une pile, copié seulement si la zone n'est pas toute l'image.
+    pub fn sky(&self, s: &Stack) -> Arc<Plane> {
+        if (s.sky.width, s.sky.height) == (self.width, self.height) {
+            return s.sky.clone();
+        }
+        let (y, x) = self.sky_at;
+        Arc::new(s.sky.cut(y, y + self.height, x, x + self.width))
+    }
+
+    fn get(&self, name: &str) -> Option<&Stack> {
+        self.stacks.iter().find(|s| s.name == name)
+    }
+
+    /// Lumière complète des étoiles d'une pile, dans la zone.
+    fn light(&self, s: &Stack) -> Vec<f32> {
+        match s.lights.first() {
+            Some(a) => (0..self.height).flat_map(|y| self.row(a, self.light_at, y)).map(|v| v / s.unit).collect(),
+            None => vec![0.0; self.width * self.height],
+        }
+    }
+}
+
+/// Image en couleurs après « lumière » : le ciel et ses couches d'étoiles.
+#[derive(Clone)]
+pub struct Colour {
+    pub sky: Arc<Rgb>,
+    pub stars: Arc<Vec<[Plane<u16>; 3]>>,
+}
+
+fn above_zero(v: f64) -> f64 {
+    if v > 0.0 { v } else { 1e-9 }
+}
+
+/// Bruit d'un pixel, lu dans ses différences avec un voisin. `rows` : une ligne sur cinq.
+pub fn pixel_noise<'a>(rows: impl Iterator<Item = &'a [f32]>) -> f64 {
+    let gaps: Vec<f32> = rows.flat_map(|row| {
+        row.get(2..).unwrap_or(&[]).iter().step_by(3).zip(row.iter().step_by(3)).map(|(a, b)| a - b)
+    }).collect();
+    above_zero(stats::mad(&gaps)) / std::f64::consts::SQRT_2
+}
+
+fn zip_rows(a: &mut Plane, b: &Plane, f: impl Fn(&mut f32, f32) + Sync) {
+    a.data.par_chunks_mut(1 << 14).zip(b.data.par_chunks(1 << 14))
+        .for_each(|(a, b)| a.iter_mut().zip(b).for_each(|(a, b)| f(a, *b)));
+}
+
+/// Lumière des étoiles sans le grain : seul ce qui dépasse du bruit compte. Chaque pixel dépend de ses
+/// voisins jusqu'à 24 pixels. `full` : image avec étoiles.
+pub fn star_light(sky: &Plane, full: Plane, noise: f64) -> Plane {
+    let mut light = full;
+    zip_rows(&mut light, sky, |a, b| *a -= b);
+    let limits = |low: f64, high: f64| between(low * noise, high * noise);
+    let mut sure = gaussian(&light, 0.9);
+    let (near, far) = (limits(0.8, 3.0), limits(0.15, 1.5));
+    // Un halo est pâle mais étendu : vu plus large, il sort du bruit et s'éteint en douceur
+    zip_rows(&mut sure, &gaussian(&light, 4.0), |a, b| *a = ramp(*a, near.0, near.1).max(ramp(b, far.0, far.1)));
+    // Dans les halos, le grain se verrait autour de l'étoile une fois celui du ciel adouci : la
+    // lumière n'y garde que les détails qui dépassent nettement du bruit
+    let mut soft = median5(&light); // une médiane : un flou ferait déborder le cœur en anneau
+    let mut smooth = gaussian(&soft, 3.0);
+    zip_rows(&mut soft, &smooth, |a, b| *a -= b);
+    let (low, scale) = limits(0.6, 1.8);
+    let size = gaussian(&soft, 0.9);
+    zip_rows(&mut soft, &size, |a, b| *a *= ramp(b.abs(), low, scale));
+    drop(size);
+    zip_rows(&mut smooth, &soft, |a, b| *a += b);
+    drop(soft);
+    zip_rows(&mut light, &smooth, |a, b| *a -= b);
+    let (low, scale) = limits(2.0, 6.0);
+    let size = gaussian(&light, 0.9);
+    zip_rows(&mut light, &size, |a, b| *a *= ramp(b.abs(), low, scale));
+    drop(size);
+    zip_rows(&mut light, &smooth, |a, b| *a += b);
+    zip_rows(&mut light, &sure, |a, b| *a *= b);
+    light
+}
+
+/// Taille des paquets de pixels d'origine d'un pixel d'aperçu, du plus vif au reste.
+pub fn shares(step: usize) -> Vec<usize> {
+    let (mut sizes, mut left) = (Vec::new(), step * step);
+    for part in PACKETS {
+        if left > 1 {
+            let size = ((part * (step * step) as f64).round_ties_even() as usize).max(1);
+            sizes.push(size);
+            left -= size;
+        }
+    }
+    sizes.push(left);
+    sizes
+}
+
+/// Moyenne de chaque paquet dans un bloc de pixels ; l'ordre de `block` est changé.
+pub fn packets(block: &mut [f32], sizes: &[usize], out: &mut [f32]) {
+    if block.iter().all(|v| *v == 0.0) {
+        out.fill(0.0);
+        return;
+    }
+    let mut end = block.len();
+    for (size, out) in sizes.iter().zip(out) {
+        let rest = &mut block[..end];
+        if *size < end {
+            rest.select_nth_unstable_by(end - size, f32::total_cmp);
+        }
+        *out = rest[end - size..].iter().sum::<f32>() / *size as f32;
+        end -= size;
+    }
+}
+
+// --------------------------------------------------------------- gradient
+
+pub type Surfaces = Vec<(String, Surface)>;
+
+pub fn measure_gradient(x: &Linear, r: &Recipe, area: &Area) -> Surfaces {
+    let (u, v) = area.uv();
+    let degree = r.get("gradient") as usize;
+    x.stacks.par_iter().map(|s| {
+        let sky = x.sky(s);
+        let surface = if degree == 4 { fit_glow(&sky, &u, &v, &r.zones) } else { fit(&sky, &u, &v, degree) };
+        (s.name.clone(), surface)
+    }).collect()
+}
+
+/// L'image si personne d'autre ne s'en sert, sinon une copie.
+fn owned(a: Arc<Plane>) -> Plane {
+    Arc::try_unwrap(a).unwrap_or_else(|a| (*a).clone())
+}
+
+pub fn gradient(mut x: Linear, surfaces: &Surfaces, area: &Area) -> Linear {
+    let (u, v) = area.uv();
+    x.stacks = std::mem::take(&mut x.stacks).into_iter().map(|mut s| {
+        let sky = x.sky(&s);
+        s.sky = Arc::default();
+        let mut sky = owned(sky);
+        if let Some((_, surface)) = surfaces.iter().find(|(n, _)| *n == s.name) {
+            surface.subtract(&mut sky, &u, &v);
+        }
+        Stack { sky: Arc::new(sky), ..s }
+    }).collect();
+    x.sky_at = (0, 0);
+    x
+}
+
+// --------------------------------------------------------------- palette
+
+/// Piles dont une palette se sert, dans l'ordre de ses calculs.
+pub fn names(r: &Recipe, available: &[String]) -> Vec<String> {
+    let used = |n: &String| r.mix.as_ref().and_then(|m| part(m, n)).is_some_and(|v| v.iter().any(|v| *v != 0.0));
+    let palette = r.palette.as_deref().unwrap_or("");
+    if palette == "CUSTOM" {
+        if let Some(base) = &r.base {
+            let mut own = fixed_names(base, available);
+            let more: Vec<String> = available.iter().filter(|n| !own.contains(n) && used(n)).cloned().collect();
+            own.extend(more);
+            return own;
+        }
+        // Une pile à zéro partout ne compte pas, pas même dans les mesures de lumière
+        let found: Vec<String> = available.iter().filter(|n| used(n)).cloned().collect();
+        let mixed = |n: &&String| r.mix.as_ref().is_some_and(|m| part(m, n).is_some());
+        return if found.is_empty() { available.iter().filter(mixed).cloned().collect() } else { found };
+    }
+    fixed_names(palette, available)
+}
+
+fn fixed_names(palette: &str, available: &[String]) -> Vec<String> {
+    match palette {
+        "RGB" | "DUO" => DUO_SOURCES.map(String::from).to_vec(),
+        "MONO" => mono(available).into_iter().collect(),
+        _ => PALETTES.iter().find(|(p, _)| *p == palette)
+            .map(|(_, need)| need.iter().map(|n| n.to_string()).collect()).unwrap_or_default(),
+    }
+}
+
+/// Ce qui ramène chaque pile au même éclat ; `added` : part d'hydrogène à ajouter aux vraies couleurs.
+#[derive(Clone, Debug)]
+pub struct Units {
+    units: Vec<(String, f64)>,
+    added: Option<f64>,
+}
+
+impl Units {
+    fn get(&self, name: &str) -> f64 {
+        self.units.iter().find(|(n, _)| n == name).map_or(1.0, |(_, v)| *v)
+    }
+}
+
+pub fn measure_palette(x: &Linear, r: &Recipe, available: &[String]) -> Units {
+    let names = names(r, available);
+    let stacks: Vec<&Stack> = names.iter().filter_map(|n| x.get(n)).collect();
+    if !broad(r.model()) {
+        // Chaque gaz est ramené au même éclat, mesuré sur la nébuleuse sans les étoiles
+        let mut units: Vec<f64> = stacks.par_iter().map(|s| {
+            let sky = x.sky(s);
+            let mut calm = median5(&sky);
+            let gaps: Vec<f32> = sky.data.iter().zip(&calm.data).map(|(a, b)| a - b).collect();
+            let noise = above_zero(stats::mad(&gaps));
+            percentile(&mut calm.data, 99.5).max(6.0 * noise).max(1e-9)
+        }).collect();
+        let strongest = units.iter().copied().fold(0.0, f64::max);
+        // Un filtre presque vide ne doit pas devenir du bruit coloré
+        units.iter_mut().for_each(|u| *u = u.max(strongest / 10.0));
+        return Units { units: names.into_iter().zip(units).collect(), added: None };
+    }
+    // Couleurs naturelles : en moyenne, les étoiles brillantes sont blanches
+    let natural = |n: &str| ["R", "G", "B"].contains(&n) || DUO_SOURCES.contains(&n);
+    let lights: Vec<Vec<f32>> = stacks.par_iter().map(|s| x.light(s)).collect();
+    let mut total = vec![0.0f32; x.width * x.height];
+    for (_, light) in names.iter().zip(&lights).filter(|(n, _)| natural(n)) {
+        total.iter_mut().zip(light).for_each(|(t, v)| *t += v);
+    }
+    let limit = percentile(&mut total.clone(), 99.5) as f32;
+    let bright: Vec<bool> = total.iter().map(|v| *v >= limit).collect();
+    drop(total);
+    let mean = |light: &[f32]| {
+        let (sum, n) = light.iter().zip(&bright).filter(|(_, b)| **b).fold((0.0, 0), |(s, n), (v, _)| (s + *v as f64, n + 1));
+        sum / n as f64
+    };
+    let mut units: Vec<f64> = lights.iter().map(|l| mean(l).max(1e-9)).collect();
+    // Même échelle générale que la bande étroite : l'objet vers 1
+    let scale = stacks.par_iter().zip(&units).filter(|(s, _)| natural(&s.name))
+        .map(|(s, u)| percentile(&mut x.sky(s).data.clone(), 99.5) / u).reduce(|| f64::NEG_INFINITY, f64::max).max(1e-6);
+    units.iter_mut().for_each(|u| *u *= scale);
+    let at = |name: &str| names.iter().position(|n| n == name);
+    let mut added = None;
+    if let (Some(ha), Some(red)) = (at("Ha"), at("R")) {
+        let (unit, part) = hydrogen(x, (stacks[red], &lights[red], units[red]), (stacks[ha], &lights[ha]), &bright);
+        units[ha] = unit;
+        added = Some(part);
+    }
+    Units { units: names.into_iter().zip(units).collect(), added }
+}
+
+/// Échelle du Ha où les étoiles valent autant que dans le rouge, et part à ajouter.
+///
+/// Le filtre Ha laisse aussi passer la lumière ordinaire des étoiles et des galaxies (le
+/// continuum). À cette échelle, « Ha - R » l'annule et ne garde que l'hydrogène.
+fn hydrogen(x: &Linear, (red_stack, red, red_unit): (&Stack, &[f32], f64), (ha_stack, ha): (&Stack, &[f32]),
+            bright: &[bool]) -> (f64, f64) {
+    let top = 0.5 * red.iter().copied().fold(f32::MIN, f32::max);
+    let shining = red.iter().zip(ha).zip(bright).filter(|(_, b)| **b).map(|(v, _)| v);
+    // Sans les étoiles saturées
+    let clear: Vec<f32> =
+        shining.clone().filter(|(r, h)| **r < top && **r > 0.0 && **h > 0.0).map(|(r, h)| h / r).collect();
+    let ratio = if clear.len() > 20 {
+        stats::median(&clear)
+    } else {
+        let (r, h, n) = shining.fold((0.0, 0.0, 0.0), |(r, h, n), (a, b)| (r + *a as f64, h + *b as f64, n + 1.0));
+        h / n / (r / n).max(1e-9)
+    };
+    let unit = (red_unit * ratio).max(1e-9);
+    let mut pure = owned(x.sky(ha_stack));
+    let (ha_unit, red_unit) = (unit as f32, red_unit as f32);
+    zip_rows(&mut pure, &x.sky(red_stack), |h, r| *h = *h / ha_unit - r / red_unit);
+    // L'hydrogène le plus vif atteint 0,6 fois l'éclat de l'objet, sans jamais le noyer
+    (unit, (0.6 / percentile(&mut median5(&pure).data, 99.5).max(1e-6)).min(1.0))
+}
+
+pub fn palette(mut x: Linear, r: &Recipe, units: &Units, available: &[String]) -> Linear {
+    let mut all = std::mem::take(&mut x.stacks);
+    for name in names(r, available) {
+        let Some(at) = all.iter().position(|s| s.name == name) else { continue };
+        let mut s = all.swap_remove(at);
+        let sky = x.sky(&s);
+        s.sky = Arc::default();
+        let mut sky = owned(sky);
+        let unit = units.get(&name) as f32;
+        sky.data.par_chunks_mut(1 << 14).for_each(|a| a.iter_mut().for_each(|v| *v /= unit));
+        x.stacks.push(Stack { sky: Arc::new(sky), unit: s.unit * unit, ..s });
+    }
+    x.sky_at = (0, 0);
+    if let (Some(added), Some(ha)) = (units.added, x.stacks.iter().position(|s| s.name == "Ha")) {
+        // Ajouté avant l'étirement, et pris dans l'image sans étoiles : elles ne rougissent pas
+        let mut pure = owned(x.stacks.remove(ha).sky);
+        if let Some(red) = x.get("R") {
+            let added = added as f32;
+            zip_rows(&mut pure, &red.sky, |h, r| *h = added * (*h - r));
+        }
+        let own = r.mix.as_ref().filter(|_| r.is("CUSTOM")).and_then(|m| part(m, "Ha"));
+        for (n, part) in ["R", "G", "B"].iter().zip(own.unwrap_or(&HYDROGEN)) {
+            if let Some(s) = x.stacks.iter_mut().find(|s| s.name == *n).filter(|_| *part != 0.0) {
+                let part = *part as f32;
+                zip_rows(Arc::make_mut(&mut s.sky), &pure, |a, h| *a += part * h);
+            }
+        }
+    }
+    x
+}
+
+// --------------------------------------------------------------- lumière
+
+/// Courbe des tons moyens d'une pile : noir, blanc, et courbure `m`.
+#[derive(Clone, Debug)]
+pub struct Curve {
+    name: String,
+    black: f64,
+    white: f64,
+    m: f64,
+}
+
+/// Éclat donné au ciel par l'étirement.
+fn sky_target(r: &Recipe) -> f64 {
+    0.05 + 0.22 * r.get("brightness") / 100.0
+}
+
+fn midtone(level: f64, target: f64) -> f64 {
+    let level = level.clamp(1e-6, 0.999);
+    level * (target - 1.0) / (2.0 * target * level - target - level)
+}
+
+pub fn measure_light(x: &Linear, r: &Recipe) -> Vec<Curve> {
+    let limits: Vec<(f64, f64, f64)> = x.stacks.par_iter().map(|s| {
+        let mut sky = x.sky(s).data.clone();
+        let middle = stats::median_mut(&mut sky) as f32;
+        // Le bruit se lit du côté sombre, sans la nébuleuse
+        let mut low: Vec<f32> = sky.iter().filter(|v| **v <= middle).map(|v| middle - v).collect();
+        let sigma = match 1.4826 * stats::median_mut(&mut low) {
+            v if v > 0.0 => v,
+            _ => 1e-6,
+        };
+        (middle as f64 - 2.8 * sigma, percentile(&mut sky, 99.95), middle as f64)
+    }).collect();
+    // Marge au-dessus du plus brillant de l'objet : son cœur garde du détail
+    let white = (2.5 * limits.iter().map(|l| l.1).fold(f64::MIN, f64::max)).max(2.0);
+    x.stacks.iter().zip(limits).map(|(s, (black, _, middle))| {
+        Curve { name: s.name.clone(), black, white, m: midtone((middle - black) / (white - black), sky_target(r)) }
+    }).collect()
+}
+
+/// Pixels calculés d'un coup.
+const LANES: usize = 64;
+type Lane = [f32; LANES];
+
+#[derive(Clone, Copy, PartialEq)]
+enum Blend {
+    Mono,
+    /// Simple somme de parts
+    Sum,
+    /// Une pile par couleur
+    Direct([usize; 3]),
+    Duo([usize; 3]),
+    /// Ha, OIII
+    Hoo([usize; 2]),
+    // SII, Ha, OIII
+    Gold([usize; 3]),
+    Foraxx([usize; 3]),
+    Natural([usize; 3]),
+    BlueGold([usize; 3]),
+}
+
+/// Comment passer des piles étirées aux couleurs.
+struct Composer {
+    blend: Blend,
+    /// Parts de chaque pile (`Sum`), ou écarts avec la palette de départ ; vide = aucun
+    parts: Vec<[f32; 3]>,
+    /// Pile de luminance
+    luminance: Option<usize>,
+    /// Éclat du ciel
+    sky: f32,
+}
+
+impl Composer {
+    fn new(palette: &str, r: &Recipe, stacks: &[String], custom: bool) -> Composer {
+        let at = |n: &str| stacks.iter().position(|s| s == n).unwrap_or(0);
+        let gases = [at("SII"), at("Ha"), at("OIII")];
+        let mix_of = |n: &String| r.mix.as_ref().and_then(|m| part(m, n)).copied().unwrap_or([0.0; 3]);
+        let blend = match palette {
+            "MONO" => Blend::Mono,
+            "CUSTOM" => Blend::Sum,
+            "RGB" => Blend::Direct(DUO_SOURCES.map(at)),
+            "DUO" => Blend::Duo(DUO_SOURCES.map(at)),
+            "HOO" => Blend::Hoo([gases[1], gases[2]]),
+            "GOLD" => Blend::Gold(gases),
+            "FORAXX" => Blend::Foraxx(gases),
+            "NATURAL" => Blend::Natural(gases),
+            "BLUEGOLD" => Blend::BlueGold(gases),
+            _ if broad(palette) => Blend::Direct([at("R"), at("G"), at("B")]),
+            letters => {
+                let mut order = letters.chars().map(|c| gases["SHO".find(c).unwrap_or(0)]);
+                Blend::Direct(std::array::from_fn(|_| order.next().unwrap_or(0)))
+            }
+        };
+        let mut parts = Vec::new();
+        if blend == Blend::Sum {
+            parts = stacks.iter().map(|n| mix_of(n).map(|v| v as f32)).collect();
+        } else if custom && blend != Blend::Mono {
+            // Écarts avec la palette de départ, comptés depuis le ciel : il reste neutre
+            let start = palette_mix(palette, stacks);
+            parts = start.iter().map(|(n, s)| {
+                let own = mix_of(n);
+                std::array::from_fn(|c| (own[c] - s[c]) as f32)
+            }).collect();
+            if parts.iter().flatten().all(|v: &f32| v.abs() <= 1e-6) {
+                parts.clear();
+            }
+        }
+        let alone = matches!(blend, Blend::Mono | Blend::Sum);
+        let luminance = stacks.iter().position(|s| s == "L").filter(|_| !alone);
+        Composer { blend, parts, luminance, sky: sky_target(r) as f32 }
+    }
+
+    /// Couleurs de LANES pixels. Les valeurs sous zéro sont gardées jusqu'à la réduction du bruit :
+    /// les couper ici ne laisserait que la moitié positive du grain, qui teinterait le ciel en pleine
+    /// taille. `gain` : rapport luminance / couleur, calculé ici ou déjà connu.
+    #[inline(always)]
+    fn compose(&self, p: &[Lane], gain: &mut Lane, known: bool, out: &mut [Lane; 3]) {
+        let [r, g, b] = out;
+        match self.blend {
+            Blend::Mono => (*r, *g, *b) = (p[0], p[0], p[0]),
+            Blend::Sum => {
+                (*r, *g, *b) = ([0.0; LANES], [0.0; LANES], [0.0; LANES]);
+                for (a, k) in p.iter().zip(&self.parts) {
+                    for i in 0..LANES {
+                        r[i] += k[0] * a[i];
+                        g[i] += k[1] * a[i];
+                        b[i] += k[2] * a[i];
+                    }
+                }
+            }
+            Blend::Direct([x, y, z]) => (*r, *g, *b) = (p[x], p[y], p[z]),
+            Blend::Duo([x, y, z]) => {
+                // Le Ha n'atteint que le rouge ; l'OIII, le vert et le bleu
+                for i in 0..LANES {
+                    let (h, o) = (p[x][i], (p[y][i] + p[z][i]) / 2.0);
+                    (r[i], g[i], b[i]) = (h, 0.2 * h + 0.8 * o, o);
+                }
+            }
+            Blend::Hoo([x, y]) => {
+                for i in 0..LANES {
+                    let (h, o) = (p[x][i], p[y][i]);
+                    (r[i], g[i], b[i]) = (h, 0.2 * h + 0.8 * o, o);
+                }
+            }
+            Blend::Gold([x, y, z]) => {
+                for i in 0..LANES {
+                    let (s, h, o) = (p[x][i], p[y][i], p[z][i]);
+                    (r[i], g[i], b[i]) = (s.max(0.3 * s + 0.7 * h), 0.6 * h + 0.2 * s + 0.2 * o, o);
+                }
+            }
+            Blend::Foraxx([x, y, z]) => {
+                for i in 0..LANES {
+                    let (s, h, o) = (p[x][i], p[y][i], p[z][i]);
+                    let a = pow(o.max(1e-4), 1.0 - o);
+                    let c = pow((o * h).max(1e-4), 1.0 - o * h);
+                    (r[i], g[i], b[i]) = (a * s + (1.0 - a) * h, c * h + (1.0 - c) * o, o);
+                }
+            }
+            Blend::Natural([x, y, z]) => {
+                for i in 0..LANES {
+                    let (s, h, o) = (p[x][i], p[y][i], p[z][i]);
+                    (r[i], g[i], b[i]) = (0.75 * h + 0.25 * s, 0.85 * o + 0.05 * h, 0.9 * o + 0.1 * h);
+                }
+            }
+            Blend::BlueGold([x, y, z]) => {
+                // L'hydrogène brille partout : c'est le soufre en trop qui fait l'orangé des bords,
+                // et l'oxygène en trop, le bleu du centre. Les écarts se comptent depuis le ciel,
+                // qui reste ainsi neutre.
+                let k = BLUEGOLD.map(|row| row.map(|v| v as f32));
+                for i in 0..LANES {
+                    let (s, h, o) = (p[x][i] - self.sky, p[y][i] - self.sky, p[z][i] - self.sky);
+                    let colour = |k: &[f32; 3]| 0.5 * self.sky + k[0] * s + k[1] * h + k[2] * o;
+                    (r[i], g[i], b[i]) = (colour(&k[0]), colour(&k[1]), colour(&k[2]));
+                }
+            }
+        }
+        if self.blend != Blend::Sum {
+            for (a, k) in p.iter().zip(&self.parts) {
+                for i in 0..LANES {
+                    let more = a[i] - self.sky;
+                    r[i] += more * k[0];
+                    g[i] += more * k[1];
+                    b[i] += more * k[2];
+                }
+            }
+        }
+        if let Some(l) = self.luminance {
+            for i in 0..LANES {
+                let (l, mean) = (p[l][i], (r[i] + g[i] + b[i]) / 3.0);
+                if !known {
+                    gain[i] = (l / mean.max(0.02)).max(0.0).min(5.0);
+                }
+                r[i] = l + (r[i] - mean) * gain[i];
+                g[i] = l + (g[i] - mean) * gain[i];
+                b[i] = l + (b[i] - mean) * gain[i];
+            }
+        }
+        for c in [r, g, b] {
+            c.iter_mut().for_each(|v| *v = v.min(1.0));
+        }
+    }
+}
+
+/// Étirement d'une pile, prêt à calculer.
+struct Stretch {
+    black: f32,
+    range: f32,
+    m: f32,
+    a: f32, // m - 1
+    c: f32, // 2 m - 1
+    slope: f32,
+    unit: f32,
+}
+
+impl Stretch {
+    #[inline(always)]
+    fn curve(&self, x: f32) -> f32 {
+        let x = clip(x);
+        self.a * x / (self.c * x - self.m)
+    }
+
+    /// Courbe appliquée au ciel lissé ; le détail fin s'y ajoute selon la pente locale. Appliquée
+    /// pixel par pixel, elle creuserait le bruit du côté sombre : des points noirs que la réduction
+    /// du bruit prendrait ensuite pour du détail.
+    #[inline(always)]
+    fn fine(&self, x: f32, calm: f32) -> f32 {
+        let at = clip(calm);
+        let k = self.c * at - self.m;
+        self.curve(calm) + (x - calm) * self.slope / (k * k)
+    }
+
+    #[inline(always)]
+    fn level(&self, x: f32) -> f32 {
+        (x - self.black) / self.range
+    }
+}
+
+struct LightPlan {
+    curves: Vec<Stretch>,
+    main: Composer,
+    /// Couleurs des étoiles ; None = comme le ciel
+    plain: Option<Composer>,
+    /// Part de chaque pile dans l'éclat du détail fin, si la couleur se lit sur le ciel lissé
+    grain: Option<Vec<f32>>,
+    /// Liseré magenta typique des étoiles en bande étroite, à retirer
+    magenta: bool,
+}
+
+struct LightRow<'a> {
+    sky: [&'a mut [f32]; 3],
+    stars: Vec<[&'a mut [u16]; 3]>,
+}
+
+#[inline(always)]
+fn load(from: &[f32], at: usize, n: usize) -> Lane {
+    let mut lane = [0.0; LANES];
+    lane[..n].copy_from_slice(&from[at..at + n]);
+    lane
+}
+
+#[inline(always)]
+fn light_body(plan: &LightPlan, calm: &[&[f32]], fine: &[&[f32]], lights: &[Vec<&[f32]>], out: &mut LightRow) {
+    let width = out.sky[0].len();
+    let count = plan.curves.len();
+    let zero = [0.0; LANES];
+    let (mut soft, mut sharp) = (vec![zero; count], vec![zero; count]);
+    let mut at = 0;
+    while at < width {
+        let n = LANES.min(width - at);
+        for (s, curve) in plan.curves.iter().enumerate() {
+            let (c, x) = (load(calm[s], at, n), load(fine[s], at, n));
+            for i in 0..LANES {
+                let level = curve.level(c[i]);
+                soft[s][i] = curve.curve(level);
+                sharp[s][i] = curve.fine(curve.level(x[i]), level);
+            }
+        }
+        let (mut gain, mut smooth, mut sky) = (zero, [zero; 3], [zero; 3]);
+        // Le rapport luminance / couleur se lit sur un ciel lissé : lu pixel par pixel, il grossirait
+        // le bruit en grains colorés
+        plan.main.compose(&soft, &mut gain, false, &mut smooth);
+        if let Some(parts) = &plan.grain {
+            let mut grain = zero;
+            for (s, k) in parts.iter().enumerate() {
+                (0..LANES).for_each(|i| grain[i] += k * (sharp[s][i] - soft[s][i]));
+            }
+            for (o, a) in sky.iter_mut().zip(&smooth) {
+                (0..LANES).for_each(|i| o[i] = a[i] + grain[i]);
+            }
+        } else {
+            plan.main.compose(&sharp, &mut gain, true, &mut sky);
+        }
+        for (o, a) in out.sky.iter_mut().zip(&sky) {
+            o[at..at + n].copy_from_slice(&a[..n]);
+        }
+        let stars = plan.plain.as_ref().unwrap_or(&plan.main);
+        if plan.plain.is_some() {
+            stars.compose(&soft, &mut gain, false, &mut smooth);
+        }
+        // Couche d'étoiles telle que « écran(ciel, étoiles) » redonne l'image complète
+        for (k, layer) in out.stars.iter_mut().enumerate() {
+            let light: Vec<Lane> = lights.iter().map(|s| load(s[k], at, n)).collect();
+            if light.iter().flatten().all(|v| *v == 0.0) {
+                layer.iter_mut().for_each(|c| c[at..at + n].fill(0));
+                continue;
+            }
+            for (s, curve) in plan.curves.iter().enumerate() {
+                let c = load(calm[s], at, n);
+                (0..LANES).for_each(|i| sharp[s][i] = curve.curve(curve.level(c[i] + light[s][i] / curve.unit)));
+            }
+            let mut full = [zero; 3];
+            stars.compose(&sharp, &mut gain, false, &mut full);
+            for (f, s) in full.iter_mut().zip(&smooth) {
+                for i in 0..LANES {
+                    let s = s[i].max(0.0);
+                    f[i] = clip((f[i].max(0.0) - s) / (1.0 - s).max(0.02));
+                }
+            }
+            if plan.magenta {
+                (0..LANES).for_each(|i| full[1][i] = full[1][i].max((full[0][i] + full[2][i]) / 2.0));
+            }
+            for (o, a) in layer.iter_mut().zip(&full) {
+                let mut packed = [0u16; LANES];
+                (0..LANES).for_each(|i| packed[i] = pack(a[i]));
+                o[at..at + n].copy_from_slice(&packed[..n]);
+            }
+        }
+        at += n;
+    }
+}
+
+dispatch! {
+    fn light_row(plan: &LightPlan, calm: &[&[f32]], fine: &[&[f32]], lights: &[Vec<&[f32]>], out: &mut LightRow) => light_body
+}
+
+pub fn light(x: Linear, r: &Recipe, curves: &[Curve], step: usize) -> Colour {
+    let stacks: Vec<String> = x.stacks.iter().map(|s| s.name.clone()).collect();
+    let custom = r.is("CUSTOM");
+    let model = r.model();
+    let plan = LightPlan {
+        curves: x.stacks.iter().filter_map(|s| curves.iter().find(|c| c.name == s.name).map(|c| Stretch {
+            black: c.black as f32,
+            range: (c.white - c.black) as f32,
+            m: c.m as f32,
+            a: (c.m - 1.0) as f32,
+            c: (2.0 * c.m - 1.0) as f32,
+            slope: (c.m * (1.0 - c.m)) as f32,
+            unit: s.unit,
+        })).collect(),
+        main: Composer::new(model, r, &stacks, custom),
+        // Retirer un gaz fausserait la couleur des étoiles
+        plain: (model == "BLUEGOLD").then(|| Composer::new("SHO", r, &stacks, false)),
+        // Soustraire des filtres ou garder le plus fort des deux transforme leur grain en couleur : elle
+        // se lit donc sur le ciel lissé, et seul l'éclat garde ses détails fins
+        grain: ["BLUEGOLD", "GOLD", "FORAXX"].contains(&model).then(|| {
+            let mix = match &r.mix {
+                Some(mix) if custom => mix.clone(),
+                _ => palette_mix(model, &stacks),
+            };
+            stacks.iter().map(|n| (part(&mix, n).map_or(0.0, |v| v.iter().sum::<f64>()) / 3.0) as f32).collect()
+        }),
+        magenta: !broad(model),
+    };
+    let sigma = SOFT / step as f64;
+    let calm: Vec<Arc<Plane>> =
+        x.stacks.iter().map(|s| if sigma > 0.3 { Arc::new(gaussian(&s.sky, sigma)) } else { s.sky.clone() }).collect();
+    // L'aperçu réduit a une couche par paquet ; sinon, une seule
+    let count = x.stacks.iter().map(|s| s.lights.len()).min().unwrap_or(0);
+    let used = if count > 1 { 1..count } else { 0..count };
+    let (w, h) = (x.width, x.height);
+    let mut sky: Rgb = std::array::from_fn(|_| Plane::new(w, h));
+    let mut stars: Vec<[Plane<u16>; 3]> = used.clone().map(|_| std::array::from_fn(|_| Plane::new(w, h))).collect();
+    let mut rows: Vec<LightRow> = split(&mut sky).map(|sky| LightRow { sky, stars: Vec::new() }).collect();
+    for layer in &mut stars {
+        rows.iter_mut().zip(split(layer)).for_each(|(row, layer)| row.stars.push(layer));
+    }
+    rows.par_iter_mut().enumerate().with_min_len(8).for_each(|(y, out)| {
+        let calm: Vec<&[f32]> = calm.iter().map(|a| a.row(y)).collect();
+        let fine: Vec<&[f32]> = x.stacks.iter().map(|s| x.sky_row(s, y)).collect();
+        let lights: Vec<Vec<&[f32]>> =
+            x.stacks.iter().map(|s| used.clone().map(|k| x.row(&s.lights[k], x.light_at, y)).collect()).collect();
+        light_row(&plan, &calm, &fine, &lights, out);
+    });
+    drop(rows);
+    Colour { sky: Arc::new(sky), stars: Arc::new(stars) }
+}
+
+/// Lignes des trois couleurs, à remplir ensemble.
+fn split<T: Copy + Default>(a: &mut [Plane<T>; 3]) -> impl Iterator<Item = [&mut [T]; 3]> {
+    let width = a[0].width.max(1);
+    let [r, g, b] = a;
+    r.data.chunks_mut(width).zip(g.data.chunks_mut(width)).zip(b.data.chunks_mut(width)).map(|((r, g), b)| [r, g, b])
+}
+
+/// Applique `f` à chaque ligne, sur tous les fils.
+fn each_row(a: &mut Rgb, f: impl Fn(usize, [&mut [f32]; 3]) + Sync) {
+    split(a).collect::<Vec<_>>().into_par_iter().enumerate().with_min_len(8).for_each(|(y, rgb)| f(y, rgb));
+}
+
+/// Moyenne des trois couleurs.
+fn grey(rgb: &Rgb, low: f32) -> Plane {
+    let [r, g, b] = rgb;
+    let mut out = Plane::new(r.width, r.height);
+    out.data.par_chunks_mut(1 << 14).enumerate().for_each(|(n, out)| {
+        let at = n << 14;
+        let (r, g, b) = (&r.data[at..at + out.len()], &g.data[at..at + out.len()], &b.data[at..at + out.len()]);
+        for i in 0..out.len() {
+            out[i] = (r[i].max(low) + g[i].max(low) + b[i].max(low)) / 3.0;
+        }
+    });
+    out
+}
+
+/// Ciel à modifier : repris tel quel si plus personne ne s'en sert, sinon copié.
+fn take_sky(x: &mut Colour) -> Rgb {
+    Arc::try_unwrap(std::mem::take(&mut x.sky)).unwrap_or_else(|a| (*a).clone())
+}
+
+// --------------------------------------------------------------- bruit
+
+/// Bruit par taille de détail.
+pub fn measure_denoise(sky: &Rgb) -> Vec<f64> {
+    let mut layers = Vec::new();
+    wavelet(grey(sky, f32::MIN), |_, layer| layers.push(layer));
+    layers.par_iter().map(|a| above_zero(stats::mad(&a.data))).collect()
+}
+
+/// Seuil et force de chaque taille ; force nulle = détail gardé tel quel.
+type Limits = [(f32, f32); LAYERS];
+
+#[inline(always)]
+fn denoise_body(layers: &[&[f32]; LAYERS], limits: &Limits, y: &mut [f32]) {
+    let n = y.len();
+    let layers = layers.map(|a| &a[..n]);
+    for i in 0..n {
+        let bright = ramp(y[i], 0.12, 1.0 / 0.33);
+        for j in 0..LAYERS {
+            let (limit, strength) = limits[j];
+            // Seuil progressif : un détail net dépasse le bruit et reste intact
+            let (v, limit) = (layers[j][i], limit * (1.0 - 0.5 * bright));
+            let size = v.abs();
+            let keep = clip((size - limit) / size.max(1e-9));
+            let calm = if size < 2.0 * limit { 1.0 - 0.5 * strength } else { 1.0 };
+            y[i] += v * keep * calm;
+        }
+    }
+}
+
+dispatch! { fn denoise_row(layers: &[&[f32]; LAYERS], limits: &Limits, y: &mut [f32]) => denoise_body }
+
+pub fn denoise(mut x: Colour, r: &Recipe, noise: &[f64], step: usize) -> Colour {
+    let amount = r.get("denoise") / 100.0;
+    let mut rgb = take_sky(&mut x);
+    let y = grey(&rgb, f32::MIN);
+    for c in &mut rgb {
+        zip_rows(c, &y, |a, y| *a -= y);
+    }
+    let limits: Limits = std::array::from_fn(|j| {
+        let strength = amount * (1.5 - (((1 << j) * step) as f64).log2() / 4.0).clamp(0.0, 1.0);
+        ((3.5 * strength * noise.get(j).copied().unwrap_or(0.0)) as f32, strength as f32)
+    });
+    let mut layers = Vec::with_capacity(LAYERS);
+    let mut y = wavelet(y, |_, layer| layers.push(layer));
+    let width = y.width.max(1);
+    y.data.par_chunks_mut(width).enumerate().with_min_len(8).for_each(|(n, y)| {
+        denoise_row(&std::array::from_fn(|j| layers[j].row(n)), &limits, y);
+    });
+    drop(layers);
+    let sigma = 9.0 * amount / step as f64;
+    for c in &mut rgb {
+        if sigma > 0.3 {
+            *c = gaussian(c, sigma);
+        }
+        zip_rows(c, &y, |a, y| *a = clip(y + *a));
+    }
+    Colour { sky: Arc::new(rgb), ..x }
+}
+
+// --------------------------------------------------------------- détails
+
+#[inline(always)]
+fn detail_body(rgb: &mut [&mut [f32]; 3], y: &[f32], base: &[f32], added: &[f32]) {
+    let n = y.len();
+    let (base, added) = (&base[..n], &added[..n]);
+    for c in rgb.iter_mut() {
+        let c = &mut c[..n];
+        for i in 0..n {
+            let protect = ramp(base[i], 0.10, 1.0 / 0.25); // accentue l'objet, pas le ciel
+            let sharp = (y[i] + protect * added[i]).max(0.0);
+            c[i] = clip(c[i].max(0.0) * (sharp / y[i].max(1e-3)));
+        }
+    }
+}
+
+dispatch! { fn detail_row(rgb: &mut [&mut [f32]; 3], y: &[f32], base: &[f32], added: &[f32]) => detail_body }
+
+pub fn detail(mut x: Colour, r: &Recipe, step: usize) -> Colour {
+    let amount = r.get("detail") / 100.0;
+    let mut rgb = take_sky(&mut x);
+    let y = grey(&rgb, 0.0);
+    let mut added = Plane::new(y.width, y.height);
+    let base = wavelet(y.clone(), |j, layer| {
+        let size = (1 << j) * step;
+        if size <= 64 {
+            let gain = (1.5 * amount * (-((size as f64).log2() - 3.5).powi(2) / 4.0).exp()) as f32;
+            zip_rows(&mut added, &layer, |a, v| *a += gain * v / (1.0 + v.abs() / 0.08));
+        }
+    });
+    each_row(&mut rgb, |n, mut rgb| detail_row(&mut rgb, y.row(n), base.row(n), added.row(n)));
+    Colour { sky: Arc::new(rgb), ..x }
+}
+
+// --------------------------------------------------------------- couleurs
+
+struct ColourPlan {
+    /// Exposant de chaque couleur ; 1 = inchangée
+    power: [f32; 3],
+    degreen: f32,
+    boost: f32,
+    /// Saturation par couleur : teintes en degrés et facteurs, fermés sur le cercle
+    hues: Option<([f32; 8], [f32; 8])>,
+}
+
+#[inline(always)]
+fn colour_body(plan: &ColourPlan, rgb: &mut [&mut [f32]; 3]) {
+    let [r, g, b] = rgb;
+    let n = r.len();
+    let (g, b) = (&mut g[..n], &mut b[..n]);
+    for (c, power) in [&mut r[..], &mut g[..], &mut b[..]].into_iter().zip(plan.power) {
+        if power == 1.0 {
+            c.iter_mut().for_each(|v| *v = v.max(0.0));
+        } else {
+            c.iter_mut().for_each(|v| *v = pow(*v, power));
+        }
+    }
+    for i in 0..n {
+        g[i] -= (g[i] - (r[i] + b[i]) / 2.0).max(0.0) * plan.degreen;
+        let y = (r[i] + g[i] + b[i]) / 3.0;
+        // Le ciel presque noir reste neutre : la couleur n'y est que du bruit
+        let mut boost = plan.boost * (0.35 + 0.65 * ramp(y, 0.06, 1.0 / 0.22));
+        if let Some(hues) = &plan.hues {
+            boost *= by_hue(hues, r[i], g[i], b[i]);
+        }
+        r[i] = clip(y + (r[i] - y) * boost);
+        g[i] = clip(y + (g[i] - y) * boost);
+        b[i] = clip(y + (b[i] - y) * boost);
+    }
+}
+
+dispatch! { fn colour_row(plan: &ColourPlan, rgb: &mut [&mut [f32]; 3]) => colour_body }
+
+/// Facteur de saturation d'un pixel. Entre deux couleurs voisines, il passe de l'une à l'autre sans
+/// marche visible.
+fn by_hue((hues, gains): &([f32; 8], [f32; 8]), r: f32, g: f32, b: f32) -> f32 {
+    let hue = (0.866_025_4 * (g - b)).atan2(r - (g + b) / 2.0).to_degrees();
+    let hue = if hue < 0.0 { hue + 360.0 } else { hue };
+    let i = hues[1..7].iter().filter(|h| **h <= hue).count();
+    gains[i] + (gains[i + 1] - gains[i]) * (hue - hues[i]) / (hues[i + 1] - hues[i])
+}
+
+pub fn colour(mut x: Colour, r: &Recipe) -> Colour {
+    if r.is("MONO") {
+        return x;
+    }
+    let hues = (!r.vivid.is_empty()).then(|| {
+        let gain = |i: usize| {
+            let v = r.vivid.iter().find(|(h, _)| *h == HUES[i % 7].0).map_or(0.0, |(_, v)| *v);
+            (1.0 + v * if v > 0.0 { 0.015 } else { 0.01 }) as f32 // 0 à -100, 1 à zéro, 2,5 à +100
+        };
+        (std::array::from_fn(|i| if i < 7 { HUES[i].1 as f32 } else { 360.0 }), std::array::from_fn(gain))
+    });
+    let plan = ColourPlan {
+        power: ["red", "green", "blue"].map(|c| 2f64.powf(-r.get(c) / 50.0) as f32),
+        degreen: (r.get("degreen") / 100.0) as f32,
+        boost: (1.5 * (r.get("saturation") / 50.0).powf(1.3)) as f32,
+        hues,
+    };
+    let mut rgb = take_sky(&mut x);
+    each_row(&mut rgb, |_, mut rgb| colour_row(&plan, &mut rgb));
+    Colour { sky: Arc::new(rgb), ..x }
+}
+
+// --------------------------------------------------------------- contraste
+
+/// Éclat du ciel.
+pub fn measure_tone(sky: &Rgb) -> f64 {
+    percentile(&mut grey(sky, f32::MIN).data, 25.0)
+}
+
+/// Courbe en S : assombrit sous le pivot, éclaircit au-dessus, fixe 0, pivot et 1.
+#[inline(always)]
+fn tone_body(pivot: f32, k: f32, rgb: &mut [&mut [f32]; 3]) {
+    let [r, g, b] = rgb;
+    let n = r.len();
+    let (g, b) = (&mut g[..n], &mut b[..n]);
+    for i in 0..n {
+        let (p, q, s) = (r[i].max(0.0), g[i].max(0.0), b[i].max(0.0));
+        let y = (p + q + s) / 3.0;
+        let dark = y < pivot;
+        let (at, side) = if dark { (y, pivot) } else { (1.0 - y, 1.0 - pivot) };
+        let bent = side * pow(at / side, k);
+        let ratio = (if dark { bent } else { 1.0 - bent }) / y.max(1e-3);
+        (r[i], g[i], b[i]) = (clip(p * ratio), clip(q * ratio), clip(s * ratio));
+    }
+}
+
+dispatch! { fn tone_row(pivot: f32, k: f32, rgb: &mut [&mut [f32]; 3]) => tone_body }
+
+pub fn tone(mut x: Colour, r: &Recipe, sky: f64) -> Colour {
+    let pivot = (1.6 * sky).max(0.12).min(0.45) as f32;
+    let k = (1.0 + 1.3 * r.get("contrast") / 100.0) as f32;
+    let mut rgb = take_sky(&mut x);
+    each_row(&mut rgb, |_, mut rgb| tone_row(pivot, k, &mut rgb));
+    Colour { sky: Arc::new(rgb), ..x }
+}
+
+// --------------------------------------------------------------- étoiles
+
+struct StarPlan {
+    colour: f32,
+    /// Exposant et éclat ; None = étoiles entières
+    fade: Option<(f32, f32)>,
+}
+
+#[inline(always)]
+fn star_body(plan: &StarPlan, layers: &[([&[u16]; 3], f32)], rgb: &mut [&mut [f32]; 3]) {
+    let width = rgb[0].len();
+    let mut at = 0;
+    while at < width {
+        let n = LANES.min(width - at);
+        let mut sum = [[0.0f32; LANES]; 3];
+        for (layer, weight) in layers {
+            let mut packed = [[0u16; LANES]; 3];
+            packed.iter_mut().zip(layer).for_each(|(p, l)| p[..n].copy_from_slice(&l[at..at + n]));
+            if packed.iter().flatten().all(|v| *v == 0) {
+                continue;
+            }
+            let mut c = [[0.0f32; LANES]; 3];
+            for i in 0..LANES {
+                let (r, g, b) = (unpack(packed[0][i]), unpack(packed[1][i]), unpack(packed[2][i]));
+                let y = (r + g + b) / 3.0;
+                c[0][i] = clip(y + (r - y) * plan.colour);
+                c[1][i] = clip(y + (g - y) * plan.colour);
+                c[2][i] = clip(y + (b - y) * plan.colour);
+            }
+            for (sum, c) in sum.iter_mut().zip(&mut c) {
+                if let Some((power, light)) = plan.fade {
+                    c.iter_mut().for_each(|v| *v = (pow(*v, power) * light).min(1.0));
+                }
+                (0..LANES).for_each(|i| sum[i] += weight * c[i]);
+            }
+        }
+        for (o, sum) in rgb.iter_mut().zip(&sum) {
+            let o = &mut o[at..at + n];
+            // Dernière étape : un négatif resté jusqu'ici deviendrait presque blanc en 16 bits
+            (0..n).for_each(|i| o[i] = 1.0 - (1.0 - clip(o[i])) * (1.0 - sum[i]));
+        }
+        at += n;
+    }
+}
+
+dispatch! { fn star_row(plan: &StarPlan, layers: &[([&[u16]; 3], f32)], rgb: &mut [&mut [f32]; 3]) => star_body }
+
+/// `amount`, `colour` : 0..100 ; 100 et 50 redonnent les étoiles telles quelles.
+pub fn stars(mut x: Colour, amount: f64, colour: f64, step: usize) -> Colour {
+    let amount = amount / 100.0;
+    let mut rgb = take_sky(&mut x);
+    let layers: &[[Plane<u16>; 3]] = if amount > 0.0 { &x.stars } else { &[] };
+    let weights: Vec<f32> = if layers.len() > 1 {
+        shares(step).iter().map(|n| (*n as f64 / (step * step) as f64) as f32).collect()
+    } else {
+        vec![1.0]
+    };
+    let plan = StarPlan {
+        colour: (colour / 50.0) as f32,
+        // Le curseur efface d'abord les petites, puis amincit les grosses
+        fade: (amount < 1.0).then(|| ((1.0 + 1.2 * (1.0 - amount)) as f32, amount.powf(0.6) as f32)),
+    };
+    each_row(&mut rgb, |y, mut rgb| {
+        let layers: Vec<([&[u16]; 3], f32)> =
+            layers.iter().zip(&weights).map(|(l, w)| (std::array::from_fn(|c| l[c].row(y)), *w)).collect();
+        star_row(&plan, &layers, &mut rgb);
+    });
+    Colour { sky: Arc::new(rgb), stars: Arc::default() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn les_paquets_couvrent_tout_le_bloc() {
+        for step in 1..12 {
+            assert_eq!(shares(step).iter().sum::<usize>(), step * step);
+        }
+        let mut block: Vec<f32> = (0..16).map(|v| (v * 7 % 16) as f32).collect();
+        let mut out = [0.0; 3];
+        packets(&mut block, &[1, 4, 11], &mut out);
+        assert_eq!(out, [15.0, 12.5, 5.0]);
+    }
+
+    #[test]
+    fn la_teinte_se_referme_sur_le_cercle() {
+        let circle = std::array::from_fn(|i| if i < 7 { HUES[i].1 as f32 } else { 360.0 });
+        let hues = (circle, [2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0]);
+        assert_eq!(by_hue(&hues, 1.0, 0.0, 0.0), 2.0);
+        assert!(by_hue(&hues, 1.0, 0.0, 0.2) > 1.0); // un peu vers le magenta
+        assert_eq!(by_hue(&hues, 0.0, 1.0, 0.0), 1.0);
+    }
+}

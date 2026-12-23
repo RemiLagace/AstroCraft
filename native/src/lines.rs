@@ -2,7 +2,7 @@
 //! de Radon rapide), par tronçons de plusieurs longueurs. Même calcul que `_best_line` en Python.
 
 use crate::dispatch;
-use numpy::ndarray::ArrayView2;
+use ndarray::ArrayView2;
 use rayon::prelude::*;
 
 pub struct Found {

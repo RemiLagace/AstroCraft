@@ -1,7 +1,7 @@
 //! Pixels d'un fichier FITS -> nombres décimaux à l'échelle de travail, en un seul passage.
 
 use crate::dispatch;
-use numpy::ndarray::ArrayView2;
+use ndarray::ArrayView2;
 use rayon::prelude::*;
 
 #[derive(Clone, Copy)]

@@ -39,6 +39,7 @@ DISCOVERY_PORT = 32227
 DISCOVERY_MESSAGE = b"alpacadiscovery1"
 
 TIMEOUT = 5.0
+INSIST = 2.0  # secondes : ordre d'arrêt répété, mieux vaut un nouvel essai qu'une longue attente
 CONNECT_TIMEOUT = 4.0
 DEVICE_TIMEOUT = 15.0
 SLEW_TIMEOUT = 300.0
@@ -650,17 +651,31 @@ class AlpacaDriver(Driver):
                 log.warning("%s : %s", member, e)
                 return
 
-    def abort(self):
-        def quiet(device, member):
+    @staticmethod
+    def _quiet(device: Device, member: str, timeout: float = TIMEOUT) -> None:
+        try:
+            device.put(member, timeout)
+        except (AlpacaError, OSError) as e:
+            log.debug("%s : %s", member, e)
+
+    def stop_mount(self, timeout: float = INSIST):
+        if self.mount:
+            self._quiet(self.mount, "abortslew", timeout)
+            self.stop_tracking(timeout)  # après : l'arrêt d'un mouvement peut rétablir le suivi
+
+    def still(self):
+        for member in ("slewing", "tracking") if self.mount else ():
             try:
-                device.put(member)
-            except (AlpacaError, OSError) as e:
-                log.debug("%s : %s", member, e)
+                if self.mount.get(member, INSIST) is True:
+                    return False
+            except AlpacaError as e:
+                if e.number != NOT_IMPLEMENTED:
+                    return None
+            except OSError:
+                return None
+        return True
 
-        def still():
-            quiet(self.mount, "abortslew")
-            self.stop_tracking()  # après : l'arrêt d'un mouvement peut rétablir le suivi
-
+    def abort(self):
         def freeze():
             # « halt » lance le moteur immobile d'un Seestar jusqu'en butée : la mise au point
             # serait perdue à chaque arrêt. Dans le doute (pas de réponse), on arrête.
@@ -669,11 +684,11 @@ class AlpacaDriver(Driver):
                     return
             except OSError as e:
                 log.debug("ismoving : %s", e)
-            quiet(self.focuser, "halt")
+            self._quiet(self.focuser, "halt")
 
         orders = []
         if self.mount:
-            orders.append(still)
+            orders.append(lambda: self.stop_mount(TIMEOUT))
         if self.camera:
             orders.append(self._abort_exposure)
         if self.focuser:
@@ -686,11 +701,11 @@ class AlpacaDriver(Driver):
         for t in threads:
             t.join(max(0.0, end - time.monotonic()))
 
-    def stop_tracking(self):
+    def stop_tracking(self, timeout: float = TIMEOUT):
         if not self.mount:
             return
         try:
-            self.mount.put("tracking", Tracking=False)
+            self.mount.put("tracking", timeout, Tracking=False)
         except (AlpacaError, OSError) as e:
             log.warning("suivi non coupé : %s", e)
         with self._lock:

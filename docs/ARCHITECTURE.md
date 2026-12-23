@@ -21,7 +21,7 @@ photos ─► calibration ─► empilement ─► netteté ─► sans étoiles
 | `presence.py` | Ferme AstroCraft quelques minutes après le dernier onglet |
 | `engine.py` | Charge le moteur compilé s'il est installé |
 | `packaging/` | Exécutable : recette PyInstaller, licences, AppImage pour Linux (`linux/build.sh`), zip pour Windows (`windows/build.ps1`) et app pour macOS (`macos/build.sh`). `check.py` : vérification complète sur un système |
-| `native/` | Facultatif, en Rust : lecture (`fitsio.py`), étoiles et pixels défectueux (`register.py`), traînées (`trails.py`), alignement et rejet (`stacking.py`), netteté et retrait des étoiles (`stars.py`) |
+| `native/` | En Rust, partagé par les deux versions ; facultatif pour Python (`src/python.rs`) : lecture (`fitsio.py`), étoiles et pixels défectueux (`register.py`), traînées (`trails.py`), alignement et rejet (`stacking.py`), netteté et retrait des étoiles (`stars.py`) |
 | `stars.py` | Netteté optique et retrait des étoiles |
 | `pipeline.py` | Graphe des étapes lourdes et cache |
 | `develop.py` | Étapes légères : aperçu, loupe 1:1 et export partagent le même code |
@@ -29,6 +29,34 @@ photos ─► calibration ─► empilement ─► netteté ─► sans étoiles
 | `rig/` | Télescopes : simulateur, INDI, Alpaca |
 | `server.py` | API, décrite dans [API.md](API.md) |
 | `web/` | Interface |
+
+## Version native : Qt et Rust
+
+En cours. La même application, sans Python ni navigateur, pour qu'un téléphone fasse tout le calcul seul.
+La version Python reste la référence : un calcul change d'abord chez elle, puis en Rust.
+
+```
+app/ (Qt Quick) ─► rust/bridge ─► core, develop, archives, rig ─► native/
+      │            ac_request : les routes de API.md, sans réseau
+      └──────────► ou le serveur Python, avec ASTROCRAFT_URL (pour développer l'interface)
+```
+
+| Dossier | Rôle |
+|---|---|
+| `rust/core` | Photos, tri, alignement, empilement, étoiles, projets, cache : un module par fichier Python du même nom. `cv.rs` remplace OpenCV, `memory.rs` partage la mémoire et les cœurs |
+| `rust/develop` | Embellir, exporter, recette (`develop.py`, `glow.py`, `recipefile.py`) |
+| `rust/archives` | Archives publiques (`archives.py`) |
+| `rust/rig` | Télescopes, avec les mêmes protections (`rig/`) |
+| `rust/bridge` | API C de `include/astrocraft.h` : `engine.rs` associe chaque route à sa fonction |
+| `app/` | Interface Qt Quick. Les textes viennent de `astrocraft/web/locales/`, sans copie |
+
+- **Même réponse des deux côtés.** `tests/test_rust.py` envoie les mêmes demandes au serveur Python et au moteur
+  Rust, et compare les champs, les piles et les images. Une route ajoutée s'y ajoute aussi.
+- **Mémoire bornée.** Un calcul lourd demande à `memory::workers` combien en mener à la fois. `ASTROCRAFT_MEMORY_MB`
+  fixe la limite, pour essayer sur un ordinateur ce que fera un téléphone.
+- **Cache à part.** Les signatures de Rust diffèrent de celles de Python : les deux peuvent ouvrir le même projet, mais
+  chacun refait ses piles. Les recettes, elles, passent de l'un à l'autre.
+- **Hasard.** Le grain ajouté sous les étoiles retirées n'a pas le même tirage : comparer les niveaux, pas les pixels.
 
 ## Règles à respecter
 

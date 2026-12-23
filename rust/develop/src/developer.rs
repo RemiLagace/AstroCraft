@@ -1,0 +1,902 @@
+//! Étape « Embellir » : une chaîne de petites étapes, chacune en cache.
+//!
+//! cadrage ► gradient ► palette ► lumière ► bruit ► détails ► couleurs ► contraste ► étoiles
+//!
+//! L'aperçu, la loupe 1:1 et l'export utilisent les mêmes mesures et les mêmes fonctions (`stages.rs`) :
+//! ce que l'utilisateur voit est ce qu'il obtient. L'angle et le cadre choisis s'appliquent tout à la
+//! fin : les changer ne recalcule rien et ne modifie pas les couleurs.
+
+use crate::border::auto_border;
+use crate::cache::{lock, Cache};
+use crate::filters::{resize, warp, Resize, Rgb};
+use crate::output::{jpeg, Image, Image16};
+use crate::settings::{self, available_palettes, palette_mix, part, place, start_mix, Recipe};
+use crate::settings::{CAN_SKIP, DUO_SOURCES, HEAVY, STEPS};
+use crate::stages::{self, names, packets, pixel_noise, shares, star_light, Colour, Curve, Linear, Stack, Surfaces, Units};
+use crate::view::{Area, Region, View};
+use astrocraft_core::fits::FitsImage;
+use astrocraft_core::{cv, Error, Plane, Result, Value};
+use rayon::prelude::*;
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{mpsc, Arc, Mutex};
+use std::time::Instant;
+
+const PREVIEW: usize = 1600; // plus grand côté de l'aperçu
+const OVERLAP: usize = 96; // recouvrement des tuiles : plus que la portée du plus grand filtre
+const REACH: usize = 24; // portée de `star_light`
+const TILE: usize = 1024; // côté d'une tuile de l'export
+
+/// Image FITS et numéro de sa couleur.
+type Channel = (Arc<FitsImage>, usize);
+
+/// Une pile à chaque étape lourde.
+struct Source {
+    name: String,
+    stack: Channel,
+    optics: Channel,
+    starless: Channel,
+}
+
+impl Source {
+    fn at(&self, view: &str) -> &Channel {
+        match view {
+            "stack" => &self.stack,
+            "starless" => &self.starless,
+            _ => &self.optics,
+        }
+    }
+}
+
+/// Mesures globales, toujours tirées de l'aperçu (sauf le grain 1:1).
+struct Measures {
+    gradient: Arc<Surfaces>,
+    palette: Arc<Units>,
+    light: Arc<Vec<Curve>>,
+    denoise: Option<Arc<Vec<f64>>>,
+    tone: Option<Arc<f64>>,
+    /// Bruit d'un pixel d'origine, pour chaque pile
+    noise: Vec<(String, f64)>,
+}
+
+/// Résultat d'une étape de l'aperçu.
+#[derive(Clone)]
+enum State {
+    Linear(Linear),
+    Colour(Colour),
+}
+
+impl State {
+    fn linear(&self) -> Result<Linear> {
+        match self {
+            State::Linear(x) => Ok(x.clone()),
+            State::Colour(_) => Err(Error::data("étape inattendue")),
+        }
+    }
+
+    fn colour(&self) -> Result<Colour> {
+        match self {
+            State::Colour(x) => Ok(x.clone()),
+            State::Linear(_) => Err(Error::data("étape inattendue")),
+        }
+    }
+
+    /// Octets que cette étape ajoute à celle d'avant.
+    fn size(&self, before: Option<&State>) -> usize {
+        let plane = |a: &Plane| a.data.len() * 4;
+        match (self, before) {
+            (State::Linear(x), Some(_)) => x.stacks.iter().map(|s| plane(&s.sky)).sum(),
+            (State::Colour(x), before) => {
+                let same = matches!(before, Some(State::Colour(b)) if Arc::ptr_eq(&b.sky, &x.sky));
+                let sky = if same { 0 } else { 3 * plane(&x.sky[0]) };
+                let stars = if matches!(before, Some(State::Colour(_))) { 0 } else { x.stars.len() * 6 * x.sky[0].data.len() };
+                sky + stars
+            }
+            _ => 0,
+        }
+    }
+}
+
+/// Aperçu prêt à montrer.
+pub struct Preview {
+    pub image: Image,
+    /// Largeur et hauteur de l'image finale, en pixels
+    pub size: (usize, usize),
+    /// Point de l'aperçu -> point de l'image d'origine, en parts de chacune : matrice 2 x 3 ligne par
+    /// ligne, puis largeur de l'image d'origine en largeurs d'aperçu
+    pub place: [f64; 7],
+    /// Étapes recalculées ; vide = tout en cache
+    pub computed: Vec<&'static str>,
+    pub ms: u64,
+}
+
+/// Piles d'un projet, ouvertes et prêtes à être rendues.
+pub struct Developer {
+    sources: Vec<Source>,
+    names: Vec<String>,
+    filters: Vec<String>,
+    pub width: usize,
+    pub height: usize,
+    margin: usize,
+    /// Pixels d'origine par pixel d'aperçu
+    pub scale: usize,
+    /// Un seul aperçu à la fois : deux calculs identiques ne se font pas en double
+    turn: Mutex<()>,
+    small: Mutex<Option<Arc<Vec<Stack>>>>,
+    cache: Cache,
+    computed: Mutex<Vec<&'static str>>,
+    workers: usize,
+    /// Peu de mémoire : l'export oublie d'abord les étapes de l'aperçu
+    frugal: bool,
+}
+
+/// Mémoire de l'appareil, en octets ; 4 Go si on ne sait pas la lire.
+fn total_memory() -> usize {
+    let text = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+    let size = text.lines().find_map(|l| l.strip_prefix("MemTotal:")?.split_whitespace().next()?.parse::<usize>().ok());
+    size.map_or(4 << 30, |kb| kb * 1024)
+}
+
+fn is_neutral(step: &str) -> bool {
+    step == "gradient" // « sauter » le gradient = n'enlever qu'une constante
+}
+
+impl Developer {
+    /// `built` : champ `built` du projet ; `folder` : son dossier `cache`.
+    pub fn new(built: &[Value], folder: &Path) -> Result<Developer> {
+        let memory = total_memory();
+        // Les fils se partagent déjà chaque tuile : en calculer beaucoup à la fois n'irait guère plus vite
+        let workers = if memory > 8 << 30 { 4 } else { 2 };
+        Developer::with_limits(built, folder, (memory / 8).clamp(300 << 20, 1 << 30), workers)
+    }
+
+    /// `cache` : octets gardés pour les étapes déjà calculées ; `workers` : tuiles d'export à la fois.
+    pub fn with_limits(built: &[Value], folder: &Path, cache: usize, workers: usize) -> Result<Developer> {
+        let missing = || Error::user("not_stacked");
+        let mut sources = Vec::new();
+        for b in built {
+            let open = |key: &str| -> Result<Arc<FitsImage>> {
+                let path = folder.join(b[key].as_str().ok_or_else(missing)?);
+                if !path.is_file() {
+                    return Err(missing());
+                }
+                Ok(Arc::new(FitsImage::open(path)?))
+            };
+            let (stack, optics, starless) = (open("stack")?, open("full")?, open("starless")?);
+            let filter = b["filter"].as_str().unwrap_or("");
+            let names: Vec<&str> = if optics.channels == 3 { DUO_SOURCES.to_vec() } else { vec![filter] };
+            sources.extend(names.iter().enumerate().map(|(c, name)| Source {
+                name: name.to_string(),
+                stack: (stack.clone(), c),
+                optics: (optics.clone(), c),
+                starless: (starless.clone(), c),
+            }));
+        }
+        let first = &sources.first().ok_or_else(missing)?.starless.0;
+        let (width, height) = (first.width, first.height);
+        let other = |c: &Channel| (c.0.width, c.0.height) != (width, height);
+        if sources.iter().any(|s| other(&s.stack) || other(&s.optics) || other(&s.starless)) {
+            return Err(missing());
+        }
+        Ok(Developer {
+            names: sources.iter().map(|s| s.name.clone()).collect(),
+            filters: built.iter().filter_map(|b| b["filter"].as_str().map(String::from)).collect(),
+            margin: built.iter().filter_map(|b| b["margin"].as_f64()).fold(0.0, f64::max) as usize,
+            scale: width.max(height).div_ceil(PREVIEW).max(1),
+            width, height, sources,
+            turn: Mutex::default(),
+            small: Mutex::default(),
+            cache: Cache::new(cache),
+            computed: Mutex::default(),
+            workers: workers.max(1),
+            frugal: cache < 1 << 30,
+        })
+    }
+
+    /// Oublie tout ce qui peut se recalculer, quand le téléphone manque de mémoire.
+    pub fn release(&self) {
+        let _turn = lock(&self.turn);
+        self.cache.clear();
+        *lock(&self.small) = None;
+    }
+
+    fn source(&self, name: &str) -> Result<&Source> {
+        self.sources.iter().find(|s| s.name == name).ok_or_else(|| Error::data("pile absente"))
+    }
+
+    /// Recette complète, valide et possible avec les piles de ce projet.
+    pub fn recipe(&self, raw: &Value) -> Recipe {
+        let mut r = Recipe::read(raw);
+        let choices = available_palettes(&self.filters);
+        if !r.palette.as_deref().is_some_and(|p| choices.contains(&p)) {
+            r.palette = Some(choices[0].into());
+        }
+        if !r.is("CUSTOM") {
+            // Sans effet : ne doit pas invalider le cache
+            (r.mix, r.base) = (None, None);
+            r.vivid.clear();
+            return r;
+        }
+        r.base = r.base.filter(|b| choices.contains(&b.as_str()));
+        let mut own = r.mix.take().unwrap_or_default();
+        own.retain(|(n, _)| self.names.contains(n));
+        let mut mix = own.clone();
+        if let Some(base) = &r.base {
+            // Une pile absente du mélange garde sa part d'origine
+            mix = palette_mix(base, &self.names);
+            mix.iter_mut().for_each(|(n, v)| if let Some(p) = part(&own, n) { *v = *p });
+        }
+        if mix.is_empty() {
+            mix = start_mix(&self.names); // point de départ : une couleur par pile
+        }
+        r.mix = Some(mix);
+        r
+    }
+
+    // ------------------------------------------------- piles réduites
+
+    /// Moyenne de chaque bloc de `scale` pixels, lue par bandes : la pile n'est jamais toute en mémoire.
+    fn shrink(&self, (im, c): &Channel) -> Result<Plane> {
+        let s = self.scale;
+        if s == 1 {
+            return im.read(*c);
+        }
+        let (width, height) = (self.width / s, self.height / s);
+        let mut out = Plane::new(width, height);
+        out.data.par_chunks_mut(width).enumerate().with_min_len(4).try_for_each(|(y, out)| -> Result<()> {
+            let part = im.read_part(*c, y * s, y * s + s, 0, width * s)?;
+            for (x, o) in out.iter_mut().enumerate() {
+                *o = block_mean(&part.data[x * s..], width * s, s);
+            }
+            Ok(())
+        })?;
+        Ok(out)
+    }
+
+    fn small(&self) -> Result<Arc<Vec<Stack>>> {
+        let mut small = lock(&self.small);
+        if let Some(found) = &*small {
+            return Ok(found.clone());
+        }
+        let stacks = self.sources.iter().map(|s| {
+            let (sky, full) = (self.shrink(&s.starless)?, self.shrink(&s.optics)?);
+            let noise = pixel_noise((0..full.height).step_by(5).map(|y| full.row(y)));
+            let mut lights = vec![star_light(&sky, full, noise)];
+            if self.scale > 1 {
+                lights.extend(self.packets(s, "optics")?);
+            }
+            Ok(Stack { name: s.name.clone(), sky: Arc::new(sky), lights: Arc::new(lights), unit: 1.0 })
+        }).collect::<Result<Vec<_>>>()?;
+        Ok(small.insert(Arc::new(stacks)).clone())
+    }
+
+    /// Lumière des étoiles prise à pleine taille, comme à l'export, puis rangée en paquets.
+    fn packets(&self, source: &Source, view: &str) -> Result<Vec<Plane>> {
+        let ((full, k), (starless, c)) = (source.at(view), &source.starless);
+        let (noise, s, sizes) = (self.noise(&source.name, view)?, self.scale, shares(self.scale));
+        let (height, width) = (self.height / s, self.width / s);
+        let side = (512 / s).max(1);
+        let tiles: Vec<(usize, usize)> =
+            (0..height).step_by(side).flat_map(|y| (0..width).step_by(side).map(move |x| (y, x))).collect();
+        let parts = tiles.par_iter().map(|&(y, x)| {
+            let (yy, xx) = ((y + side).min(height), (x + side).min(width));
+            let (y0, x0) = ((y * s).saturating_sub(REACH), (x * s).saturating_sub(REACH));
+            let (y1, x1) = ((yy * s + REACH).min(self.height), (xx * s + REACH).min(self.width));
+            let light = star_light(&starless.read_part(*c, y0, y1, x0, x1)?, full.read_part(*k, y0, y1, x0, x1)?, noise);
+            let mut out = vec![Plane::new(xx - x, yy - y); sizes.len()];
+            let (mut block, mut means) = (vec![0.0f32; s * s], vec![0.0f32; sizes.len()]);
+            for v in y..yy {
+                for u in x..xx {
+                    for (i, row) in block.chunks_exact_mut(s).enumerate() {
+                        let at = u * s - x0;
+                        row.copy_from_slice(&light.row(v * s - y0 + i)[at..at + s]);
+                    }
+                    packets(&mut block, &sizes, &mut means);
+                    out.iter_mut().zip(&means).for_each(|(o, m)| o.set(u - x, v - y, *m));
+                }
+            }
+            Ok(out)
+        }).collect::<Result<Vec<_>>>()?;
+        let mut out = vec![Plane::new(width, height); sizes.len()];
+        for ((y, x), parts) in tiles.into_iter().zip(parts) {
+            for (out, part) in out.iter_mut().zip(parts) {
+                for v in 0..part.height {
+                    out.row_mut(y + v)[x..x + part.width].copy_from_slice(part.row(v));
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// Bruit d'un pixel d'origine dans une pile, mesuré au centre.
+    fn noise(&self, name: &str, view: &str) -> Result<f64> {
+        let found = self.cache.get(&format!("noise {name} {view}"), || {
+            let (im, c) = self.source(name)?.at(view);
+            let (y, x) = (self.height / 4, self.width / 4);
+            let rows: Vec<Plane> =
+                (y..3 * y).step_by(5).map(|y| im.read_part(*c, y, y + 1, x, 3 * x)).collect::<Result<_>>()?;
+            Ok((pixel_noise(rows.iter().map(|a| a.row(0))), 0))
+        })?;
+        Ok(*found)
+    }
+
+    // ------------------------------------------------- cadrage
+
+    /// Zone utile en pixels d'origine, alignée sur la grille d'aperçu.
+    fn useful(&self, r: &Recipe) -> Result<Region> {
+        let mut cut = Arc::new([0usize; 4]);
+        if r.get("autocrop") != 0.0 {
+            cut = self.cache.get("border", || {
+                let skies: Vec<Arc<Plane>> = self.small()?.iter().map(|s| s.sky.clone()).collect();
+                Ok((auto_border(&skies, (self.margin / self.scale + 1).max(1)).map(|v| v * self.scale), 0))
+            })?;
+        }
+        let s = self.scale;
+        let limits = |a: usize, b: usize, size: usize| {
+            let most = (size as f64 * 0.45) as usize;
+            (a.min(most).div_ceil(s) * s, (size - b.min(most)) / s * s)
+        };
+        let [top, bottom, left, right] = *cut;
+        let m = self.margin;
+        let ((y0, y1), (x0, x1)) = (limits(m + top, m + bottom, self.height), limits(m + left, m + right, self.width));
+        Ok([y0, y1, x0, x1])
+    }
+
+    fn preview_area(&self, r: &Recipe) -> Result<Area> {
+        let region = self.useful(r)?.map(|v| v / self.scale);
+        Ok(Area { region, step: self.scale, width: self.width, height: self.height })
+    }
+
+    fn view(&self, r: &Recipe) -> Result<View> {
+        Ok(View::build(r, self.useful(r)?))
+    }
+
+    // ------------------------------------------------- calcul de l'aperçu
+
+    fn state(&self, step: &str, r: &Recipe) -> Result<Arc<State>> {
+        let at = place(step);
+        self.cache.get(&format!("state {}", r.key(step)), || {
+            let area = self.preview_area(r)?;
+            let before = if at > 0 { Some(self.state(STEPS[at - 1], r)?) } else { None };
+            let after = match &before {
+                None => State::Linear(Linear::whole(self.small()?.to_vec()).cut(area.region)),
+                Some(before) => self.apply(step, r, before, &area)?,
+            };
+            lock(&self.computed).push(STEPS[at]);
+            let size = after.size(before.as_deref());
+            Ok((after, size))
+        })
+    }
+
+    fn apply(&self, step: &str, r: &Recipe, x: &State, area: &Area) -> Result<State> {
+        if r.is_off(step) && !is_neutral(step) {
+            return Ok(if step == "stars" { State::Colour(plain_stars(x.colour()?, area.step)) } else { x.clone() });
+        }
+        let step_size = area.step;
+        Ok(match step {
+            "gradient" => State::Linear(stages::gradient(x.linear()?, &*self.surfaces(r)?, area)),
+            "palette" => State::Linear(stages::palette(x.linear()?, r, &*self.units(r)?, &self.names)),
+            "light" => State::Colour(stages::light(x.linear()?, r, &self.curves(r)?, step_size)),
+            "denoise" => State::Colour(stages::denoise(x.colour()?, r, &self.grain(r, step_size)?, step_size)),
+            "detail" => State::Colour(stages::detail(x.colour()?, r, step_size)),
+            "colour" => State::Colour(stages::colour(x.colour()?, r)),
+            "tone" => State::Colour(stages::tone(x.colour()?, r, *self.level(r)?)),
+            _ => State::Colour(stages::stars(x.colour()?, r.get("stars"), r.get("starcolour"), step_size)),
+        })
+    }
+
+    // Mesures. Celles du bruit et du contraste ne dépendent pas de leur propre réglage.
+
+    fn surfaces(&self, r: &Recipe) -> Result<Arc<Surfaces>> {
+        self.cache.get(&format!("stats {}", r.key("gradient")), || {
+            let mut r = r.clone();
+            if r.is_off("gradient") {
+                r.set("gradient", 0.0);
+            }
+            Ok((stages::measure_gradient(&self.state("crop", &r)?.linear()?, &r, &self.preview_area(&r)?), 0))
+        })
+    }
+
+    fn units(&self, r: &Recipe) -> Result<Arc<Units>> {
+        self.cache.get(&format!("stats {}", r.key("palette")), || {
+            Ok((stages::measure_palette(&self.state("gradient", r)?.linear()?, r, &self.names), 0))
+        })
+    }
+
+    fn curves(&self, r: &Recipe) -> Result<Arc<Vec<Curve>>> {
+        self.cache.get(&format!("stats {}", r.key("light")), || {
+            Ok((stages::measure_light(&self.state("palette", r)?.linear()?, r), 0))
+        })
+    }
+
+    fn level(&self, r: &Recipe) -> Result<Arc<f64>> {
+        self.cache.get(&format!("level {}", r.key("colour")), || {
+            Ok((stages::measure_tone(&self.state("colour", r)?.colour()?.sky), 0))
+        })
+    }
+
+    /// Bruit par taille de détail, sur l'aperçu ou à l'échelle 1:1.
+    fn grain(&self, r: &Recipe, step: usize) -> Result<Arc<Vec<f64>>> {
+        let real = step == 1 && self.scale > 1;
+        self.cache.get(&format!("grain {real} {}", r.key("light")), || {
+            let sky = self.state("light", r)?.colour()?.sky;
+            Ok((stages::measure_denoise(if real { self.darkest(r, &sky)? } else { sky }.as_ref()), 0))
+        })
+    }
+
+    /// Zone 1:1 la plus sombre de l'image : le grain y est réel.
+    fn darkest(&self, r: &Recipe, sky: &Rgb) -> Result<Arc<Rgb>> {
+        let [red, green, blue] = sky;
+        let y = red.zip(green, |a, b| a + b).zip(blue, |a, b| (a + b) / 3.0);
+        let smooth = cv::box_blur(&y, 75, 75, false);
+        let off = if smooth.width.min(smooth.height) > 160 { 40 } else { 0 };
+        let mut best = (f32::INFINITY, 0, 0);
+        for y in off..smooth.height - off {
+            for (x, v) in smooth.row(y).iter().enumerate().take(smooth.width - off).skip(off) {
+                if *v < best.0 {
+                    best = (*v, y, x);
+                }
+            }
+        }
+        let [y0, y1, x0, x1] = self.useful(r)?;
+        let side = 512;
+        let start = |at: usize, low: usize, high: usize| {
+            (low + at * self.scale).saturating_sub(side / 2).max(low).min(high.saturating_sub(side).max(low))
+        };
+        let (cy, cx) = (start(best.1, y0, y1), start(best.2, x0, x1));
+        let region = [cy, (cy + side).min(y1), cx, (cx + side).min(x1)];
+        let m = self.measures(r, "light")?;
+        Ok(self.region_colour(r, region, &m, "light")?.sky)
+    }
+
+    /// Toutes les mesures globales qu'il faut pour rendre une zone 1:1.
+    fn measures(&self, r: &Recipe, last: &str) -> Result<Measures> {
+        let wanted = |step: &str| place(step) <= place(last) && !r.is_off(step);
+        Ok(Measures {
+            gradient: self.surfaces(r)?,
+            palette: self.units(r)?,
+            light: self.curves(r)?,
+            denoise: if wanted("denoise") { Some(self.grain(r, 1)?) } else { None },
+            tone: if wanted("tone") { Some(self.level(r)?) } else { None },
+            noise: names(r, &self.names).into_iter().map(|n| {
+                let noise = self.noise(&n, "optics")?;
+                Ok((n, noise))
+            }).collect::<Result<_>>()?,
+        })
+    }
+
+    // ------------------------------------------------- zones 1:1
+
+    fn region_colour(&self, r: &Recipe, region: Region, m: &Measures, last: &str) -> Result<Colour> {
+        let area = Area { region, step: 1, width: self.width, height: self.height };
+        let [y0, y1, x0, x1] = region;
+        let stacks = m.noise.iter().map(|(name, noise)| {
+            let source = self.source(name)?;
+            let read = |(im, c): &Channel| im.read_part(*c, y0, y1, x0, x1);
+            let sky = read(&source.starless)?;
+            let light = star_light(&sky, read(&source.optics)?, *noise);
+            Ok(Stack { name: name.clone(), sky: Arc::new(sky), lights: Arc::new(vec![light]), unit: 1.0 })
+        }).collect::<Result<Vec<_>>>()?;
+        let x = stages::gradient(Linear::whole(stacks), &m.gradient, &area);
+        let x = stages::palette(x, r, &m.palette, &self.names);
+        let mut x = stages::light(x, r, &m.light, 1);
+        for step in &STEPS[place("denoise")..=place(last).max(place("light"))] {
+            if r.is_off(step) {
+                if *step == "stars" {
+                    x = plain_stars(x, 1);
+                }
+                continue;
+            }
+            x = match *step {
+                "denoise" => stages::denoise(x, r, m.denoise.as_ref().map_or(&[], |v| v), 1),
+                "detail" => stages::detail(x, r, 1),
+                "colour" => stages::colour(x, r),
+                "tone" => stages::tone(x, r, m.tone.as_ref().map_or(0.0, |v| **v)),
+                _ => stages::stars(x, r.get("stars"), r.get("starcolour"), 1),
+            };
+        }
+        Ok(x)
+    }
+
+    /// Zone 1:1, calculée avec une bordure pour les filtres locaux.
+    fn region(&self, r: &Recipe, zone: Region, m: &Measures, view: Option<&str>) -> Result<Rgb> {
+        let [y0, y1, x0, x1] = zone;
+        let (a, c) = (y0.saturating_sub(OVERLAP), x0.saturating_sub(OVERLAP));
+        let wide = [a, (y1 + OVERLAP).min(self.height), c, (x1 + OVERLAP).min(self.width)];
+        let sky = match view {
+            Some(view) => self.heavy_region(r, view, wide, m)?,
+            None => self.region_colour(r, wide, m, "stars")?.sky,
+        };
+        Ok(std::array::from_fn(|k| sky[k].cut(y0 - a, y1 - a, x0 - c, x1 - c)))
+    }
+
+    // Étapes lourdes : même palette et même lumière que l'image finale, mêmes mesures, même chemin. D'une
+    // étape à l'autre, seul change ce que l'étape a fait. Les étoiles ont leur couche ici aussi :
+    // l'étirement du ciel, lu sur un voisinage lissé, les trouerait.
+
+    fn heavy_region(&self, r: &Recipe, view: &str, region: Region, m: &Measures) -> Result<Arc<Rgb>> {
+        let [y0, y1, x0, x1] = region;
+        let stacks = m.noise.iter().map(|(name, _)| {
+            let source = self.source(name)?;
+            let read = |(im, c): &Channel| im.read_part(*c, y0, y1, x0, x1);
+            let full = read(source.at(view))?;
+            if view == "starless" {
+                return Ok(Stack { name: name.clone(), sky: Arc::new(full), lights: Arc::default(), unit: 1.0 });
+            }
+            let light = star_light(&read(&source.starless)?, full.clone(), self.noise(name, view)?);
+            let sky = Arc::new(full.zip(&light, |a, b| a - b));
+            Ok(Stack { name: name.clone(), sky, lights: Arc::new(vec![light]), unit: 1.0 })
+        }).collect::<Result<Vec<_>>>()?;
+        let area = Area { region, step: 1, width: self.width, height: self.height };
+        Ok(self.finish_heavy(r, Linear::whole(stacks), &area, m))
+    }
+
+    fn finish_heavy(&self, r: &Recipe, x: Linear, area: &Area, m: &Measures) -> Arc<Rgb> {
+        let x = stages::gradient(x, &m.gradient, area);
+        let x = stages::palette(x, r, &m.palette, &self.names);
+        plain_stars(stages::light(x, r, &m.light, area.step), area.step).sky
+    }
+
+    /// Aperçu d'une étape lourde.
+    fn heavy_preview(&self, r: &Recipe, view: &str) -> Result<Arc<Rgb>> {
+        let stacks = names(r, &self.names).iter().map(|n| {
+            let small = self.cache.get(&format!("small {view} {n}"), || {
+                let stack = self.heavy_small(self.source(n)?, view)?;
+                let size = stack.sky.data.len() * 4 * (1 + if view == "stack" { stack.lights.len() } else { 0 });
+                Ok((stack, size))
+            })?;
+            Ok((*small).clone())
+        }).collect::<Result<Vec<_>>>()?;
+        let area = self.preview_area(r)?;
+        Ok(self.finish_heavy(r, Linear::whole(stacks).cut(area.region), &area, &self.measures(r, "light")?))
+    }
+
+    /// Pile réduite d'une étape lourde, grain compris.
+    fn heavy_small(&self, source: &Source, view: &str) -> Result<Stack> {
+        let mut sky = self.shrink(source.at(view))?;
+        let name = source.name.clone();
+        let done = |sky: Plane, lights: Arc<Vec<Plane>>| Ok(Stack { name, sky: Arc::new(sky), lights, unit: 1.0 });
+        if view == "starless" {
+            return done(sky, Arc::default());
+        }
+        if self.scale == 1 {
+            let light = star_light(&self.shrink(&source.starless)?, sky.clone(), self.noise(&source.name, view)?);
+            return done(sky.zip(&light, |a, b| a - b), Arc::new(vec![light]));
+        }
+        let lights = if view == "optics" {
+            // Déjà rangés pour l'aperçu normal
+            self.small()?.iter().find(|s| s.name == source.name).map(|s| s.lights.clone()).unwrap_or_default()
+        } else {
+            // La première image, la lumière complète, ne sert qu'aux mesures : absente ici
+            let mut lights = vec![Plane::default()];
+            lights.extend(self.packets(source, view)?);
+            Arc::new(lights)
+        };
+        let total = (self.scale * self.scale) as f64;
+        for (n, light) in shares(self.scale).iter().zip(&lights[1..]) {
+            let k = (*n as f64 / total) as f32;
+            sky.data.iter_mut().zip(&light.data).for_each(|(a, b)| *a -= k * b);
+        }
+        done(sky, lights)
+    }
+
+    // ------------------------------------------------- sorties
+
+    /// Pour voir l'image à une étape : les étapes suivantes sont neutralisées.
+    fn until(mut r: Recipe, view: Option<&str>) -> Recipe {
+        if let Some(at) = view.and_then(|v| STEPS.iter().position(|s| *s == v)) {
+            // La lumière reste toujours active : sans elle, l'image linéaire paraît noire
+            r.off = CAN_SKIP.into_iter().filter(|s| r.is_off(s) || place(s) > at).collect();
+        }
+        r
+    }
+
+    fn framed_preview(&self, r: &Recipe, view: Option<&str>) -> Result<Arc<Rgb>> {
+        let image = match view.filter(|v| HEAVY.contains(v)) {
+            Some(view) => self.heavy_preview(r, view)?,
+            None => self.state("stars", r)?.colour()?.sky,
+        };
+        let zone = self.useful(r)?;
+        let (out, s) = (View::build(r, zone), self.scale as f64);
+        let size = |n: usize| ((n as f64 / s).round_ties_even() as usize).max(1);
+        let (width, height) = (size(out.width), size(out.height));
+        // Du pixel d'aperçu vers le pixel d'aperçu source, centres de pixels compris
+        let corner = [zone[2] as f64, zone[0] as f64];
+        let m = out.matrix();
+        let m = [0, 1].map(|i| [m[i][0], m[i][1], (m[i][2] - corner[i]) / s + (m[i][0] + m[i][1]) * 0.5 - 0.5]);
+        let same = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+        let still = m.iter().flatten().zip(same.iter().flatten()).all(|(a, b): (&f64, &f64)| (a - b).abs() <= 1e-6 + 1e-5 * b);
+        if (width, height) == (image[0].width, image[0].height) && still {
+            return Ok(image);
+        }
+        Ok(Arc::new(warp(&image, &m, width, height, false)))
+    }
+
+    /// Aperçu ; `view` : l'image telle qu'elle est à cette étape.
+    pub fn preview(&self, raw: &Value, view: Option<&str>) -> Result<Preview> {
+        let r = Developer::until(self.recipe(raw), view);
+        let _turn = lock(&self.turn);
+        let started = Instant::now();
+        lock(&self.computed).clear();
+        let image = self.framed_preview(&r, view)?;
+        let out = self.view(&r)?;
+        let mut computed = Vec::new();
+        for step in lock(&self.computed).drain(..) {
+            if !computed.contains(&step) {
+                computed.push(step);
+            }
+        }
+        Ok(Preview {
+            image: Image::from_rgb(&image),
+            size: (out.width, out.height),
+            place: self.place(&out),
+            computed,
+            ms: started.elapsed().as_millis() as u64,
+        })
+    }
+
+    fn place(&self, view: &View) -> [f64; 7] {
+        let m = view.matrix();
+        let full = [self.width as f64, self.height as f64];
+        let part = |i: usize| {
+            let size = [view.width as f64, view.height as f64, 1.0][i % 3];
+            m[i / 3][i % 3] * size / full[i / 3]
+        };
+        std::array::from_fn(|i| settings::rounded(if i < 6 { part(i) } else { full[0] / view.width as f64 }, 7))
+    }
+
+    fn thumbnail(&self, r: &Recipe, view: Option<&str>, width: usize, quality: u8) -> Result<Vec<u8>> {
+        let image = {
+            let _turn = lock(&self.turn);
+            self.framed_preview(r, view)?
+        };
+        let height = ((image[0].height * width) as f64 / image[0].width as f64).round_ties_even().max(1.0) as usize;
+        let small: Rgb = std::array::from_fn(|c| resize(&image[c], width, height, Resize::Area));
+        jpeg(&Image::from_rgb(&small), quality)
+    }
+
+    /// L'image dans chaque palette, en petit et sans les filtres fins, pour choisir : (palette, JPEG).
+    pub fn palettes(&self, raw: &Value, width: usize) -> Result<Vec<(String, Vec<u8>)>> {
+        available_palettes(&self.filters).into_iter().map(|name| {
+            let mut wanted = Recipe::read(raw);
+            wanted.palette = Some(name.into());
+            let mut r = self.recipe(&wanted.value());
+            r.off = CAN_SKIP.into_iter().filter(|s| r.is_off(s) || ["denoise", "detail"].contains(s)).collect();
+            Ok((name.to_string(), self.thumbnail(&r, None, width, 85)?))
+        }).collect()
+    }
+
+    /// Une vignette par étape, l'image telle qu'elle est après cette étape : (étape, JPEG).
+    pub fn steps(&self, raw: &Value, width: usize) -> Result<Vec<(String, Vec<u8>)>> {
+        let r = self.recipe(raw);
+        HEAVY.iter().chain(&STEPS).map(|view| {
+            let r = Developer::until(r.clone(), Some(view));
+            Ok((view.to_string(), self.thumbnail(&r, Some(view), width, 82)?))
+        }).collect()
+    }
+
+    /// Zone 1:1 du cadre de sortie, tourné ou non.
+    fn framed(&self, r: &Recipe, view: &View, [y0, y1, x0, x1]: Region, m: &Measures, step: Option<&str>) -> Result<Rgb> {
+        let turn = view.matrix();
+        let at = |i: usize, x: f64, y: f64| turn[i][0] * x + turn[i][1] * y + turn[i][2];
+        let straight = view.angle % 90.0 == 0.0;
+        let pad = if straight { 0.0 } else { 4.0 };
+        let reach = |i: usize, size: usize| {
+            let corners = [(x0, y0), (x0, y1), (x1, y0), (x1, y1)].map(|(x, y)| at(i, x as f64, y as f64));
+            let low = (corners.iter().copied().fold(f64::MAX, f64::min) + 1e-6).floor() - pad;
+            let high = (corners.iter().copied().fold(f64::MIN, f64::max) - 1e-6).ceil() + pad;
+            (low.max(0.0) as usize, (high.max(0.0) as usize).min(size))
+        };
+        let ((sx0, sx1), (sy0, sy1)) = (reach(0, self.width), reach(1, self.height));
+        let source = self.region(r, [sy0, sy1, sx0, sx1], m, step)?;
+        if straight {
+            return Ok(source.map(|a| quarter_turns(a, (view.angle / 90.0) as i64, view.mirror)));
+        }
+        let corner = [sx0 as f64, sy0 as f64];
+        let back = [0, 1].map(|i| [turn[i][0], turn[i][1], at(i, x0 as f64 + 0.5, y0 as f64 + 0.5) - corner[i] - 0.5]);
+        Ok(warp(&source, &back, x1 - x0, y1 - y0, true))
+    }
+
+    /// Partie de l'image finale à l'échelle 1:1, centrée sur (`fx`, `fy`), en parts de l'image.
+    pub fn loupe(&self, raw: &Value, fx: f64, fy: f64, width: usize, height: usize, view: Option<&str>) -> Result<Image> {
+        let r = Developer::until(self.recipe(raw), view);
+        let _turn = lock(&self.turn);
+        let out = self.view(&r)?;
+        let (width, height) = (width.min(out.width), height.min(out.height));
+        let start = |f: f64, full: usize, size: usize| {
+            (f * full as f64 - size as f64 / 2.0).max(0.0).min((full - size) as f64) as usize
+        };
+        let (x, y) = (start(fx, out.width, width), start(fy, out.height, height));
+        let heavy = view.filter(|v| HEAVY.contains(v));
+        let m = self.measures(&r, if heavy.is_some() { "light" } else { "stars" })?;
+        Ok(Image::from_rgb(&self.framed(&r, &out, [y, y + height, x, x + width], &m, heavy)?))
+    }
+
+    /// Image complète en 16 bits, calculée par tuiles. `report` reçoit l'avancement et peut annuler.
+    pub fn full(&self, raw: &Value, report: impl Fn(f64) -> Result<()>) -> Result<Image16> {
+        let r = self.recipe(raw);
+        let (m, view) = {
+            let _turn = lock(&self.turn);
+            let found = (self.measures(&r, "stars")?, self.view(&r)?);
+            if self.frugal {
+                self.cache.lighten();
+            }
+            found
+        };
+        let (width, height) = (view.width, view.height);
+        let mut out = Image16 { width, height, data: vec![0; width * height * 3] };
+        let tiles: Vec<(usize, usize)> =
+            (0..height).step_by(TILE).flat_map(|y| (0..width).step_by(TILE).map(move |x| (y, x))).collect();
+        let next = AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            // Chaque fil rend sa tuile entière et attend qu'elle soit rangée : peu de mémoire à la fois
+            let (send, receive) = mpsc::sync_channel(0);
+            for _ in 0..self.workers.min(tiles.len()) {
+                let send = send.clone();
+                let (next, tiles, r, m, view) = (&next, &tiles, &r, &m, &view);
+                scope.spawn(move || {
+                    while let Some(&(y, x)) = tiles.get(next.fetch_add(1, Ordering::Relaxed)) {
+                        let zone = [y, (y + TILE).min(height), x, (x + TILE).min(width)];
+                        let tile = self.framed(r, view, zone, m, None).map(|a| (y, x, Image16::from_rgb(&a)));
+                        if send.send(tile).is_err() {
+                            return; // annulé
+                        }
+                    }
+                });
+            }
+            drop(send);
+            for (n, tile) in receive.iter().enumerate() {
+                let (y, x, tile) = tile?;
+                for (i, row) in tile.data.chunks_exact(tile.width * 3).enumerate() {
+                    let at = ((y + i) * width + x) * 3;
+                    out.data[at..at + row.len()].copy_from_slice(row);
+                }
+                report((n + 1) as f64 / tiles.len() as f64)?;
+            }
+            // Une tuile manquante : son fil s'est arrêté sur un défaut, que `scope` signale
+            Ok::<(), Error>(())
+        })?;
+        Ok(out)
+    }
+}
+
+/// Moyenne d'un bloc de `s` pixels de côté. Additions dans l'ordre d'OpenCV : le dernier chiffre d'une
+/// mesure peut suffire à changer les zones retenues pour le fond du ciel.
+#[inline]
+fn block_mean(a: &[f32], width: usize, s: usize) -> f32 {
+    let mut sum = 0.0f32;
+    if s == 2 {
+        sum = (a[0] + a[1]) + (a[width] + a[width + 1]);
+    } else {
+        let (mut four, mut n) = (0.0f32, 0);
+        for row in a.chunks(width) {
+            for v in &row[..s] {
+                four = if n % 4 == 0 { *v } else { four + v };
+                n += 1;
+                if n % 4 == 0 {
+                    sum += four;
+                    four = 0.0;
+                } else if n > s * s / 4 * 4 {
+                    sum += v; // les derniers, un par un
+                }
+            }
+        }
+    }
+    sum * (1.0 / (s * s) as f32)
+}
+
+/// Étoiles telles quelles : étape sautée.
+fn plain_stars(x: Colour, step: usize) -> Colour {
+    stages::stars(x, 100.0, 50.0, step)
+}
+
+/// Quarts de tour dans le sens horaire, après un miroir éventuel : aucun pixel n'est interpolé.
+fn quarter_turns(a: Plane, turns: i64, mirror: bool) -> Plane {
+    let turns = turns.rem_euclid(4);
+    if turns == 0 && !mirror {
+        return a;
+    }
+    let (w, h) = (a.width, a.height);
+    let get = |x: usize, y: usize| a.at(if mirror { w - 1 - x } else { x }, y);
+    match turns {
+        0 => Plane::from_fn(w, h, get),
+        1 => Plane::from_fn(h, w, |x, y| get(y, h - 1 - x)),
+        2 => Plane::from_fn(w, h, |x, y| get(w - 1 - x, h - 1 - y)),
+        _ => Plane::from_fn(h, w, |x, y| get(w - 1 - y, x)),
+    }
+}
+
+/// Un seul projet ouvert à la fois : les aperçus sont volumineux.
+#[derive(Default)]
+pub struct Open {
+    current: Mutex<Option<(String, String, Arc<Developer>)>>,
+}
+
+impl Open {
+    /// Projet prêt à rendre, rouvert seulement si ses piles ont changé.
+    pub fn get(&self, project: &str, built: &[Value], folder: &Path) -> Result<Arc<Developer>> {
+        let stamp = serde_json::to_string(built)?;
+        let mut current = lock(&self.current);
+        if let Some((id, old, dev)) = &*current {
+            let there = |name: &Value| name.as_str().is_some_and(|n| folder.join(n).is_file());
+            let kept = built.iter().all(|b| there(&b["full"]) && there(&b["starless"]) && there(&b["stack"]));
+            if id == project && *old == stamp && kept {
+                return Ok(dev.clone());
+            }
+        }
+        *current = None;
+        let dev = Arc::new(Developer::new(built, folder)?);
+        *current = Some((project.into(), stamp, dev.clone()));
+        Ok(dev)
+    }
+
+    pub fn close(&self) {
+        *lock(&self.current) = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use astrocraft_core::json;
+
+    #[test]
+    fn quatre_quarts_de_tour_ne_changent_rien() {
+        let a = Plane::from_fn(3, 2, |x, y| (x + 3 * y) as f32);
+        let once = quarter_turns(a.clone(), 1, false);
+        assert_eq!((once.width, once.height, once.data.clone()), (2, 3, vec![3.0, 0.0, 4.0, 1.0, 5.0, 2.0]));
+        let mut b = a.clone();
+        (0..4).for_each(|_| b = quarter_turns(b.clone(), 1, false));
+        assert_eq!(a, b);
+        assert_eq!(quarter_turns(a.clone(), -1, false), quarter_turns(a, 3, false));
+    }
+
+    /// Une pile de 300 x 200 : du ciel, une nébuleuse et une étoile.
+    fn sample(name: &str) -> (std::path::PathBuf, Vec<Value>) {
+        let folder = std::env::temp_dir().join(format!("astrocraft-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let distance = |x: usize, y: usize, u: f32, v: f32| (x as f32 - u).powi(2) + (y as f32 - v).powi(2);
+        let sky = Plane::from_fn(300, 200, |x, y| {
+            0.01 + 0.05 * (-distance(x, y, 150.0, 90.0) / 2000.0).exp() + 1e-4 * ((x * 7 + y * 13) % 11) as f32
+        });
+        let full = Plane::from_fn(300, 200, |x, y| sky.at(x, y) + 0.5 * (-distance(x, y, 60.0, 50.0) / 6.0).exp());
+        for (kind, plane) in [("starless", &sky), ("full", &full), ("stack", &full)] {
+            astrocraft_core::fits::write(&folder.join(format!("{kind}.fit")), std::slice::from_ref(plane), &[]).unwrap();
+        }
+        let built = json!([{"filter": "Ha", "margin": 3, "stack": "stack.fit", "full": "full.fit",
+                            "starless": "starless.fit"}]);
+        (folder, built.as_array().unwrap().clone())
+    }
+
+    #[test]
+    fn un_export_annule_s_arrete() {
+        let (folder, built) = sample("annule");
+        let dev = Developer::new(&built, &folder).unwrap();
+        let stopped = dev.full(&json!({}), |_| Err(Error::Cancelled));
+        assert!(matches!(stopped, Err(Error::Cancelled)));
+        assert_eq!(dev.full(&json!({}), |_| Ok(())).unwrap().width, dev.preview(&json!({}), None).unwrap().size.0);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn un_projet_n_est_rouvert_que_si_ses_piles_changent() {
+        let (folder, built) = sample("ouvert");
+        let open = Open::default();
+        let first = open.get("p", &built, &folder).unwrap();
+        assert_eq!(first.preview(&json!({}), None).unwrap().computed, STEPS);
+        assert!(first.preview(&json!({}), None).unwrap().computed.is_empty());
+        first.release();
+        assert_eq!(first.preview(&json!({}), None).unwrap().computed, STEPS);
+        assert!(Arc::ptr_eq(&first, &open.get("p", &built, &folder).unwrap()));
+        assert!(!Arc::ptr_eq(&first, &open.get("q", &built, &folder).unwrap()));
+        std::fs::remove_dir_all(folder).unwrap();
+        assert_eq!(open.get("q", &built, Path::new("/absent")).err().unwrap().as_value()["code"], "not_stacked");
+    }
+
+    #[test]
+    fn partageable_entre_fils() {
+        fn check<T: Send + Sync>() {}
+        check::<Developer>();
+        check::<Open>();
+    }
+}

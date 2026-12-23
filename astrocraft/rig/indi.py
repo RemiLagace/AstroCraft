@@ -469,6 +469,20 @@ class IndiDriver(Driver):
         self._try(self.focuser, "FOCUS_ABORT_MOTION", ABORT=True)
         self.stop_tracking()
 
+    def stop_mount(self):
+        if self.alive:
+            self._try(self.mount, "TELESCOPE_ABORT_MOTION", ABORT=True)
+            self.stop_tracking()
+
+    def still(self):
+        # Le serveur annonce lui-même chaque changement : ces valeurs viennent toujours de lui
+        if not self.alive:
+            return None
+        busy = any(v and v.state == "Busy" for v in (
+            self.client.get(self.mount, name) for name in ("EQUATORIAL_EOD_COORD",
+                                                           "TELESCOPE_PARK")))
+        return not (busy or self._on(self.mount, "TELESCOPE_TRACK_STATE", "TRACK_ON"))
+
     def stop_tracking(self):
         if self.alive:
             self._try(self.mount, "TELESCOPE_TRACK_STATE", TRACK_OFF=True)

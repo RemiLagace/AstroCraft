@@ -1,0 +1,260 @@
+pragma Singleton
+import QtQuick
+import "crop.js" as Frame
+import "zones.js" as Zones
+
+// Écran Embellir : étape choisie, aperçu, loupe, comparaison et vignettes.
+QtObject {
+    id: dev
+
+    readonly property var heavy: ["photos", "stack", "optics", "starless"]
+    readonly property var chain: heavy.concat(Store.steps.map(s => s.id))
+
+    property string projectId: ""
+    property bool active: false // l'écran est affiché
+    property string node: "light"
+    property string view: "" // étape dont on regarde le résultat ; vide : image finale
+    property var states: ({})
+    property int ms: -1
+    property var loupe: null // {x, y}, en parts de l'image
+    property size loupeSize: Qt.size(460, 320)
+    property bool comparing: false
+    property bool beforeReady: false
+    property var error: null
+    property var place: null // correspondance aperçu → image d'origine
+    property var size: null // taille réelle de l'image finale
+    property var thumbs: ({})
+    property string thumbKey: ""
+    property bool thumbBusy: false
+    property string firstPhoto: ""
+    property var paletteImages: ({})
+    property string paletteKey: ""
+
+    readonly property bool cropping: node === "crop"
+    readonly property bool circling: node === "gradient" && Recipe.value.gradient === 4 && !Recipe.isOff("gradient")
+
+    readonly property LatestImage preview: LatestImage {
+        onDone: (headers, last) => dev.received(headers, last)
+        onSame: {
+            dev.ms = 0 // déplacer le cadre ne demande rien au moteur
+            dev.states = {}
+            dev.error = null
+        }
+        onFailed: (status, text) => dev.error = Net.failure(status, text)
+    }
+    readonly property LatestImage zoomed: LatestImage {
+        onFailed: (status, text) => dev.error = Net.failure(status, text)
+    }
+    readonly property LatestImage before: LatestImage {
+        onDone: dev.beforeReady = true
+        onSame: dev.beforeReady = true
+        onFailed: (status, text) => dev.error = Net.failure(status, text)
+    }
+    readonly property Timer thumbTimer: Timer {
+        interval: 600
+        onTriggered: dev.loadThumbs()
+    }
+    readonly property Connections changes: Connections {
+        target: Recipe
+        function onValueChanged() {
+            if (!dev.active)
+                return
+            dev.refresh()
+            dev.thumbTimer.restart()
+        }
+    }
+
+    function enter(compact) {
+        if (projectId !== Store.projectId) {
+            projectId = Store.projectId
+            node = compact ? "styles" : "light"
+            view = ""
+            states = {}
+            ms = -1
+            loupe = null
+            thumbs = {}
+            thumbKey = ""
+            firstPhoto = ""
+            paletteImages = {}
+            paletteKey = ""
+            preview.clear()
+            zoomed.clear()
+            before.clear()
+        }
+        active = true
+        renew()
+    }
+    /// Les piles ont pu changer : tout redemander.
+    function renew() {
+        preview.forget()
+        before.forget()
+        zoomed.forget()
+        refresh()
+        loadThumbs()
+        Store.framesOnce().then(frames => {
+            const first = (frames ?? []).find(f => f.kind === "light" && f.keep)
+            firstPhoto = first ? Sorting.picture(first.id, 400) : ""
+        }).catch(() => {})
+    }
+    function title(id) { return Tr.t(id === "styles" ? "develop.styles" : "node." + id) }
+    function select(id) {
+        const was = cropping
+        node = id
+        if (was !== cropping)
+            refresh()
+    }
+    function look(step) {
+        view = view === step ? "" : step
+        refresh()
+    }
+
+    // ----------------------------------------------------------- aperçu
+
+    /// Pendant le recadrage, l'image arrive entière : le cadre est dessiné par-dessus.
+    function asked(recipe) {
+        const body = { recipe: cropping ? Object.assign({}, recipe, Frame.ZERO) : recipe }
+        if (view)
+            body.view = view
+        return JSON.stringify(body)
+    }
+    function refresh() { preview.ask(Store.path("/preview"), asked(Recipe.value)) }
+    function numbers(text, count) {
+        const all = String(text ?? "").split(/[\s,]+/).filter(Boolean).map(Number)
+        return all.length === count && all.every(isFinite) ? all : null
+    }
+    function received(headers, last) {
+        const computed = String(headers["x-computed"] ?? "").split(",").map(s => s.trim())
+        ms = Number(headers["x-ms"]) || 0
+        size = numbers(headers["x-size"], 2)
+        place = numbers(headers["x-place"], 7)
+        const next = {}
+        for (const s of Store.steps)
+            next[s.id] = computed.includes(s.id) ? "fresh" : "reused"
+        states = next
+        error = null
+        if (loupe && !cropping && last)
+            loadLoupe()
+    }
+    function openLoupe(x, y) {
+        if (cropping || comparing)
+            return
+        loupe = { x: Math.min(Math.max(x, 0), 1), y: Math.min(Math.max(y, 0), 1) }
+        if (!preview.busy) // sinon l'aperçu en cours la demandera à la fin
+            loadLoupe()
+    }
+    function loadLoupe() {
+        const body = { recipe: Recipe.value, x: loupe.x, y: loupe.y, width: loupeSize.width, height: loupeSize.height }
+        if (view)
+            body.view = view
+        zoomed.ask(Store.path("/loupe"), JSON.stringify(body))
+    }
+    /// « Avant » : même cadrage et mêmes couleurs, mais toutes les étapes facultatives sautées.
+    function compare(on) {
+        if (comparing === on)
+            return
+        comparing = on
+        if (!on) {
+            beforeReady = false
+            return
+        }
+        const same = {}
+        for (const k of ["palette", "mix", "base", "optics"].concat(Object.keys(Recipe.stepOf("crop").params)))
+            same[k] = Recipe.value[k]
+        const recipe = Object.assign(Recipe.defaults(), same, { off: Store.steps.filter(s => s.can_skip).map(s => s.id) })
+        before.ask(Store.path("/preview"), JSON.stringify({ recipe: cropping ? Object.assign(recipe, Frame.ZERO) : recipe }))
+    }
+
+    // ----------------------------------------------------------- vignettes
+
+    function thumbsWanted() { return JSON.stringify([Store.projectId, Store.built, Recipe.value]) }
+    function loadThumbs() {
+        const key = thumbsWanted()
+        if (!active || thumbBusy || key === thumbKey)
+            return
+        thumbBusy = true
+        const finish = found => {
+            thumbBusy = false
+            if (key !== thumbsWanted()) { // la réponse est déjà périmée
+                thumbTimer.restart()
+                return
+            }
+            if (!found)
+                return
+            thumbKey = key
+            const next = {}
+            for (const x of found)
+                next[x.id] = x.image
+            thumbs = next
+        }
+        // Les vignettes sont un confort : l'aperçu signale déjà les pannes
+        Net.post(Store.path("/steps"), { recipe: Recipe.value, width: 160 }).then(finish, () => finish(null))
+    }
+    function thumb(id) { return id === "photos" ? firstPhoto : thumbs[id] ?? "" }
+
+    /// Images des palettes, calculées une seule fois par pile.
+    function loadPalettes() {
+        const key = JSON.stringify([Store.projectId, Store.built])
+        if (paletteKey === key)
+            return
+        paletteKey = key
+        Recipe.flush().then(() => Net.attempt(Net.get(Store.path("/palettes?width=220")))).then(found => {
+            if (!found) {
+                paletteKey = ""
+                return
+            }
+            const next = {}
+            for (const x of found)
+                next[x.id] = x.image
+            paletteImages = next
+        })
+    }
+
+    // ----------------------------------------------------------- état d'une étape
+
+    function stateOf(id) {
+        const filters = Store.project?.heavy.filters ?? []
+        if (id === "photos" || id === "styles")
+            return "reused"
+        if (heavy.includes(id))
+            return filters.length && filters.every(f => f[id]) ? "reused" : "todo"
+        return Recipe.isOff(id) ? "off" : states[id] ?? "reused"
+    }
+    function valueOf(id) {
+        const r = Recipe.value, p = Store.project
+        if (!p)
+            return ""
+        if (stateOf(id) === "off")
+            return Tr.t("value.off")
+        switch (id) {
+        case "styles": {
+            const mine = Object.keys(Store.styles).find(s => Recipe.hasStyle(s))
+            return mine ? Tr.t("style." + mine) : ""
+        }
+        case "photos": return Tr.tn("count.photos", p.counts.kept)
+        case "stack": return Tr.duration(p.filters.reduce((s, f) => s + (f.exposure || 0), 0))
+        case "optics": return Tr.optics(r.optics)
+        case "starless": return Tr.tn("count.filters", p.heavy.filters.length || p.built.length)
+        case "crop": return r.angle ? Tr.minus(Tr.num(r.angle, 1)) + "°" : Tr.t(Frame.isCropped(r) ? "value.cropped" : r.autocrop ? "value.auto" : "value.full")
+        case "gradient": return Tr.t(r.gradient === 4 ? "value.circles" : "gradient." + r.gradient)
+        case "palette": return Tr.label("palette.short", r.palette)
+        case "light": return Tr.num(r.brightness)
+        case "colour": return Tr.num(r.saturation)
+        case "tone": return Tr.num(r.contrast)
+        }
+        return Tr.num(r[id] ?? 0)
+    }
+    function later(id) { return view !== "" && chain.indexOf(id) > chain.indexOf(view) }
+
+    // ----------------------------------------------------------- cercles
+
+    function addZone() { Recipe.edit({ zones: Recipe.value.zones.concat([Zones.fresh(place)]) }) }
+    function removeZone(i) { Recipe.edit({ zones: Recipe.value.zones.filter((_, n) => n !== i) }) }
+    function setZone(i, zone, key) { Recipe.edit({ zones: Recipe.value.zones.map((z, n) => n === i ? zone : z) }, key) }
+    function setGradient(level) {
+        // « Sur mesure » commence avec un cercle au milieu : il ne reste qu'à le glisser sur l'objet
+        if (level === 4 && !Recipe.value.zones.length)
+            Recipe.edit({ gradient: 4, zones: [Zones.fresh(place)], off: Recipe.without(["gradient"]) })
+        else
+            Recipe.change("gradient", level)
+    }
+}

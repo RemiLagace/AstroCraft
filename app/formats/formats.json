@@ -1,0 +1,39 @@
+{
+  "*": {
+    "second": "%1\u00a0s",
+    "minute": "%1\u00a0min",
+    "hour": "%1\u00a0h",
+    "kilobyte": "%1\u00a0kB",
+    "megabyte": "%1\u00a0MB",
+    "gigabyte": "%1\u00a0GB"
+  },
+  "en": {
+    "one": [
+      1
+    ],
+    "percent": "%1%",
+    "second": "%1 sec",
+    "minute": "%1 min",
+    "hour": "%1 hr",
+    "kilobyte": "%1 kB",
+    "megabyte": "%1 MB",
+    "gigabyte": "%1 GB",
+    "day": "MMM d, yyyy",
+    "longday": "MMMM d, yyyy"
+  },
+  "fr": {
+    "one": [
+      0,
+      1
+    ],
+    "percent": "%1\u00a0%",
+    "second": "%1\u202fs",
+    "minute": "%1\u00a0min",
+    "hour": "%1\u202fh",
+    "kilobyte": "%1\u202fko",
+    "megabyte": "%1\u202fMo",
+    "gigabyte": "%1\u202fGo",
+    "day": "d MMM yyyy",
+    "longday": "d MMMM yyyy"
+  }
+}

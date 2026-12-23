@@ -46,6 +46,19 @@ qui l'a fabriquée ; la version de macOS nécessaire s'affiche à la fabrication
 développeur reconnu d'Apple : sur un autre Mac, il faut l'autoriser une fois dans Réglages Système →
 Confidentialité et sécurité. L'app n'a pas d'icône dans le Dock : tout se passe dans le navigateur.
 
+### Application native, sans navigateur (en préparation)
+
+Une nouvelle version, dans `app/` et `rust/`, n'a besoin ni de Python ni d'un navigateur. Sur Android, le téléphone fait
+tout lui-même, dehors, sans ordinateur ni Internet : trier, empiler, embellir, exporter. Elle n'a pas encore été essayée
+sur un vrai téléphone. Pour la fabriquer : [app/README.md](app/README.md).
+
+`sh packaging/linux/build-qt.sh` fabrique `dist/AstroCraft-qt-….AppImage`, un seul fichier pour Linux 64 bits (x86) : Ubuntu
+22.04, Debian 12, Fedora 35 ou plus récents. Il faut podman ou docker, et Qt.
+
+`sh packaging/android/build.sh` fabrique `dist/AstroCraft-…-android-arm64_v8a.apk` (Android 9 ou plus récent). Copiez
+ce fichier sur le téléphone, ouvrez-le et permettez l'installation. Les projets sont gardés dans l'application :
+la désinstaller les efface. Enregistrez d'abord une copie de vos images.
+
 ## Ce que fait AstroCraft
 
 - **Trier** : reconnaît photos, darks, flats et bias ; repère les photos floues, voilées ou bougées.
@@ -72,6 +85,9 @@ Confidentialité et sécurité. L'app n'a pas d'icône dans le Dock : tout se pa
 | Photos de Seestar S50 et S30 Pro, Dwarf mini, Stellina, ASIAIR + ASI533, caméras mono | Essayées avec de vrais fichiers publics |
 | Pilotage Alpaca et INDI | Simulateurs officiels. Sur un vrai télescope, un seul Seestar S50 Pro : branchement, photo d'essai, filtres et mise au point ; **le pointage et une séance sous le ciel n'ont jamais été essayés** |
 | Windows | Tests et exécutable essayés sur un seul ordinateur (Windows 11, machine virtuelle), avec de vraies photos de caméras mono ; pas de télescope |
+| Application native, Linux | Du dossier de photos à l'export, avec de vraies photos ; télescope simulé seulement. AppImage : ouverte sur Ubuntu 22.04 et Debian 12 en conteneur, et sous Wayland |
+| Application native, Android | Émulateur seulement (Android 10, 4 Go) : du dossier de photos à l'export. Aucun vrai téléphone, donc vitesse inconnue |
+| Application native, Windows, macOS, iOS | Jamais construite |
 | macOS | Tests et app essayés sur un seul Mac (Apple Silicon, macOS 27), avec de vraies photos de caméras mono ; ni télescope, ni Mac Intel |
 
 Au premier essai sur un vrai télescope, restez à côté et gardez le bouton d'arrêt à portée de main.

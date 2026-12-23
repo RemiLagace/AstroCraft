@@ -19,6 +19,10 @@ uv run --no-project packaging/check.py      # style, tests et exécutable, avec 
 sh packaging/linux/build.sh                # exécutable Linux dans dist/ (podman) : une minute
 powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1   # zip Windows dans dist/ : deux minutes
 sh packaging/macos/build.sh                # app macOS (.dmg) dans dist/ : deux minutes
+sh packaging/linux/build-qt.sh             # AppImage de l'application native dans dist/ (podman, Qt)
+sh packaging/android/build.sh              # APK arm64 dans dist/ ; x86_64 en argument pour l'émulateur
+cd rust && cargo test                      # moteur Rust ; -p astrocraft-core, -rig, -archives, -develop
+uv run pytest tests/test_rust.py           # moteur Rust comparé à Python (compile au besoin)
 ```
 
 Les projets sont dans `~/AstroCraft`, ou dans `$ASTROCRAFT_HOME`. Pour développer, toujours travailler
@@ -27,6 +31,20 @@ Les projets sont dans `~/AstroCraft`, ou dans `$ASTROCRAFT_HOME`. Pour développ
 ```
 ASTROCRAFT_HOME=$PWD/.devdata uv run astrocraft --port 8655 --no-browser
 ```
+
+## Version native (Qt et Rust)
+
+`app/` (Qt Quick) et `rust/` remplaceront le navigateur et Python : voir [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) et
+[app/README.md](app/README.md). **Le téléphone doit pouvoir tout faire seul**, sans ordinateur ni Internet.
+Python reste la référence : un calcul ou une route changés d'un côté le sont de l'autre, avec le même numéro de version, et
+`tests/test_rust*.py` les comparent. Outils (Qt, SDK Android, Rust, émulateur `s9`) : `~/.local/share/astrocraft-dev`.
+
+- Une fonction JavaScript (`QJSValue`) ne quitte jamais le fil de l'interface : passer par `Courier` (`app/src/courier.h`).
+- Sous Wayland, Qt prend une Logitech G502 X pour un pavé tactile, qui envoie chaque cran en sept morceaux (relevé sur la vraie
+  souris). `app/src/truewheel.h` corrige l'origine, `Wheel.qml` additionne les morceaux : ne pas se fier au type d'appareil.
+- `memory::share` donne à chaque fil sa part des cœurs. Des calculs parallèles imbriqués sans elle sont deux fois plus lents.
+- Émulateur : `-gpu off -feature -Vulkan`, sinon il plante au démarrage. Il montre la mémoire utilisée, jamais la vitesse.
+- `/tmp` est petit : effacer ses piles d'essai et ses dossiers de compilation.
 
 ## Choix du projet
 
@@ -66,6 +84,8 @@ ASTROCRAFT_HOME=$PWD/.devdata uv run astrocraft --port 8655 --no-browser
   serré ; un petit extrait cache des défauts.
 - **Seestar et « halt »** : reçu par un moteur de mise au point immobile, cet ordre l'envoie en butée. Ne l'envoyer
   que si `ismoving`. Sa caméra démarre aussi à gain 0 (`GAINS` dans `alpaca.py`).
+- **Un ordre d'arrêt peut se perdre** (Wi-Fi faible). `RigManager._insist` interroge la monture et répète l'ordre. Ne jamais
+  confirmer un arrêt d'après `status()` : le pilote Alpaca y note « suivi coupé » sans attendre la réponse.
 - **« Mon mélange »** (`CUSTOM`) part du rendu exact de la palette `base` et n'y ajoute que des écarts. Une
   nouvelle palette doit avoir ses parts dans `palette_mix`.
 

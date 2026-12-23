@@ -7,6 +7,7 @@ name = "astrocraft-native"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "ndarray",
  "numpy",
  "pyo3",
  "rayon",

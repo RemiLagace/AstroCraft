@@ -1,0 +1,104 @@
+//! Réglages, langues, et choix d'un dossier.
+
+use crate::engine::Engine;
+use crate::request::{invalid, number, text};
+use astrocraft_core::project::{read_json, write_json};
+use astrocraft_core::{drives, json, library, Error, Result, Value};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+/// Valeurs enregistrées, complétées par celles d'origine.
+pub fn settings(home: &Path) -> Value {
+    let mut out = json!({"language": null, "night": false, "latitude": null, "longitude": null,
+                         "indi_host": "localhost", "indi_port": 7624, "auto_quit": true});
+    let saved = read_json(&home.join("settings.json")).unwrap_or(Value::Null);
+    for (key, value) in out.as_object_mut().into_iter().flatten() {
+        if let Some(v) = saved.get(key) {
+            *value = v.clone();
+        }
+    }
+    out
+}
+
+/// « ~/Images » -> dossier complet.
+pub fn expand(path: &str) -> PathBuf {
+    match path.strip_prefix('~') {
+        Some(rest) => drives::home().join(rest.trim_start_matches(['/', '\\'])),
+        None => PathBuf::from(path),
+    }
+}
+
+impl Engine {
+    pub fn info(&self) -> Value {
+        let mut files: Vec<PathBuf> = std::fs::read_dir(&self.locales).into_iter().flatten().flatten().map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "json")).collect();
+        files.sort();
+        let locales: Vec<Value> = files.iter().filter_map(|p| {
+            let code = p.file_stem()?.to_string_lossy();
+            let texts = read_json(p).ok()?;
+            Some(json!({"code": code, "name": texts["language.name"].as_str().unwrap_or(&code)}))
+        }).collect();
+        // L'application se ferme par sa fenêtre : pas de bouton Quitter
+        json!({"version": env!("CARGO_PKG_VERSION"), "commit": option_env!("ASTROCRAFT_COMMIT"), "locales": locales,
+               "home": self.home, "quit": false, "auto_quit": false})
+    }
+
+    pub fn change_settings(&self, body: &Value) -> Result<Value> {
+        static TURN: Mutex<()> = Mutex::new(());
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let mut all = settings(&self.home);
+        for (key, value) in body.as_object().into_iter().flatten() {
+            if all.get(key).is_none() {
+                continue;
+            }
+            let good = match key.as_str() {
+                "language" => text(body, key, 12).is_ok(),
+                "latitude" => value.is_null() || number(body, key, None, -90.0, 90.0).is_ok(),
+                "longitude" => value.is_null() || number(body, key, None, -180.0, 180.0).is_ok(),
+                "indi_host" => text(body, key, 253)?.is_some_and(|h| !h.is_empty()),
+                "indi_port" => value.as_i64().is_some_and(|p| (1..=65535).contains(&p)),
+                _ => value.is_boolean(),
+            };
+            if !good {
+                return Err(invalid(key));
+            }
+            all[key] = value.clone();
+        }
+        std::fs::create_dir_all(&self.home)?;
+        write_json(&self.home.join("settings.json"), &all)?;
+        Ok(all)
+    }
+
+    pub fn browse(&self, path: &str) -> Result<Value> {
+        let here = if path.is_empty() { drives::home() } else { expand(path) };
+        if !here.is_absolute() || !here.is_dir() {
+            return Err(Error::with("folder_missing", json!({"path": path})));
+        }
+        let entries = std::fs::read_dir(&here).map_err(|e| match e.kind() {
+            std::io::ErrorKind::PermissionDenied => Error::with("folder_forbidden", json!({"path": here})),
+            _ => e.into(),
+        })?;
+        let (mut folders, mut count) = (Vec::new(), 0);
+        for e in entries.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') {
+                continue;
+            }
+            if e.path().is_dir() {
+                folders.push((name.to_lowercase(), json!({"name": name, "path": e.path()})));
+            } else if library::has_suffix(&name, &library::FITS_SUFFIXES) {
+                count += 1;
+            }
+        }
+        folders.sort_by(|a, b| a.0.cmp(&b.0));
+        let home = drives::home();
+        let mut shortcuts: Vec<Value> = [
+            ("home", home.clone()), ("pictures", home.join("Pictures")), ("pictures", home.join("Images")),
+            ("downloads", home.join("Downloads")), ("downloads", home.join("Download")),
+            ("downloads", home.join("Téléchargements")), ("captures", self.home.join("projets")),
+        ].into_iter().filter(|s| s.1.is_dir()).map(|(code, path)| json!({"code": code, "path": path})).collect();
+        shortcuts.extend(drives::drives().into_iter().map(|d| json!({"code": "drive", "name": d["name"], "path": d["path"]})));
+        Ok(json!({"path": here, "parent": here.parent(), "folders": folders.into_iter().map(|f| f.1).collect::<Vec<_>>(),
+                  "fits": count, "shortcuts": shortcuts, "mount_first": cfg!(all(unix, not(any(target_vendor = "apple", target_os = "android"))))}))
+    }
+}
