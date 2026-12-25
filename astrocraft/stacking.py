@@ -22,7 +22,7 @@ from .jobs import Job
 
 ORDER = ["Ha", "L", "RGB", "G", "R", "B", "OIII", "SII", "Mono"]  # choix de la référence
 VERSION = 12  # à augmenter si le résultat du calcul change : invalide le cache
-ANALYSIS = 10  # idem, quand la mesure de chaque pose change
+ANALYSIS = 11  # idem, quand la mesure de chaque pose change
 REJECTION = {"soft": (4.5, 4.0), "normal": (3.5, 3.0), "strong": (3.0, 2.4)}
 GRID = (12, 16)  # mesures du fond de ciel par pose
 

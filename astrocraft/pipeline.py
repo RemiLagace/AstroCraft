@@ -27,7 +27,7 @@ from .fitsio import FitsImage
 from .jobs import Job
 from .project import Project, write_json
 
-OPTICS_VERSION = 5
+OPTICS_VERSION = 6
 STARLESS_VERSION = 7  # retrait d'après la forme ; d'après le catalogue : `skymap.VERSION`
 CACHE_LIMIT = int(float(os.environ.get("ASTROCRAFT_CACHE_GB", 15)) * 1e9)
 

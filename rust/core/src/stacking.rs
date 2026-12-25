@@ -26,7 +26,7 @@ const ORDER: [&str; 9] = ["Ha", "L", "RGB", "G", "R", "B", "OIII", "SII", "Mono"
 /// que les deux donnent la même image : une recette passe alors de l'une à l'autre.
 pub const VERSION: i64 = 12;
 /// Idem, quand la mesure de chaque pose change.
-pub const ANALYSIS: i64 = 10;
+pub const ANALYSIS: i64 = 11;
 const GRID: (usize, usize) = (12, 16); // mesures du fond de ciel par pose : lignes, colonnes
 const LONE: f64 = 5.0; // sigmas : au-dessous, la « trace » est aussi dans une autre pose
 

@@ -99,14 +99,16 @@ int get_array_subtractor(int dtype, array_writer * f, int64_t * size);
 #if defined(_MSC_VER)
 #define _Thread_local __declspec(thread)
 #define _Atomic  // this isn't great, but we only use atomic for global settings
+#endif
 
 #ifndef rand_r  // this header is included more than once
-/* AstroCraft: MSVC has no rand_r, and its rand() ignores the seed, so blended sources
- * changed from one call to the next. Same generator as glibc's rand_r. */
+/* AstroCraft: blended sources are shared out with rand_r, which differs from one system to the
+ * next (glibc, Android, macOS; MSVC has none): the same photo gave other stars. Same generator
+ * as glibc's rand_r, everywhere. */
 #include <stdlib.h>
 #undef RAND_MAX
 #define RAND_MAX 2147483647
-static __inline int sep_rand_r(unsigned int * seed) {
+static inline int sep_rand_r(unsigned int * seed) {
   unsigned int next = *seed;
   int result;
 
@@ -120,5 +122,4 @@ static __inline int sep_rand_r(unsigned int * seed) {
   return result;
 }
 #define rand_r(SEED) sep_rand_r(SEED)
-#endif
 #endif

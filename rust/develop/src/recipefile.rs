@@ -329,7 +329,7 @@ pub fn changes(loaded: &Value) -> Value {
 mod tests {
     use super::*;
 
-    const NOW: Algorithms = Algorithms { stack: 12, optics: 5, starless: 7, sky: None };
+    const NOW: Algorithms = Algorithms { stack: 12, optics: 6, starless: 7, sky: None };
 
     #[test]
     fn la_recette_se_relit_dans_un_jpeg_et_un_png() {

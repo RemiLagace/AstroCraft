@@ -12,6 +12,6 @@ astrocraft-native.workspace = true
 rayon.workspace = true
 serde_json.workspace = true
 flate2 = "1.1"
-jpeg-encoder = { version = "0.6", features = ["simd"] }
+jpeg-encoder = "0.6" # sans « simd » : avec AVX2, elle arrondit autrement et le fichier change d'un processeur à l'autre
 memmap2 = "0.9"
 png = "0.18"

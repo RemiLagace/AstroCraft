@@ -308,4 +308,15 @@ mod tests {
             assert_eq!(eight(v), (v as f64 / 257.0 + 0.5) as u8);
         }
     }
+
+    /// L'option « simd » de l'encodeur arrondit autrement avec AVX2 : elle reste éteinte dans `Cargo.toml`.
+    #[test]
+    fn jpeg_pareil_partout() {
+        let (width, height) = (240, 160);
+        let data = (0..width * height * 3).map(|i| ((i * i / 7 + i * 31) % 251) as u8).collect();
+        let file = jpeg(&Image { width, height, data }, 95).unwrap();
+        // FNV-1a du fichier ; à remplacer seulement si l'encodage change exprès
+        let sum = file.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ *b as u64).wrapping_mul(0x100_0000_01b3));
+        assert_eq!(sum, 0x2f334e23d51bc7d1, "{sum:#x}");
+    }
 }

@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-pub const OPTICS_VERSION: i64 = 5;
+pub const OPTICS_VERSION: i64 = 6;
 pub const STARLESS_VERSION: i64 = 7; // retrait d'après la forme ; d'après le catalogue : `skymap::VERSION`
 const STEPS: [&str; 3] = ["stack", "optics", "starless"];
 

@@ -52,6 +52,9 @@ Python reste la référence : un calcul ou une route changés d'un côté le son
   Algorithmes classiques, sans modèle d'IA à télécharger.
 - **Simple d'abord** : peu de réglages, de bonnes valeurs par défaut, des mots courants. Chaque réglage a
   une phrase d'aide.
+- **Même image partout** : mêmes photos et mêmes réglages donnent la même image exportée, quel que soit le système. Aucun calcul
+  ne dépend donc de la mémoire libre, des cœurs, du processeur (AVX, NEON) ou d'un tirage du système (`rand_r`). Les empreintes de
+  `native/tests/hasard.rs` et `nettete.rs` doivent être les mêmes sur chaque système.
 - **Rien n'est refait pour rien** : changer un réglage ne recalcule que ce qui en dépend.
 - **L'utilisateur garde la main** : une correction automatique (pixels, traces, nuages) se montre sur la
   photo et peut être refusée.
