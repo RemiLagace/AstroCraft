@@ -132,6 +132,7 @@ typedef struct {
   int64_t npix; /* number of pixels in pixel-list */
   pliststruct * plist; /* pointer to the pixel-list */
   PIXTYPE thresh; /* detection threshold */
+  int64_t objroom, pixroom; /* AstroCraft: allocated sizes, see addobjroomy */
 } objliststruct;
 
 
@@ -178,6 +179,7 @@ int rmobjshallow(int, objliststruct *);
 void mergeobjshallow(objstruct *, objstruct *);
 */
 int addobjdeep(int, objliststruct *, objliststruct *);
+int addobjroomy(int, objliststruct *, objliststruct *);
 
 int convolve(
     arraybuffer * buf,

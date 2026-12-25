@@ -120,6 +120,7 @@ Une session par ordinateur (Linux, Windows, macOS), sans GitHub Actions.
   la console.
 - Windows : tests et exécutable essayés sur une seule machine virtuelle, avec de vraies photos mono.
 - macOS : tests et app essayés sur un seul Mac Apple Silicon, avec de vraies photos mono.
-- Android : un seul vrai téléphone (Galaxy S9, Android 10), de vraies photos mono jusqu'à la Galerie. Jamais avec un vrai télescope.
+- Android : deux vrais téléphones (Galaxy S9, Android 10 ; Galaxy S10+, Android 12), de vraies photos mono jusqu'à la Galerie.
+  Jamais avec un vrai télescope.
 - Télescope : un seul vrai (Seestar S50 Pro, Alpaca) pour le branchement, les photos d'essai, les filtres, la
   mise au point et la copie de ses photos (du Soleil seulement). Jamais essayé : pointage, suivi, séance sous le ciel, INDI réel. Ne pas laisser croire le contraire.

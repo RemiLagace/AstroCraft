@@ -424,6 +424,7 @@ int sep_extract(
   finalobjlist->obj = NULL;
   finalobjlist->plist = NULL;
   finalobjlist->nobj = finalobjlist->npix = 0;
+  finalobjlist->objroom = finalobjlist->pixroom = 0;
 
 
   /* Allocate memory for the pixel list */
@@ -900,7 +901,7 @@ int segsortit(
 
   analyse(0, objlist, 1, gain);
 
-  status = addobjdeep(0, objlist, finalobjlist);
+  status = addobjroomy(0, objlist, finalobjlist);
 
   if (status != RETURN_OK) {
     goto exit;
@@ -974,7 +975,7 @@ int sortit(
     }
 
     /* add the object to the final list */
-    status = addobjdeep(i, objlist2, finalobjlist);
+    status = addobjroomy(i, objlist2, finalobjlist);
     if (status != RETURN_OK) {
       goto exit;
     }
@@ -986,6 +987,50 @@ exit:
   return status;
 }
 
+
+/* AstroCraft: like addobjdeep, for the final list only. Room is doubled when it runs out: growing
+   by one object at a time copies the whole list each time on some systems (Android 11 and later). */
+int addobjroomy(int objnb, objliststruct * objl1, objliststruct * objl2) {
+  pliststruct *plist1 = objl1->plist, *plist2;
+  objstruct * obj;
+  int64_t i, j, room, fp = objl2->npix, npx = objl1->obj[objnb].fdnpix;
+
+  if (objl2->nobj + 1 > objl2->objroom) {
+    room = objl2->objroom ? 2 * objl2->objroom : 1024;
+    if (!(obj = realloc(objl2->obj, room * sizeof(objstruct)))) {
+      return MEMORY_ALLOC_ERROR;
+    }
+    objl2->obj = obj;
+    objl2->objroom = room;
+  }
+  if (fp + npx > objl2->pixroom) {
+    room = objl2->pixroom ? 2 * objl2->pixroom : 65536;
+    if (room < fp + npx) {
+      room = fp + npx;
+    }
+    if (!(plist2 = realloc(objl2->plist, room * plistsize))) {
+      return MEMORY_ALLOC_ERROR;
+    }
+    objl2->plist = plist2;
+    objl2->pixroom = room;
+  }
+
+  j = fp * plistsize;
+  plist2 = objl2->plist + j;
+  for (i = objl1->obj[objnb].firstpix; i != -1; i = PLIST(plist1 + i, nextpix)) {
+    memcpy(plist2, plist1 + i, (size_t)plistsize);
+    PLIST(plist2, nextpix) = (j += plistsize);
+    plist2 += plistsize;
+  }
+  PLIST(plist2 -= plistsize, nextpix) = -1;
+
+  obj = objl2->obj + objl2->nobj++;
+  *obj = objl1->obj[objnb];
+  obj->firstpix = fp * plistsize;
+  obj->lastpix = j - plistsize;
+  objl2->npix = fp + npx;
+  return RETURN_OK;
+}
 
 /********** addobjdeep (originally in manobjlist.c) **************************/
 /*
