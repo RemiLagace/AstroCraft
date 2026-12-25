@@ -1,6 +1,7 @@
 #include "enginebackend.h"
 #include "truewheel.h"
 
+#include <QDeadlineTimer>
 #include <QGuiApplication>
 #include <QPointingDevice>
 #include <QQmlContext>
@@ -20,8 +21,11 @@ public:
                                             QPointingDevice::PointerType::Finger, QInputDevice::Capability::Position | QInputDevice::Capability::Scroll
                                                 | QInputDevice::Capability::PixelScroll, 2, 3);
         const QPointF at = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+        // Comme Wayland et macOS : sans cette origine, Qt croit à une souris et lance un élan qui dépend du temps écoulé
+        const auto source = phase == Qt::NoScrollPhase ? Qt::MouseEventNotSynthesized : Qt::MouseEventSynthesizedBySystem;
         QWheelEvent event(at, item->window()->mapToGlobal(at), QPoint(0, pixels), QPoint(0, angle), Qt::NoButton, Qt::NoModifier,
-                          Qt::ScrollPhase(phase), false, Qt::MouseEventNotSynthesized, &device);
+                          Qt::ScrollPhase(phase), false, source, &device);
+        event.setTimestamp(QDeadlineTimer::current().deadline());
         QCoreApplication::sendEvent(item->window(), &event);
     }
 };

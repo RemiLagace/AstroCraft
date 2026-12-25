@@ -114,6 +114,7 @@ Item {
             const view = createTemporaryObject(folders, place)
             const row = view.itemAtIndex(1).y
             touchpad.turn(view, 0, 0, Qt.ScrollBegin)
+            wait(16) // Qt ignore un déplacement reçu dans la même milliseconde que le début
             for (let i = 0; i < 5; i++) {
                 touchpad.turn(view, -32, -20, Qt.ScrollUpdate)
                 wait(16)
