@@ -29,6 +29,9 @@ On Windows, you also need [Rust](https://rustup.rs) and the
 [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/) with “Desktop development with C++”, which include
 CMake and Ninja.
 
+On a Mac, `packaging/macos/build-qt.sh` (`.dmg`) uses `qt/6.…/macos` from the same place, or Homebrew's Qt if it is not there. It
+copies only the Qt modules in its list: a new `import Qt…` in `qml/` must be added there, and the script reminds you.
+
 The APK is signed with a test key, `android/essai.keystore`: keep it, otherwise you will have to uninstall the app, and lose
 your projects.
 

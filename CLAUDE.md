@@ -24,6 +24,7 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1   # zip Win
 sh packaging/macos/build.sh                # app macOS (.dmg) dans dist/ : deux minutes
 sh packaging/linux/build-qt.sh             # AppImage de l'application native dans dist/ (podman, Qt)
 powershell -ExecutionPolicy Bypass -File packaging\windows\build-qt.ps1   # zip de l'application native dans dist/ (Qt)
+sh packaging/macos/build-qt.sh             # .dmg de l'application native dans dist/ (Qt de Homebrew) : trois minutes, une ensuite
 sh packaging/android/build.sh              # APK arm64 dans dist/ ; x86_64 en argument pour l'émulateur
 cd rust && cargo test                      # moteur Rust ; -p astrocraft-core, -rig, -archives, -develop
 uv run pytest tests/test_rust.py           # moteur Rust comparé à Python (compile au besoin)

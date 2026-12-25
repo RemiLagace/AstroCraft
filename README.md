@@ -13,7 +13,8 @@ Everything happens on your phone or computer, and your original files are never 
 | Android phone or tablet | [App](#on-an-android-phone) |
 | Linux computer | [App](#on-a-linux-computer) |
 | Windows computer | [App](#on-a-windows-computer) |
-| Mac, iPhone or iPad | Not ready yet |
+| Mac | [App](#on-a-mac) |
+| iPhone or iPad | Not ready yet |
 
 There is no ready-made download yet: each version is made with one command.
 
@@ -47,6 +48,18 @@ home folder.
 (x86) Windows. The tools it needs are listed in [app/README.md](app/README.md). Extract the whole zip file, then open
 `astrocraft.exe` in the `AstroCraft` folder: there is nothing else to install. The program is not signed: Windows may show a
 warning the first time. Your projects are in the `AstroCraft` folder of your home folder.
+
+### On a Mac
+
+`sh packaging/macos/build-qt.sh` makes `dist/AstroCraft-qt-…-macos-arm64.dmg` (`x86_64` on an Intel Mac). You need
+[Rust](https://rustup.rs), the Xcode tools (`xcode-select --install`), CMake, Ninja and Qt: `brew install qt cmake ninja` installs the
+last three. Open the file and drag AstroCraft to Applications; if the old Python version is there, it is replaced. Your projects are
+kept, in the `AstroCraft` folder of your home folder.
+
+- **Which Macs**: those with the same processor (Apple silicon or Intel) as the one that made the app. With Homebrew's Qt, macOS must
+  also be as recent; Qt from [qt.io](https://www.qt.io) may suit older Macs.
+- **First launch**: the app is not signed by a developer known to Apple. On another Mac, you must allow it once in System Settings →
+  Privacy & Security.
 
 ## What it does
 
@@ -87,7 +100,7 @@ warning the first time. Your projects are in the `AstroCraft` folder of your hom
 | App, Linux | From the photo folder to the export, with real photos; simulated telescope only. AppImage: opened on Ubuntu 22.04 and Debian 12 in containers, and under Wayland |
 | App, Android | One real phone only, a Galaxy S9 (Android 10, 4 GB): 90 photos of 61 MP, from the folder to the Gallery, including 16 minutes of stacking. Never with a real telescope |
 | App, Windows | Opened on one computer only (Windows 11, virtual machine), where the calculation and screen tests pass. Not yet tried with real photos or a telescope |
-| App, macOS | Compiled for the tests only, on one Mac (Apple silicon): nothing to install yet |
+| App, macOS | Built on one Mac only (Apple silicon, macOS 27), with Homebrew's Qt: launch and screens checked with a fake engine. No telescope, no Intel Mac, no other Mac |
 | App, iOS | Never built |
 
 The first time you use a real telescope, stay beside it and keep the stop button within reach.

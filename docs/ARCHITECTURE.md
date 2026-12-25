@@ -8,7 +8,7 @@ AstroCraft exists in two versions:
 
 Before the old version can be deleted, we must:
 
-1. build the app for macOS, and have `packaging/check.py` check it on each system;
+1. have `packaging/check.py` build and check the app on each system;
 2. move out of `astrocraft/` what the app uses: `web/locales/`, `web/icon.svg` and `rig/targets.json`;
 3. replace the comparisons in `tests/test_rust*.py` with saved reference results.
 
@@ -34,7 +34,7 @@ photos ─► calibration ─► stacking ─► sharpening ─► starless     
 | `drives.py` | USB sticks and other disks, depending on the system |
 | `presence.py` | Closes AstroCraft a few minutes after the last tab |
 | `engine.py` | Loads the compiled engine if it is installed |
-| `packaging/` | Executable: PyInstaller recipe, licences, AppImage for Linux (`linux/build.sh`), zip for Windows (`windows/build.ps1`) and app for macOS (`macos/build.sh`). Native app: `linux/build-qt.sh`, `windows/build-qt.ps1` and `android/build.sh`. `check.py`: full check on one system. `notices.py`: licences shown by the native app (`app/licenses/`) |
+| `packaging/` | Executable: PyInstaller recipe, licences, AppImage for Linux (`linux/build.sh`), zip for Windows (`windows/build.ps1`) and app for macOS (`macos/build.sh`). Native app: `linux/build-qt.sh`, `windows/build-qt.ps1`, `macos/build-qt.sh` and `android/build.sh`. `check.py`: full check on one system. `notices.py`: licences shown by the native app (`app/licenses/`) |
 | `native/` | In Rust, shared by both versions; optional for Python (`src/python.rs`): reading (`fitsio.py`), stars and defective pixels (`register.py`), trails (`trails.py`), alignment and rejection (`stacking.py`), sharpening and star removal (`stars.py`) |
 | `stars.py` | Optical sharpening and star removal, from the catalogue or from their shape |
 | `skymap.py` | Recognises the sky: reads the star catalogue and gives the exact pixel of each star |
