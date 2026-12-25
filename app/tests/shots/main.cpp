@@ -97,7 +97,8 @@ int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
     QGuiApplication::setOrganizationName(QStringLiteral("AstroCraft"));
-    QGuiApplication::setApplicationName(QStringLiteral("AstroCraft"));
+    // Pas « AstroCraft » : sous Windows et macOS, les captures changeraient les réglages de la vraie application
+    QGuiApplication::setApplicationName(QStringLiteral("AstroCraft-captures"));
     QQuickStyle::setStyle(QStringLiteral("Basic"));
     previous = qInstallMessageHandler(count);
 
