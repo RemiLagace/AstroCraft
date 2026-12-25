@@ -4,7 +4,7 @@ Astrophotographie de A à Z (capturer, trier, empiler, embellir, partager), libr
 débutant complet. Application native, en Qt et Rust (`app/`, `rust/`, `native/`).
 
 **L'ancienne version**, en Python (`astrocraft/` : serveur FastAPI, `127.0.0.1` seulement, et interface web), n'est plus développée.
-Elle sert encore sous Windows et macOS, et de référence pour les calculs. Ne rien ajouter à son interface web. Ce qui manque avant
+Elle ne sert plus que de référence pour les calculs. Ne rien ajouter à son interface web. Ce qui manque avant
 de la supprimer est dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 À lire avant de modifier le code : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (rôle de chaque fichier,
@@ -23,6 +23,7 @@ sh packaging/linux/build.sh                # exécutable Linux dans dist/ (podma
 powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1   # zip Windows dans dist/ : deux minutes
 sh packaging/macos/build.sh                # app macOS (.dmg) dans dist/ : deux minutes
 sh packaging/linux/build-qt.sh             # AppImage de l'application native dans dist/ (podman, Qt)
+powershell -ExecutionPolicy Bypass -File packaging\windows\build-qt.ps1   # zip de l'application native dans dist/ (Qt)
 sh packaging/android/build.sh              # APK arm64 dans dist/ ; x86_64 en argument pour l'émulateur
 cd rust && cargo test                      # moteur Rust ; -p astrocraft-core, -rig, -archives, -develop
 uv run pytest tests/test_rust.py           # moteur Rust comparé à Python (compile au besoin)

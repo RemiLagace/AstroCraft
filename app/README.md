@@ -19,11 +19,15 @@ Trois mises en page (`qml/base/Theme.qml`) : ordinateur ; téléphone debout, é
 
 ## Fabriquer un fichier à installer
 
-`packaging/linux/build-qt.sh` (AppImage) et `packaging/android/build.sh` (APK) cherchent leurs outils dans `$ASTROCRAFT_DEV`,
-`~/.local/share/astrocraft-dev` sinon :
+`packaging/linux/build-qt.sh` (AppImage), `packaging/windows/build-qt.ps1` (zip) et `packaging/android/build.sh` (APK) cherchent
+leurs outils dans `$ASTROCRAFT_DEV`, `~/.local/share/astrocraft-dev` sinon :
 
-- `qt/6.…/gcc_64`, et pour Android `qt/6.…/android_arm64_v8a` : Qt ;
+- `qt/6.…/gcc_64`, sous Windows `qt/6.…/msvc2022_64`, et pour Android `qt/6.…/android_arm64_v8a` : Qt ;
 - pour Android, `sdk/` (SDK, avec `build-tools` et `ndk`), `jdk21/`, `rustup/` et `cargo/` (Rust, cible `aarch64-linux-android`).
+
+Sous Windows, il faut aussi [Rust](https://rustup.rs) et les
+[Build Tools de Visual Studio](https://visualstudio.microsoft.com/fr/downloads/) avec « Développement Desktop en C++ », qui
+contiennent CMake et Ninja.
 
 L'APK est signé avec une clé d'essai, `android/essai.keystore` : la garder, sinon il faut désinstaller, et perdre ses projets.
 

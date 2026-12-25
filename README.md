@@ -15,7 +15,8 @@ originaux ne sont jamais modifiés.
 |---|---|
 | Téléphone ou tablette Android | [Application](#sur-un-téléphone-android) |
 | Ordinateur Linux | [Application](#sur-un-ordinateur-linux) |
-| Windows ou Mac | [Ancienne version, dans le navigateur](#ancienne-version-dans-le-navigateur), en attendant l'application |
+| Ordinateur Windows | [Application](#sur-un-ordinateur-windows) |
+| Mac, iPhone ou iPad | Pas encore prête |
 
 Aucun fichier prêt à télécharger pour l'instant : chaque version se fabrique avec une commande.
 
@@ -44,46 +45,12 @@ l'installation.
 s'ouvre d'un double-clic ; au besoin, permettez d'abord son exécution dans ses propriétés. Vos projets sont dans le dossier
 `AstroCraft` de votre dossier personnel.
 
-## Ancienne version, dans le navigateur
+### Sur un ordinateur Windows
 
-> **Cette version, en Python, est remplacée par l'application et ne reçoit plus de nouveautés.** Elle sert encore sous Windows et
-> Mac, en attendant l'application, et à vérifier les calculs. Sur Android et Linux, prenez l'application. Elle sera retirée
-> quand l'application existera partout.
-
-Elle s'utilise dans un navigateur. Il faut
-[uv](https://docs.astral.sh/uv/getting-started/installation/), qui installe le reste.
-
-```
-uv run astrocraft
-```
-
-Le bouton ⏻, en haut à droite, ferme AstroCraft ; sinon, il se ferme de lui-même 3 minutes après le dernier onglet, sauf si
-un calcul est en cours ou un télescope branché (ce choix se change avec le même bouton). Vos projets sont dans le dossier
-`AstroCraft` de votre dossier personnel.
-
-### Un seul fichier, sans rien installer (Linux)
-
-`sh packaging/linux/build.sh` fabrique `dist/AstroCraft-….AppImage` (il faut podman ou docker). Ce fichier
-se copie sur un autre ordinateur Linux 64 bits (x86) et s'ouvre d'un double-clic ; au besoin, permettez
-d'abord son exécution dans ses propriétés.
-
-### Un dossier, sans rien installer (Windows)
-
-`powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1` fabrique
-`dist\AstroCraft-…-windows-x86_64.zip`. Il faut uv, [Rust](https://rustup.rs) et les
-[Build Tools de Visual Studio](https://visualstudio.microsoft.com/fr/downloads/) avec « Développement Desktop
-en C++ ». Sur un autre ordinateur Windows 64 bits (x86), extrayez tout le fichier zip, puis ouvrez
-`astrocraft.exe` dans le dossier `AstroCraft`. Le programme n'est pas signé : Windows peut afficher un
-avertissement au premier lancement.
-
-### Une app, sans rien installer (Mac)
-
-`sh packaging/macos/build.sh` fabrique `dist/AstroCraft-…-macos-arm64.dmg`. Il faut uv,
-[Rust](https://rustup.rs) et les outils de Xcode (`xcode-select --install`). Ouvrez ce fichier et glissez
-AstroCraft dans Applications. L'app convient aux Mac de même processeur (Apple Silicon ou Intel) que celui
-qui l'a fabriquée ; la version de macOS nécessaire s'affiche à la fabrication. Elle n'est pas signée par un
-développeur reconnu d'Apple : sur un autre Mac, il faut l'autoriser une fois dans Réglages Système →
-Confidentialité et sécurité. L'app n'a pas d'icône dans le Dock : tout se passe dans le navigateur.
+`powershell -ExecutionPolicy Bypass -File packaging\windows\build-qt.ps1` fabrique `dist\AstroCraft-qt-…-windows-x86_64.zip`, pour
+Windows 64 bits (x86). Les outils nécessaires sont dans [app/README.md](app/README.md). Extrayez tout le fichier zip, puis ouvrez
+`astrocraft.exe` dans le dossier `AstroCraft` : il n'y a rien d'autre à installer. Le programme n'est pas signé : Windows peut
+afficher un avertissement au premier lancement. Vos projets sont dans le dossier `AstroCraft` de votre dossier personnel.
 
 ## Ce que fait AstroCraft
 
@@ -121,11 +88,11 @@ Confidentialité et sécurité. L'app n'a pas d'icône dans le Dock : tout se pa
 | Pilotage Alpaca et INDI | Simulateurs officiels. Sur un vrai télescope, un seul Seestar S50 Pro : branchement, photo d'essai, filtres et mise au point ; **le pointage et une séance sous le ciel n'ont jamais été essayés** |
 | Copie des photos d'un Seestar | Un seul S50 Pro, sous Linux, avec des photos et des vidéos du Soleil. Les photos brutes d'un objet du ciel profond (dossier « _sub ») : faux télescope seulement |
 | Retrait des étoiles par le catalogue | Cinq objets de vrais télescopes (M42, M31, NGC 5078, IC 4605, Sh2-124), sur ordinateur. Sur un seul téléphone (Galaxy S9) : téléchargement et Sh2-124. Jamais avec des photos de télescope intelligent |
-| Windows | Tests et exécutable essayés sur un seul ordinateur (Windows 11, machine virtuelle), avec de vraies photos de caméras mono ; pas de télescope |
-| Application native, Linux | Du dossier de photos à l'export, avec de vraies photos ; télescope simulé seulement. AppImage : ouverte sur Ubuntu 22.04 et Debian 12 en conteneur, et sous Wayland |
-| Application native, Android | Un seul vrai téléphone, un Galaxy S9 (Android 10, 4 Go) : 90 photos de 61 Mpx, du dossier à la Galerie, dont 16 minutes d'empilement. Jamais avec un vrai télescope |
-| Application native, Windows, macOS, iOS | Jamais construite |
-| macOS | Tests et app essayés sur un seul Mac (Apple Silicon, macOS 27), avec de vraies photos de caméras mono ; ni télescope, ni Mac Intel |
+| Application, Linux | Du dossier de photos à l'export, avec de vraies photos ; télescope simulé seulement. AppImage : ouverte sur Ubuntu 22.04 et Debian 12 en conteneur, et sous Wayland |
+| Application, Android | Un seul vrai téléphone, un Galaxy S9 (Android 10, 4 Go) : 90 photos de 61 Mpx, du dossier à la Galerie, dont 16 minutes d'empilement. Jamais avec un vrai télescope |
+| Application, Windows | Ouverte sur un seul ordinateur (Windows 11, machine virtuelle), où les tests des calculs et des écrans réussissent. Pas encore essayée avec de vraies photos ni avec un télescope |
+| Application, macOS | Compilée pour les tests seulement, sur un seul Mac (Apple Silicon) : rien à installer pour l'instant |
+| Application, iOS | Jamais construite |
 
 Au premier essai sur un vrai télescope, restez à côté et gardez le bouton d'arrêt à portée de main.
 **Ne pointez jamais un télescope vers le Soleil sans filtre solaire.**
@@ -137,7 +104,7 @@ Au premier essai sur un vrai télescope, restez à côté et gardez le bouton d'
   une langue, une palette, une étape ou un télescope.
 - [docs/API.md](docs/API.md) : le contrat entre le serveur et l'interface.
 - Pour signaler un défaut, donnez la version et le commit écrits au bas de l'accueil (sur un téléphone, au bas des
-  Réglages). Le commit n'apparaît que dans un programme fabriqué, pas avec `uv run`.
+  Réglages). Le commit n'apparaît que dans un programme fabriqué.
 
 ```
 uv run pytest
@@ -149,7 +116,7 @@ uv run ruff check .
 [AGPL-3.0 ou ultérieure](LICENSE) : vous pouvez utiliser, partager et modifier AstroCraft. Qui le distribue,
 ou en offre une version modifiée comme service en ligne, doit en donner le code source sous la même licence.
 
-L'application native montre, dans ses Réglages, sa licence et celles des logiciels qu'elle contient.
+L'application montre, dans ses Réglages, sa licence et celles des logiciels qu'elle contient.
 
 Le catalogue d'étoiles G18 n'est pas fourni avec AstroCraft : il est téléchargé à votre demande. Préparé par HNSKY, il vient des données de
 Gaia (ESA/Gaia/DPAC), sous licence [CC BY-NC 3.0 IGO](https://www.cosmos.esa.int/web/gaia-users/license) : pas d'usage commercial.

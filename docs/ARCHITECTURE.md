@@ -4,11 +4,11 @@ AstroCraft existe en deux versions :
 
 - **l'application native**, en Qt et Rust : celle qui avance. Voir [plus bas](#version-native--qt-et-rust) ;
 - **l'ancienne version**, en Python, décrite d'abord ici parce que les calculs sont les mêmes. Son interface web ne reçoit plus de
-  nouveautés, mais ses calculs restent à jour : les tests leur comparent le moteur Rust. Elle sert encore sous Windows et macOS.
+  nouveautés, mais ses calculs restent à jour : les tests leur comparent le moteur Rust. Elle n'est plus proposée aux utilisateurs.
 
 Avant de supprimer l'ancienne version, il faudra :
 
-1. fabriquer l'application pour Windows et macOS, et la faire vérifier par `packaging/check.py` ;
+1. fabriquer l'application pour macOS, et la faire vérifier par `packaging/check.py` sur chaque système ;
 2. sortir de `astrocraft/` ce dont l'application se sert : `web/locales/`, `web/icon.svg` et `rig/targets.json` ;
 3. remplacer les comparaisons de `tests/test_rust*.py` par des résultats de référence enregistrés.
 
@@ -34,7 +34,7 @@ photos ─► calibration ─► empilement ─► netteté ─► sans étoiles
 | `drives.py` | Clés USB et autres disques, selon le système |
 | `presence.py` | Ferme AstroCraft quelques minutes après le dernier onglet |
 | `engine.py` | Charge le moteur compilé s'il est installé |
-| `packaging/` | Exécutable : recette PyInstaller, licences, AppImage pour Linux (`linux/build.sh`), zip pour Windows (`windows/build.ps1`) et app pour macOS (`macos/build.sh`). `check.py` : vérification complète sur un système. `notices.py` : licences montrées par l'application native (`app/licenses/`) |
+| `packaging/` | Exécutable : recette PyInstaller, licences, AppImage pour Linux (`linux/build.sh`), zip pour Windows (`windows/build.ps1`) et app pour macOS (`macos/build.sh`). Application native : `linux/build-qt.sh`, `windows/build-qt.ps1` et `android/build.sh`. `check.py` : vérification complète sur un système. `notices.py` : licences montrées par l'application native (`app/licenses/`) |
 | `native/` | En Rust, partagé par les deux versions ; facultatif pour Python (`src/python.rs`) : lecture (`fitsio.py`), étoiles et pixels défectueux (`register.py`), traînées (`trails.py`), alignement et rejet (`stacking.py`), netteté et retrait des étoiles (`stars.py`) |
 | `stars.py` | Netteté optique et retrait des étoiles, d'après le catalogue ou d'après leur forme |
 | `skymap.py` | Reconnaît le ciel : lit le catalogue d'étoiles et donne le pixel exact de chacune |
