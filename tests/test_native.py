@@ -95,11 +95,13 @@ def test_fond_de_ciel_equivalent(monkeypatch, shape):
 
 def same_stars(slow, fast, tolerance):
     """Mêmes étoiles (une par ligne, x et y d'abord), dans le même ordre."""
-    if sys.platform != "win32":
+    if sys.platform not in ("win32", "darwin"):
         np.testing.assert_allclose(slow, fast, rtol=tolerance, atol=tolerance)
         return
-    # Sous Windows, le SEP de Python partage au hasard les pixels des étoiles qui se touchent :
-    # quelques-unes bougent un peu à chaque appel, et deux éclats voisins peuvent s'échanger
+    # Le SEP de Python partage au hasard les pixels des étoiles qui se touchent, avec le tirage du
+    # système. Notre moteur a partout celui de Linux : sous Windows et macOS, quelques étoiles
+    # bougent donc un peu, et deux éclats voisins peuvent s'échanger. Sous Windows, cela change
+    # même à chaque appel
     assert len(slow) == len(fast)
     near = np.hypot(*(slow[:, None, :2] - fast[None, :, :2]).transpose(2, 0, 1)).argmin(1)
     assert len(set(near)) == len(near)

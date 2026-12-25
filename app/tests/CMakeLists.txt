@@ -14,6 +14,8 @@ set(settings "QT_QPA_PLATFORM=offscreen;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_D
 if(WIN32) # sans fenêtre, Qt ne cherche pas les polices de Windows : le texte devient des carrés
     file(TO_CMAKE_PATH "$ENV{SystemRoot}/Fonts" fonts)
     string(APPEND settings ";QT_QPA_FONTDIR=${fonts}")
+elseif(APPLE) # sans fenêtre, Qt demande une police absente des Mac et le signale : `shots` refuse tout avertissement
+    string(APPEND settings ";QT_LOGGING_RULES=qt.qpa.fonts.warning=false")
 endif()
 
 qt_add_executable(tst_logic tst_logic.cpp)
