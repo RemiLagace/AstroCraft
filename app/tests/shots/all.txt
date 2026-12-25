@@ -5,6 +5,11 @@ shot accueil
 click Réglages
 wait 300
 shot reglages
+click Vitesse d’abord
+wait 300
+shot vitesse
+click Vitesse d’abord
+wait 200
 click D’après le catalogue G18
 wait 300
 shot catalogue

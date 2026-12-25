@@ -54,7 +54,8 @@ Python reste la référence : un calcul ou une route changés d'un côté le son
   une phrase d'aide.
 - **Même image partout** : mêmes photos et mêmes réglages donnent la même image exportée, quel que soit le système. Aucun calcul
   ne dépend donc de la mémoire libre, des cœurs, du processeur (AVX, NEON) ou d'un tirage du système (`rand_r`). Les empreintes de
-  `native/tests/hasard.rs` et `nettete.rs` doivent être les mêmes sur chaque système.
+  `native/tests/hasard.rs` et `nettete.rs` doivent être les mêmes sur chaque système. Seule exception : le réglage « Vitesse d'abord »
+  (`fast`), éteint au départ, qui prévient l'utilisateur et marque la recette.
 - **Rien n'est refait pour rien** : changer un réglage ne recalcule que ce qui en dépend.
 - **L'utilisateur garde la main** : une correction automatique (pixels, traces, nuages) se montre sur la
   photo et peut être refusée.

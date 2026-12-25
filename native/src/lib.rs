@@ -7,6 +7,7 @@ pub mod blur;
 pub mod combine;
 pub mod decode;
 pub mod detect;
+mod exact;
 pub mod fill;
 pub mod grain;
 pub mod halo;

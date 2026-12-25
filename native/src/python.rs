@@ -226,7 +226,7 @@ fn halo_radii<'py>(
 
 /// Ajoute à `out` les tuiles demandées, rendues plus nettes et pondérées par `ramp`.
 #[pyfunction]
-#[pyo3(name = "sharpen")]
+#[pyo3(name = "sharpen", signature = (a, sky, stars, tiles, ramp, rounds, noise, level, mix, saturated, out, fast=false))]
 #[allow(clippy::too_many_arguments)]
 fn sharpen_tiles<'py>(
     py: Python<'py>,
@@ -241,6 +241,7 @@ fn sharpen_tiles<'py>(
     mix: f32,
     saturated: f32,
     mut out: PyReadwriteArray2<'py, f32>,
+    fast: bool,
 ) -> PyResult<()> {
     let (height, width) = same(&[a.shape(), sky.shape(), out.shape()])?;
     let (a, sky, ramp, out) = (a.as_slice()?, sky.as_slice()?, ramp.as_slice()?, out.as_slice_mut()?);
@@ -249,7 +250,7 @@ fn sharpen_tiles<'py>(
     if tiles.iter().any(|&(y, x)| outside(y, height) || outside(x, width)) {
         return Err(bad("tuile hors de l'image"));
     }
-    let settings = sharpen::Settings { tile: ramp.len(), rounds, noise, level, mix, saturated };
+    let settings = sharpen::Settings { tile: ramp.len(), rounds, noise, level, mix, saturated, fast };
     py.detach(|| sharpen::sharpen(a, sky, width, &stars, &tiles, ramp, &settings, out));
     Ok(())
 }

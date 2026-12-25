@@ -147,6 +147,6 @@ export async function openRecipe(file) {
   const project = answer.project;
   if (project?.counts) setProject(project);
   else if (await attempt(async () => { await openProject(project?.id ?? project); return true; }) === undefined) return;
-  if (!answer.same_algorithms) toast(t('recipe.otherversion'));
+  if (!answer.same_algorithms) toast(t(answer.fast ? 'recipe.fast' : 'recipe.otherversion'));
   go('sort');
 }

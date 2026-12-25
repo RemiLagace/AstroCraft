@@ -1,7 +1,7 @@
 // Réglages de l'application : comment reconnaître les étoiles, et le catalogue à télécharger pour cela.
 import { attempt, del, get, post } from './api.js';
 import { bytes, duration, percent, t } from './i18n.js';
-import { button, dialog, h, link, primary, progress } from './dom.js';
+import { button, dialog, h, icon, link, primary, progress } from './dom.js';
 import { S, cancelJob, listen, reloadProject, saveSettings, startJob } from './state.js';
 
 const receiving = () => S.job?.kind === 'catalogue' && S.job.state === 'running';
@@ -30,7 +30,11 @@ function draw() {
     open.bar && h('div.running', open.bar, h('div.running-foot', open.text, button(t('common.cancel'), cancelJob, { class: 'small' })),
       h('small.muted', t('catalogue.meanwhile'))),
     h('small.muted', t('catalogue.credit')),
-    c.ready && h('p', link(t('catalogue.remove', { size }), async () => { await attempt(() => del('catalogue')); await refresh(); }))];
+    c.ready && h('p', link(t('catalogue.remove', { size }), async () => { await attempt(() => del('catalogue')); await refresh(); })),
+    h('h3', t('speed.title')),
+    h('label.check', h('input', { type: 'checkbox', checked: S.settings.fast, 'aria-label': t('speed.title'), onchange: (e) => hurry(e.target.checked) }),
+      h('span', h('small.muted.help', t('speed.help')))),
+    S.settings.fast && h('p.note', icon('warn', 18), t('speed.warning'))];
   box.replaceChildren(...parts.filter(Boolean));
   tell();
 }
@@ -47,6 +51,11 @@ async function refresh() {
   S.catalogue = await attempt(() => get('catalogue')) || S.catalogue;
   if (S.project) await attempt(reloadProject);
   if (open) draw();
+}
+
+async function hurry(fast) {
+  await saveSettings({ fast });
+  await refresh();
 }
 
 async function choose(value) {

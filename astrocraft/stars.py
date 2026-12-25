@@ -201,8 +201,9 @@ def richardson_lucy(a, psf, rounds: int, noise: float) -> np.ndarray:
     return estimate
 
 
-def sharpen_optics(a: np.ndarray, amount: float, report=lambda p: None) -> np.ndarray:
-    """amount de 0 à 100."""
+def sharpen_optics(a: np.ndarray, amount: float, report=lambda p: None,
+                   fast: bool = False) -> np.ndarray:
+    """amount de 0 à 100 ; `fast` : la vitesse avant l'image identique partout."""
     if amount <= 0:
         return a
     found, noise = catalogue(a, 25.0)
@@ -230,7 +231,7 @@ def sharpen_optics(a: np.ndarray, amount: float, report=lambda p: None) -> np.nd
         a = np.ascontiguousarray(a)
         for n in range(0, len(tiles), 48):  # par lots : l'avancement et l'annulation suivent
             native.sharpen(a, sky, good[:, :2].tolist(), tiles[n : n + 48], ramp, rounds, noise,
-                           level, mix, saturated, out)
+                           level, mix, saturated, out, *([True] if fast else []))
             report(min(1.0, (n + 48) / len(tiles)))
         down, across = np.zeros(h, np.float32), np.zeros(w, np.float32)
         for total, size in ((down, h), (across, w)):

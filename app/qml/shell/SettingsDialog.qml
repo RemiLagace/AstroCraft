@@ -36,6 +36,24 @@ AppDialog {
             }
         }
         StarMethod { Layout.fillWidth: true }
+        ColumnLayout {
+            readonly property bool fast: Store.settings.fast === true
+            id: speed
+            spacing: 6
+            Layout.fillWidth: true
+
+            RowLayout {
+                spacing: 12
+                Txt { text: Tr.t("speed.title"); kind: Txt.H3; Layout.fillWidth: true }
+                Toggle {
+                    text: Tr.t("speed.title")
+                    on: speed.fast
+                    onFlipped: Store.chooseSpeed(!speed.fast)
+                }
+            }
+            Txt { text: Tr.t("speed.help"); kind: Txt.Small; Layout.fillWidth: true }
+            Note { visible: speed.fast; text: Tr.t("speed.warning"); Layout.fillWidth: true }
+        }
         Btn {
             visible: Store.hasProject
             text: Tr.t("project.name")

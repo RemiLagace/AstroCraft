@@ -21,7 +21,7 @@ fenêtre se ferme), `quit` et `auto_quit` valent `false` dans `/api/info`, et un
   se ferme 3 minutes après la dernière page, sauf tâche, télescope réel ou réglage
   `auto_quit` à `false` (`presence.py`). `auto_quit` dans `/api/info` : cette fermeture est possible.
 - `POST /api/quit` : annule la tâche en cours, déconnecte le télescope et ferme le programme.
-- `GET /api/settings`, `PUT /api/settings` : `{language, night, latitude, longitude, indi_host, indi_port, auto_quit, star_method}`
+- `GET /api/settings`, `PUT /api/settings` : `{language, night, latitude, longitude, indi_host, indi_port, auto_quit, star_method, fast}`
   (`null` = non réglé). PUT partiel accepté, renvoie l'objet complet.
 - `GET /api/browse?path=` → `{path, parent, folders: [{name, path}], fits, shortcuts: [{code, path, name?}], mount_first}`
   (`fits` = nombre de FITS directement dans le dossier ; codes de raccourci : `home, pictures, downloads, captures`,
@@ -174,8 +174,11 @@ Une recette est un objet plat : tous les paramètres de `steps`, plus `palette`,
 - `GET /api/projects/{id}/exports` → `[{kind, name, path, size, date}]` ;
   `GET /api/projects/{id}/exports/{name}` → le fichier.
 - `GET /api/projects/{id}/recipe` → la recette JSON à télécharger.
-- `POST /api/recipes/open` (corps = fichier .json, .jpg, .png ou .tif) → `{project, same_algorithms}` :
+- `POST /api/recipes/open` (corps = fichier .json, .jpg, .png ou .tif) → `{project, same_algorithms, fast}` :
   crée un projet à partir de la recette ; il reste à indiquer le dossier des photos brutes.
+- Réglage `fast` (« Vitesse d'abord », éteint au départ) : la netteté se sert des transformées propres au processeur, et l'image change
+  un peu d'un appareil à l'autre. Ses résultats ont leur place dans le cache ; la recette porte `algorithms.fast`. `fast` ci-dessus : il
+  est allumé ici ou l'était pour la recette, et `same_algorithms` est alors faux.
 
 ## Télescope
 - `GET /api/rig` →

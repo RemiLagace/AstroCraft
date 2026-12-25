@@ -242,6 +242,38 @@ def test_meme_image_avec_peu_de_memoire(pair, photos, monkeypatch):
     assert [k for k in images[0] if images[0][k] != images[1][k]] == []
 
 
+def test_vitesse_d_abord(pair):
+    """Éteinte au départ. Allumée, seule la netteté est à refaire, et la recette le dit."""
+    for side in pair[0]:
+        def ask(method, path, body=None, side=side):
+            return value(side.ask(method, path, body))
+
+        assert ask("GET", "settings")["fast"] is False
+        note = json.dumps(ask("GET", "projects/Ete-1/recipe")).encode()
+        assert "fast" not in json.loads(note)["algorithms"]
+        assert ask("PUT", "settings", {"fast": True})["fast"] is True
+        assert side.ask("PUT", "settings", {"fast": "x"})[0] >= 400
+        try:
+            assert not ask("GET", "projects/Ete-1")["heavy"]["ready"]
+            ask("POST", "projects/Ete-1/build")
+            wait(side)
+            assert ask("GET", "projects/Ete-1")["heavy"]["ready"]
+            marked = json.dumps(ask("GET", "projects/Ete-1/recipe")).encode()
+            assert json.loads(marked)["algorithms"]["fast"] is True
+            for recipe in (note, marked):  # ici, rien ne se refait à l'identique
+                opened = ask("POST", "recipes/open", recipe)
+                assert opened["fast"] and not opened["same_algorithms"]
+        finally:
+            ask("PUT", "settings", {"fast": False})
+        assert ask("GET", "projects/Ete-1")["heavy"]["ready"]  # l'ancien résultat est encore là
+        ask("POST", "projects/Ete-1/build")
+        wait(side)
+        opened = ask("POST", "recipes/open", note)
+        assert opened["same_algorithms"] and not opened["fast"]
+        opened = ask("POST", "recipes/open", marked)
+        assert opened["fast"] and not opened["same_algorithms"]
+
+
 @pytest.fixture
 def sky(pair, tmp_path):
     """Un projet dont le ciel est connu, avec le catalogue des deux côtés, le temps d'un test."""

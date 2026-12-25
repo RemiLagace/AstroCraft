@@ -2,7 +2,7 @@
 
 use crate::engine::Engine;
 use crate::request::{invalid, number, text, Reply};
-use crate::system::{catalogue_status, change_settings, expand, star_catalogue};
+use crate::system::{fast, catalogue_status, change_settings, expand, star_catalogue};
 use astrocraft_archives::{catalogue, Part, Watch};
 use astrocraft_core::choices::{CloudChoice, Fixes, TrailChoice};
 use astrocraft_core::project::{slugify, Project};
@@ -129,6 +129,7 @@ impl Engine {
         let recipe = develop::sanitize(&p.get("recipe"));
         pipeline::Wish {
             optics: recipe["optics"].as_f64().unwrap_or(0.0),
+            fast: fast(&self.home),
             catalogue: star_catalogue(&self.home),
             named: astrocraft_archives::position,
         }
@@ -140,6 +141,7 @@ impl Engine {
             optics: pipeline::OPTICS_VERSION,
             starless: pipeline::STARLESS_VERSION,
             sky: star_catalogue(&self.home).map(|_| skymap::VERSION),
+            fast: fast(&self.home),
         }
     }
 
@@ -282,7 +284,7 @@ impl Engine {
         let loaded = recipefile::load(data, self.algorithms())?;
         let p = self.store.create(loaded["name"].as_str().unwrap_or(""), &astrocraft_rig::today())?;
         p.update(recipefile::changes(&loaded))?;
-        Ok(json!({"project": self.describe(&p)?, "same_algorithms": loaded["same_algorithms"]}))
+        Ok(json!({"project": self.describe(&p)?, "same_algorithms": loaded["same_algorithms"], "fast": loaded["fast"]}))
     }
 
     pub fn export(&self, p: &Arc<Project>, body: &Value) -> Result<Value> {

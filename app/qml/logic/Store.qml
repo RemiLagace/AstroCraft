@@ -52,6 +52,10 @@ QtObject {
     function chooseStars(method) {
         return saveSettings({ star_method: method }).then(loadCatalogue).then(() => Net.attempt(reloadProject()))
     }
+    /// La vitesse avant l'image identique partout. Le projet ouvert peut être à recalculer.
+    function chooseSpeed(fast) {
+        return saveSettings({ fast: fast }).then(() => Net.attempt(reloadProject()))
+    }
     function fetchCatalogue() { return startJob(Net.post("catalogue")) }
     function removeCatalogue() {
         return Net.attempt(Net.del("catalogue")).then(loadCatalogue).then(() => Net.attempt(reloadProject()))
@@ -106,7 +110,7 @@ QtObject {
             if (!answer)
                 return
             if (!answer.same_algorithms)
-                Ui.toast(Tr.t("recipe.otherversion"))
+                Ui.toast(Tr.t(answer.fast ? "recipe.fast" : "recipe.otherversion"))
             go("sort", answer.project?.id ?? answer.project)
         })
     }

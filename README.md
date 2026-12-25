@@ -104,6 +104,8 @@ Confidentialité et sécurité. L'app n'a pas d'icône dans le Dock : tout se pa
   dépendent d'un réglage modifié sont recalculées.
 - **Partager** : JPEG, PNG, TIFF 16 bits, ou fond d'écran (iPhone, ordinateur...). Chaque image contient sa **recette** : avec les photos
   brutes, elle permet de refaire l'image. Elle ne contient ni vos dossiers ni votre position.
+  Mêmes photos et mêmes réglages : la même image au pixel près, essayé entre un PC sous Linux et deux téléphones Android. Le réglage
+  « Vitesse d'abord », éteint au départ, y renonce pour affiner les étoiles plus vite sur un ordinateur.
   La version et le commit d'AstroCraft y sont aussi, dans le champ « Software » que montrent les autres logiciels.
 - **Piloter un télescope** par Alpaca (ASCOM) ou INDI, avec protection contre le Soleil.
 

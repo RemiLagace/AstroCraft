@@ -13,7 +13,7 @@ import zlib
 
 from . import SOFTWARE, catalogue, develop, pipeline, skymap, stacking
 from .errors import UserError
-from .project import Project
+from .project import Project, read_settings
 
 FORMAT = "astrocraft-recipe"
 FORMAT_VERSION = 1
@@ -24,8 +24,9 @@ KEYWORD = b"AstroCraft"
 def algorithms() -> dict:
     # « sky » seulement avec le catalogue : l'autre méthode donne une image différente
     sky = {"sky": skymap.VERSION} if catalogue.method() == "catalogue" else {}
+    fast = {"fast": True} if read_settings()["fast"] else {}  # ne se refait pas à l'identique
     return {"stack": stacking.VERSION, "optics": pipeline.OPTICS_VERSION,
-            "starless": pipeline.STARLESS_VERSION, **sky, "develop": develop.VERSION}
+            "starless": pipeline.STARLESS_VERSION, **sky, **fast, "develop": develop.VERSION}
 
 
 def build(project: Project, recipe: dict | None = None) -> dict:
@@ -158,6 +159,7 @@ def check(recipe: dict) -> dict:
             inputs.append({"id": f["id"][:64], "name": str(f.get("name", ""))[:200],
                            "used": bool(f.get("used"))})
     rejection = str(stack.get("rejection"))
+    here, made = algorithms(), recipe.get("algorithms")
     return {
         "name": str(recipe.get("name") or "")[:80],
         "rejection": rejection if rejection in stacking.REJECTION else "normal",
@@ -167,7 +169,8 @@ def check(recipe: dict) -> dict:
         "reference": str(stack.get("reference") or "")[:64] or None,
         "develop": develop_,
         "inputs": inputs,
-        "same_algorithms": recipe.get("algorithms") == algorithms(),
+        "same_algorithms": recipe.get("algorithms") == here and not here.get("fast"),
+        "fast": bool(here.get("fast") or isinstance(made, dict) and made.get("fast") is True),
     }
 
 

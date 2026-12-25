@@ -36,7 +36,8 @@ export function render(el) {
       h('input', { type: 'checkbox', checked: chosen.has(f), onchange: (e) => { if (e.target.checked) chosen.add(f); else chosen.delete(f); action(); wall(); } }),
       h('span', h('strong', t(`format.${f}`)), h('small', t(`format.${f}.help`))))), ui.wall.panel),
     ui.action, ui.files, credits() || '',
-    h('section.recipe', h('h2', t('share.recipe')), h('p', t('share.recipe.help')), h('p.muted', t('share.recipe.privacy')),
+    h('section.recipe', h('h2', t('share.recipe')), h('p', t('share.recipe.help')),
+      S.settings.fast && h('p.note', icon('warn', 18), t('speed.warning')), h('p.muted', t('share.recipe.privacy')),
       h('a.btn', { href: `api/${projectPath('/recipe')}`, download: `${p.name}.json`, onclick: saveFirst }, icon('download', 18), t('share.recipe.download'))))));
   watcher = new ResizeObserver(() => ui.wall?.place());
   watcher.observe(ui.photo);

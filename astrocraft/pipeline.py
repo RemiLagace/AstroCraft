@@ -25,7 +25,7 @@ from . import catalogue, develop, library, quality, skymap, stacking, stars
 from .errors import UserError
 from .fitsio import FitsImage
 from .jobs import Job
-from .project import Project, write_json
+from .project import Project, read_settings, write_json
 
 OPTICS_VERSION = 6
 STARLESS_VERSION = 7  # retrait d'après la forme ; d'après le catalogue : `skymap.VERSION`
@@ -73,6 +73,7 @@ class Plan:
         self.reference = reference
         amount = develop.sanitize(project.data["recipe"])["optics"]
         self.method = catalogue.method()
+        self.fast = read_settings()["fast"]
         fixes = stacking.clean_fixes(project.data["pixels"])
         choice = stacking.clean_trails(project.data["trails"])
         cloudy = stacking.clean_clouds(project.data["clouds"])
@@ -96,7 +97,8 @@ class Plan:
                               *([fixes] if fixes != stacking.FIXES else []),
                               *(["trails", streaks] if streaks != stacking.TRAILS else []),
                               *(["clouds", veils] if veils != stacking.CLOUDS else []))
-            optics = signature("optics", OPTICS_VERSION, stack, amount) if amount else stack
+            optics = signature("optics", OPTICS_VERSION, stack, amount,
+                               *(["fast"] if self.fast else [])) if amount else stack
             bare = signature(STARLESS_VERSION, optics) if self.method != "catalogue" else \
                 signature("sky", skymap.VERSION, STARLESS_VERSION, optics)
             self.nodes[name] = {
@@ -359,7 +361,8 @@ def build_star_steps(plan: Plan, names: list[str], job: Job, report) -> None:
             for c, plane in enumerate(planes):
                 planes[c] = stars.sharpen_optics(
                     plane, plan.amount,
-                    lambda p, c=c: tell(name, 0.4 * (c + p) / len(planes), "stars.optics"))
+                    lambda p, c=c: tell(name, 0.4 * (c + p) / len(planes), "stars.optics"),
+                    fast=plan.fast)
             write_fits(n["optics"], np.stack(planes), FILTER=name)
         if not n["starless"].is_file():
             for c, plane in enumerate(planes):

@@ -19,7 +19,8 @@ def home() -> Path:
 
 
 SETTINGS = {"language": None, "night": False, "latitude": None, "longitude": None,
-            "indi_host": "localhost", "indi_port": 7624, "auto_quit": True, "star_method": None}
+            "indi_host": "localhost", "indi_port": 7624, "auto_quit": True, "star_method": None,
+            "fast": False}
 
 
 def read_settings() -> dict:

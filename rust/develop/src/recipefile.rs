@@ -22,6 +22,8 @@ pub struct Algorithms {
     pub starless: i64,
     /// Repérage dans le catalogue d'étoiles, s'il sert : l'autre méthode donne une image différente
     pub sky: Option<i64>,
+    /// Vitesse d'abord : l'image ne se refait pas à l'identique ailleurs
+    pub fast: bool,
 }
 
 impl Algorithms {
@@ -29,6 +31,9 @@ impl Algorithms {
         let mut out = json!({"stack": self.stack, "optics": self.optics, "starless": self.starless});
         if let Some(sky) = self.sky {
             out["sky"] = json!(sky);
+        }
+        if self.fast {
+            out["fast"] = json!(true);
         }
         out["develop"] = json!(crate::VERSION);
         out
@@ -304,7 +309,8 @@ fn check(recipe: &Value, algorithms: Algorithms) -> Option<Value> {
         "reference": if reference.is_empty() { Value::Null } else { json!(reference) },
         "develop": develop,
         "inputs": inputs,
-        "same_algorithms": recipe["algorithms"] == algorithms.value(),
+        "same_algorithms": recipe["algorithms"] == algorithms.value() && !algorithms.fast,
+        "fast": algorithms.fast || recipe["algorithms"]["fast"] == true,
     }))
 }
 
@@ -329,7 +335,7 @@ pub fn changes(loaded: &Value) -> Value {
 mod tests {
     use super::*;
 
-    const NOW: Algorithms = Algorithms { stack: 12, optics: 6, starless: 7, sky: None };
+    const NOW: Algorithms = Algorithms { stack: 12, optics: 6, starless: 7, sky: None, fast: false };
 
     #[test]
     fn la_recette_se_relit_dans_un_jpeg_et_un_png() {

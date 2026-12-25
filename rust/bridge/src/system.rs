@@ -23,7 +23,8 @@ pub fn software() -> String {
 /// Valeurs enregistrées, complétées par celles d'origine.
 pub fn settings(home: &Path) -> Value {
     let mut out = json!({"language": null, "night": false, "latitude": null, "longitude": null,
-                         "indi_host": "localhost", "indi_port": 7624, "auto_quit": true, "star_method": null});
+                         "indi_host": "localhost", "indi_port": 7624, "auto_quit": true, "star_method": null,
+                         "fast": false});
     let saved = read_json(&home.join("settings.json")).unwrap_or(Value::Null);
     for (key, value) in out.as_object_mut().into_iter().flatten() {
         if let Some(v) = saved.get(key) {
@@ -58,6 +59,11 @@ pub fn change_settings(home: &Path, body: &Value) -> Result<Value> {
     std::fs::create_dir_all(home)?;
     write_json(&home.join("settings.json"), &all)?;
     Ok(all)
+}
+
+/// La vitesse avant l'image identique sur tous les appareils ?
+pub fn fast(home: &Path) -> bool {
+    settings(home)["fast"] == true
 }
 
 /// Catalogue d'étoiles, s'il est là et si l'utilisateur veut bien s'en servir.

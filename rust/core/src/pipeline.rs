@@ -70,6 +70,8 @@ pub fn signature(parts: &Value) -> String {
 pub struct Wish {
     /// Netteté optique, de 0 à 100
     pub optics: f64,
+    /// Netteté plus rapide, mais qui change un peu d'un processeur à l'autre
+    pub fast: bool,
     /// Catalogue d'étoiles, s'il est installé et choisi ; sinon, elles sont reconnues à leur forme
     pub catalogue: Option<PathBuf>,
     /// Position d'une cible d'après son nom
@@ -78,7 +80,7 @@ pub struct Wish {
 
 impl Default for Wish {
     fn default() -> Wish {
-        Wish { optics: 0.0, catalogue: None, named: |_| None }
+        Wish { optics: 0.0, fast: false, catalogue: None, named: |_| None }
     }
 }
 
@@ -160,7 +162,11 @@ impl Plan {
             let sorted: BTreeMap<&String, &String> = keys.iter().collect();
             let stack = signature(&json!(["stack", stacking::VERSION, stacking::ANALYSIS, filter, sorted, rejection, reference.id, fixes.as_value(),
                 trails.only(|id| keys.contains_key(id)).as_value(), clouds.only(|id| keys.contains_key(id)).as_value()]));
-            let sharp = if optics > 0.0 { signature(&json!(["optics", OPTICS_VERSION, stack, optics])) } else { stack.clone() };
+            let sharp = match (optics > 0.0, wish.fast) {
+                (false, _) => stack.clone(),
+                (true, false) => signature(&json!(["optics", OPTICS_VERSION, stack, optics])),
+                (true, true) => signature(&json!(["optics", OPTICS_VERSION, stack, optics, "fast"])),
+            };
             let bare = signature(&if wish.method() == "catalogue" {
                 json!(["sky", skymap::VERSION, STARLESS_VERSION, sharp])
             } else {
@@ -435,7 +441,7 @@ fn build_star_steps(plan: &Plan, nodes: &[&Node], tell: Tell) -> Result<()> {
             fits::write(target, &out, &filter)
         };
         if !n.optics.is_file() {
-            each(&n.stack, &n.optics, "stars.optics", 0.0, 0.4, &|a, _, report| stars::sharpen_optics(a, plan.wish.optics, report))?;
+            each(&n.stack, &n.optics, "stars.optics", 0.0, 0.4, &|a, _, report| stars::sharpen_optics(a, plan.wish.optics, plan.wish.fast, report))?;
         }
         if !n.starless.is_file() {
             if known {

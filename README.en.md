@@ -100,6 +100,8 @@ everything happens in the browser.
   a changed setting are recalculated.
 - **Share**: JPEG, PNG, 16-bit TIFF, or wallpaper (iPhone, computer...). Every image carries its **recipe**: with the raw photos, it can
   remake the image. It contains neither your folders nor your location.
+  Same photos and same settings: the same image down to the pixel, tried between a Linux PC and two Android phones. The “Speed first”
+  setting, off by default, gives that up to sharpen stars faster on a computer.
   The AstroCraft version and commit are there too, in the “Software” field that other programs show.
 - **Control a telescope** through Alpaca (ASCOM) or INDI, with protection against the Sun.
 

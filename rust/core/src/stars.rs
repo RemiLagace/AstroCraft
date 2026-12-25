@@ -63,8 +63,9 @@ fn keep(found: &[Found], good: &[bool]) -> Vec<Found> {
     found.iter().zip(good).filter(|(_, g)| **g).map(|(s, _)| *s).collect()
 }
 
-/// `amount` de 0 à 100. None : rien à faire, ou trop peu d'étoiles pour mesurer leur forme.
-pub fn sharpen_optics(a: &Plane, amount: f64, report: Report) -> Result<Option<Plane>> {
+/// `amount` de 0 à 100 ; `fast` : la vitesse avant l'image identique partout. None : rien à faire, ou trop peu d'étoiles
+/// pour mesurer leur forme.
+pub fn sharpen_optics(a: &Plane, amount: f64, fast: bool, report: Report) -> Result<Option<Plane>> {
     if amount <= 0.0 {
         return Ok(None);
     }
@@ -100,6 +101,7 @@ pub fn sharpen_optics(a: &Plane, amount: f64, report: Report) -> Result<Option<P
         level: (12.0 * noise) as f32, // socle positif exigé par Richardson-Lucy
         mix: (0.35 + 0.65 * amount / 100.0).min(1.0) as f32,
         saturated: brightest * 0.85,
+        fast,
     };
     let places: Vec<[f64; 2]> = good.iter().map(|s| [s.x, s.y]).collect();
     let mut out = Plane::new(w, h);
@@ -684,7 +686,7 @@ mod tests {
     #[test]
     fn la_nettete_affine_sans_eclaircir() {
         let a = field(600, 500);
-        let b = sharpen_optics(&a, 60.0, &|_| Ok(())).unwrap().expect("assez d'étoiles");
+        let b = sharpen_optics(&a, 60.0, false, &|_| Ok(())).unwrap().expect("assez d'étoiles");
         let sum = |p: &Plane| p.data.iter().map(|v| *v as f64).sum::<f64>();
         assert!((sum(&a) / sum(&b) - 1.0).abs() < 0.01);
         assert!(percentile(&b.data, 99.99) > percentile(&a.data, 99.99));

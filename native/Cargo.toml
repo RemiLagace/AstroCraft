@@ -23,9 +23,9 @@ ndarray = "0.17.2" # la même que celle de numpy
 numpy = { version = "0.30.0", optional = true }
 pyo3 = { version = "0.30.1", features = ["abi3-py311"], optional = true }
 rayon = "1.12.0"
-# Sans AVX, SSE ni NEON : chacun arrondit à sa façon, et la même photo donnerait une autre image ailleurs
-realfft = { version = "3.5.1", default-features = false }
-rustfft = { version = "6.4.1", default-features = false }
+# AVX, SSE et NEON arrondissent chacun à leur façon : seulement si l'utilisateur préfère la vitesse (`exact.rs` sinon)
+realfft = "3.5.1"
+rustfft = "6.4.1"
 
 [build-dependencies]
 cc = "1.15.0"

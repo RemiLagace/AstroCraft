@@ -176,6 +176,7 @@ class SettingsBody(BaseModel):
     indi_port: int = Field(7624, ge=1, le=65535)
     auto_quit: bool = True
     star_method: Literal["shape", "catalogue"] | None = None
+    fast: bool = False
 
 
 def change_settings(**changes) -> dict:
@@ -754,7 +755,8 @@ async def open_recipe(request: Request):
     loaded = recipefile.load(bytes(data))
     project = store.create(loaded["name"] or time.strftime("%Y-%m-%d"))
     recipefile.apply(project, loaded)
-    return {"project": describe(project), "same_algorithms": loaded["same_algorithms"]}
+    return {"project": describe(project), "same_algorithms": loaded["same_algorithms"],
+            "fast": loaded["fast"]}
 
 
 # --------------------------------------------------------------- télescope

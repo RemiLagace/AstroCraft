@@ -4,10 +4,11 @@
 
 use crate::blur::{blur, lowest, mirror};
 use crate::dispatch;
+use crate::exact::Line;
 use rayon::prelude::*;
 use realfft::num_complex::Complex32;
 use realfft::{ComplexToReal, RealFftPlanner, RealToComplex};
-use rustfft::Fft;
+use rustfft::{Fft, FftPlanner, FftPlannerScalar};
 use std::sync::Arc;
 
 const PSF: usize = 31;
@@ -21,6 +22,8 @@ pub struct Settings {
     pub level: f32,
     pub mix: f32,
     pub saturated: f32,
+    /// Transformées propres au processeur : plus rapides, mais l'image change un peu d'un appareil à l'autre
+    pub fast: bool,
 }
 
 fn median(v: &mut [f32]) -> f32 {
@@ -155,9 +158,19 @@ fn times_body(a: &mut [Complex32], k: &[Complex32], sign: f32) {
 dispatch! { fn times(a: &mut [Complex32], k: &[Complex32], sign: f32) => times_body }
 
 impl Fourier {
-    fn new(n: usize) -> Self {
+    fn new(n: usize, fast: bool) -> Self {
+        if !fast {
+            let mut plan = FftPlannerScalar::<f32>::new();
+            return Fourier {
+                n,
+                forward: Arc::new(Line::forward(n, &mut plan)),
+                backward: Arc::new(Line::backward(n, &mut plan)),
+                down: plan.plan_fft_forward(n),
+                up: plan.plan_fft_inverse(n),
+            };
+        }
         let mut real = RealFftPlanner::<f32>::new();
-        let mut whole = rustfft::FftPlanner::<f32>::new();
+        let mut whole = FftPlanner::<f32>::new();
         Fourier {
             n,
             forward: real.plan_fft_forward(n),
@@ -308,7 +321,7 @@ pub fn sharpen(a: &[f32], sky: &[f32], width: usize, stars: &[[f64; 2]], tiles: 
         }
         n % 2 == 0 && m == 1
     });
-    let fourier = Fourier::new(n.unwrap());
+    let fourier = Fourier::new(n.unwrap(), s.fast);
     let span = |at: isize, n: usize| (at.max(0) as usize, ((at + s.tile as isize) as usize).min(n));
     let done: Vec<Vec<f32>> = tiles
         .par_iter()
