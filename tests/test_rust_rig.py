@@ -5,10 +5,8 @@ Ignoré sans `cargo`.
 """
 
 import json
-import shutil
 import subprocess
 import time
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -16,6 +14,7 @@ from astropy.coordinates import FK4, FK5, TETE, SkyCoord
 from astropy.io import fits
 from astropy.time import Time
 from astropy.utils import iers
+from conftest import rust_example
 
 from astrocraft import library
 from astrocraft.project import ProjectStore
@@ -23,20 +22,13 @@ from astrocraft.rig import simulator, sky
 from astrocraft.rig.manager import RigManager
 from astrocraft.rig.simulator import Simulator
 
-RUST = Path(__file__).parents[1] / "rust"
 PLAN = [{"filter": "Ha", "exposure": 60, "count": 2}, {"filter": "L", "exposure": 10, "count": 1}]
 
 
 @pytest.fixture(scope="module")
 def check():
     """Petit programme d'essai : `rust/rig/examples/check.rs`."""
-    if not shutil.which("cargo"):
-        pytest.skip("cargo absent")
-    done = subprocess.run(["cargo", "build", "-q", "-p", "astrocraft-rig", "--example", "check",
-                           "--message-format", "json"], cwd=RUST, capture_output=True, text=True)
-    assert done.returncode == 0, done.stderr
-    built = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
-    program = next(b["executable"] for b in reversed(built) if b.get("executable"))
+    program = rust_example("astrocraft-rig", "check")
 
     def run(*args, given=None):
         return subprocess.run([program, *map(str, args)], input=given, capture_output=True,

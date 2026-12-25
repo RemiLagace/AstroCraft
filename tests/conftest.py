@@ -1,6 +1,10 @@
 """Outils communs : dossier AstroCraft jetable et construction de projets."""
 
 import io
+import json
+import shutil
+import subprocess
+from pathlib import Path
 
 import pytest
 import tifffile
@@ -28,6 +32,21 @@ def make_project(folder, name="p"):
     write_json(project.path / "photos.json", {**found, "measures": measures})
     project.update(folders=[str(folder)])
     return project
+
+
+def rust_example(package: str, name: str, *options: str) -> str:
+    """Compile un programme d'essai en Rust et donne son chemin : jamais un vieux programme.
+
+    Les tests qui s'en servent sont ignorés sans `cargo`.
+    """
+    if not shutil.which("cargo"):
+        pytest.skip("cargo absent")
+    done = subprocess.run(["cargo", "build", "-q", "-p", package, "--example", name, *options,
+                           "--message-format", "json"], cwd=Path(__file__).parents[1] / "rust",
+                          capture_output=True, text=True, encoding="utf-8")
+    assert done.returncode == 0, done.stderr
+    built = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
+    return next(b["executable"] for b in reversed(built) if b.get("executable"))
 
 
 def software(data: bytes) -> str | None:

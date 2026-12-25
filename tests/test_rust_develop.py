@@ -1,12 +1,10 @@
 """« Embellir » en Rust (rust/develop) doit rendre la même image que develop.py.
 
-Construire d'abord le programme d'essai, dans rust/ :
-    cargo build --release -p astrocraft-develop --example render
+Ignoré sans `cargo`.
 """
 
 import io
 import json
-import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -16,15 +14,11 @@ import numpy as np
 import pytest
 import synth
 import tifffile
-from conftest import job, software
+from conftest import job, rust_example, software
 
 from astrocraft import develop, recipefile
 from astrocraft.errors import UserError
 from astrocraft.project import ProjectStore
-
-TARGET = os.environ.get("CARGO_TARGET_DIR", Path(__file__).parents[1] / "rust/target")
-PROGRAM = Path(TARGET) / "release/examples" / ("render.exe" if os.name == "nt" else "render")
-pytestmark = pytest.mark.skipif(not PROGRAM.is_file(), reason="programme Rust pas construit")
 
 W, H = 1800, 1240  # assez grand pour un aperçu réduit de moitié
 
@@ -60,6 +54,12 @@ def stack(folder, name, channels, width, height) -> dict:
 SETS = {"gaz": ["SII", "Ha", "OIII"], "large": ["L", "R", "G", "B", "Ha"], "couleur": ["RGB"]}
 
 
+@pytest.fixture(scope="module", autouse=True)
+def render():
+    """Petit programme d'essai : `rust/develop/examples/render.rs`."""
+    ask.program = rust_example("astrocraft-develop", "render", "--release")
+
+
 @pytest.fixture(scope="module")
 def projects(tmp_path_factory):
     """Projets déjà empilés : (piles, dossier, Developer en Python)."""
@@ -77,7 +77,7 @@ def projects(tmp_path_factory):
 def ask(tmp_path, tasks, built=(), folder="", **more) -> list:
     """Réponses du programme Rust."""
     request = {"built": built, "folder": str(folder), "out": str(tmp_path), "tasks": tasks, **more}
-    done = subprocess.run([PROGRAM], input=json.dumps(request), capture_output=True, text=True)
+    done = subprocess.run([ask.program], input=json.dumps(request), capture_output=True, text=True)
     assert done.returncode == 0, done.stderr[-2000:]
     return [a["result"] for a in json.loads(done.stdout)]
 
