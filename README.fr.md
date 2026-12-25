@@ -99,7 +99,7 @@ Au premier essai sur un vrai télescope, restez à côté et gardez le bouton d'
 
 ## Participer
 
-- [CONTRIBUTING.md](CONTRIBUTING.md) : signaler un défaut, raconter un essai. Les propositions de code ne sont pas encore acceptées.
+- [CONTRIBUTING.fr.md](CONTRIBUTING.fr.md) : signaler un défaut, raconter un essai. Les propositions de code ne sont pas encore acceptées.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) : comment le logiciel est construit, comment ajouter
   une langue, une palette, une étape ou un télescope.
 - [docs/API.md](docs/API.md) : le contrat entre le serveur et l'interface.
