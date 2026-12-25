@@ -14,7 +14,7 @@ Everything happens on your phone or computer, and your original files are never 
 |---|---|
 | Android phone or tablet | [App](#on-an-android-phone) |
 | Linux computer | [App](#on-a-linux-computer) |
-| Windows or Mac | [Browser version](#browser-version-windows-mac-linux), until the app is ready |
+| Windows or Mac | [Old version, in the browser](#old-version-in-the-browser), until the app is ready |
 
 There is no ready-made download yet: each version is made with one command.
 
@@ -42,9 +42,13 @@ Debian 12, Fedora 35 or later. You need podman or docker, and Qt ([app/README.md
 file to open it; if needed, first allow it to run in its properties. Your projects are in the `AstroCraft` folder of your
 home folder.
 
-## Browser version (Windows, Mac, Linux)
+## Old version, in the browser
 
-The first version of AstroCraft, in Python, does the same thing in a browser. You need
+> **This version, in Python, is replaced by the app and gets no new features.** It is still used on Windows and Mac, until the app
+> is ready there, and to check the calculations. On Android and Linux, use the app. It will be removed once the app exists
+> everywhere.
+
+It runs in a browser. You need
 [uv](https://docs.astral.sh/uv/getting-started/installation/), which installs the rest.
 
 ```

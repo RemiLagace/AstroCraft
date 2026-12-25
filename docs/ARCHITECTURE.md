@@ -1,6 +1,20 @@
 # Architecture
 
-Un serveur local en Python (`127.0.0.1` seulement) et une interface web sans étape de compilation.
+AstroCraft existe en deux versions :
+
+- **l'application native**, en Qt et Rust : celle qui avance. Voir [plus bas](#version-native--qt-et-rust) ;
+- **l'ancienne version**, en Python, décrite d'abord ici parce que les calculs sont les mêmes. Son interface web ne reçoit plus de
+  nouveautés, mais ses calculs restent à jour : les tests leur comparent le moteur Rust. Elle sert encore sous Windows et macOS.
+
+Avant de supprimer l'ancienne version, il faudra :
+
+1. fabriquer l'application pour Windows et macOS, et la faire vérifier par `packaging/check.py` ;
+2. sortir de `astrocraft/` ce dont l'application se sert : `web/locales/`, `web/icon.svg` et `rig/targets.json` ;
+3. remplacer les comparaisons de `tests/test_rust*.py` par des résultats de référence enregistrés.
+
+## Ancienne version : Python
+
+Un serveur local (`127.0.0.1` seulement) et une interface web sans étape de compilation.
 
 ```
 photos ─► calibration ─► empilement ─► netteté ─► sans étoiles     étapes lourdes, cache sur disque
@@ -34,8 +48,8 @@ photos ─► calibration ─► empilement ─► netteté ─► sans étoiles
 
 ## Version native : Qt et Rust
 
-En cours. La même application, sans Python ni navigateur, pour qu'un téléphone fasse tout le calcul seul.
-La version Python reste la référence : un calcul change d'abord chez elle, puis en Rust.
+La même application, sans Python ni navigateur, pour qu'un téléphone fasse tout le calcul seul.
+Les calculs de la version Python restent la référence : un calcul change d'abord chez elle, puis en Rust.
 
 ```
 app/ (Qt Quick) ─► rust/bridge ─► core, develop, archives, rig ─► native/

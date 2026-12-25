@@ -1,8 +1,11 @@
 # AstroCraft
 
 Astrophotographie de A à Z (capturer, trier, empiler, embellir, partager), libre et pensée pour un
-débutant complet. Serveur Python local (FastAPI, `127.0.0.1` seulement) et interface web en modules
-ES, sans étape de compilation.
+débutant complet. Application native, en Qt et Rust (`app/`, `rust/`, `native/`).
+
+**L'ancienne version**, en Python (`astrocraft/` : serveur FastAPI, `127.0.0.1` seulement, et interface web), n'est plus développée.
+Elle sert encore sous Windows et macOS, et de référence pour les calculs. Ne rien ajouter à son interface web. Ce qui manque avant
+de la supprimer est dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 À lire avant de modifier le code : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (rôle de chaque fichier,
 comment ajouter une langue, une palette, une étape, un télescope) et [docs/API.md](docs/API.md) (contrat
@@ -11,7 +14,7 @@ entre serveur et interface).
 ## Commandes
 
 ```
-uv run astrocraft                          # http://127.0.0.1:8642/ ; --port, --no-browser
+uv run astrocraft                          # ancienne version : http://127.0.0.1:8642/ ; --port, --no-browser
 uv run pytest tests/test_pipeline.py -k melange
 uv run pytest                              # tout : quelques minutes
 uv run ruff check .                        # lignes de 100 caractères au plus
@@ -34,9 +37,9 @@ ASTROCRAFT_HOME=$PWD/.devdata uv run astrocraft --port 8655 --no-browser
 
 ## Version native (Qt et Rust)
 
-`app/` (Qt Quick) et `rust/` remplaceront le navigateur et Python : voir [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) et
+`app/` (Qt Quick) et `rust/` remplacent le navigateur et Python : voir [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) et
 [app/README.md](app/README.md). **Le téléphone doit pouvoir tout faire seul**, sans ordinateur ni Internet.
-Python reste la référence : un calcul ou une route changés d'un côté le sont de l'autre, avec le même numéro de version, et
+Les calculs de Python restent la référence : un calcul ou une route changés d'un côté le sont de l'autre, avec le même numéro de version, et
 `tests/test_rust*.py` les comparent. Outils (Qt, SDK Android, Rust, émulateur `s9`) : `~/.local/share/astrocraft-dev`.
 
 - Une fonction JavaScript (`QJSValue`) ne quitte jamais le fil de l'interface : passer par `Courier` (`app/src/courier.h`).
@@ -121,8 +124,8 @@ Une session par ordinateur (Linux, Windows, macOS), sans GitHub Actions.
 
 - Un correctif vient avec un test qui échoue sur l'ancien code.
 - Les tests fabriquent leurs photos (`tests/synth.py`). Ils ne remplacent pas un essai sur de vrais FITS.
-- Un changement d'interface se regarde dans un navigateur, en français et en anglais, sans erreur dans
-  la console.
+- Un changement d'interface se regarde dans l'application (captures : `tests/shots`, voir [app/README.md](app/README.md)), en français et
+  en anglais, en grand et en format téléphone, sans avertissement.
 - Windows : tests et exécutable essayés sur une seule machine virtuelle, avec de vraies photos mono.
 - macOS : tests et app essayés sur un seul Mac Apple Silicon, avec de vraies photos mono.
 - Android : deux vrais téléphones (Galaxy S9, Android 10 ; Galaxy S10+, Android 12), de vraies photos mono jusqu'à la Galerie.

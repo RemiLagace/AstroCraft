@@ -15,7 +15,7 @@ originaux ne sont jamais modifiés.
 |---|---|
 | Téléphone ou tablette Android | [Application](#sur-un-téléphone-android) |
 | Ordinateur Linux | [Application](#sur-un-ordinateur-linux) |
-| Windows ou Mac | [Version navigateur](#version-navigateur-windows-mac-linux), en attendant l'application |
+| Windows ou Mac | [Ancienne version, dans le navigateur](#ancienne-version-dans-le-navigateur), en attendant l'application |
 
 Aucun fichier prêt à télécharger pour l'instant : chaque version se fabrique avec une commande.
 
@@ -44,9 +44,13 @@ l'installation.
 s'ouvre d'un double-clic ; au besoin, permettez d'abord son exécution dans ses propriétés. Vos projets sont dans le dossier
 `AstroCraft` de votre dossier personnel.
 
-## Version navigateur (Windows, Mac, Linux)
+## Ancienne version, dans le navigateur
 
-La première version d'AstroCraft, en Python, fait la même chose dans un navigateur. Il faut
+> **Cette version, en Python, est remplacée par l'application et ne reçoit plus de nouveautés.** Elle sert encore sous Windows et
+> Mac, en attendant l'application, et à vérifier les calculs. Sur Android et Linux, prenez l'application. Elle sera retirée
+> quand l'application existera partout.
+
+Elle s'utilise dans un navigateur. Il faut
 [uv](https://docs.astral.sh/uv/getting-started/installation/), qui installe le reste.
 
 ```
