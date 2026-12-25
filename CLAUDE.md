@@ -77,8 +77,8 @@ Les calculs de Python restent la référence : un calcul ou une route changés d
   `VERSION` de `develop.py` signale dans la recette que le rendu a changé ; en Rust, elle invalide aussi les images
   réduites gardées sur le disque (`reduit-*.fit`).
 - Les photos originales ne sont jamais modifiées. Une recette ne contient ni dossier ni position GPS.
-- Une route ou un champ changé se reporte dans `docs/API.md` ; une nouveauté visible, dans `README.md` et
-  `README.en.md`.
+- Une route ou un champ changé se reporte dans `docs/API.md` ; une nouveauté visible, dans `README.md` (en anglais) et
+  `README.fr.md`.
 
 ## Pièges déjà rencontrés
 

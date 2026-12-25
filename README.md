@@ -1,110 +1,108 @@
 # AstroCraft
 
-*[English version](README.en.md)*
+*[Version française](README.fr.md)*
 
-L'astrophotographie de A à Z dans un seul logiciel libre, pensé pour les débutants :
-**capturer → trier → empiler → embellir → partager**.
+Astrophotography from A to Z in a single free program, made for beginners:
+**capture → sort → stack → enhance → share**.
 
-AstroCraft a son propre moteur : il n'a besoin ni de Siril, ni de PixInsight, ni d'aucun autre
-logiciel d'astronomie. Tout se passe sur votre téléphone ou votre ordinateur, et vos fichiers
-originaux ne sont jamais modifiés.
+AstroCraft has its own engine: it does not need Siril, PixInsight or any other astronomy software.
+Everything happens on your phone or computer, and your original files are never modified.
 
-## Démarrer
+## Getting started
 
-| Votre appareil | Version à prendre |
+| Your device | Version to use |
 |---|---|
-| Téléphone ou tablette Android | [Application](#sur-un-téléphone-android) |
-| Ordinateur Linux | [Application](#sur-un-ordinateur-linux) |
-| Ordinateur Windows | [Application](#sur-un-ordinateur-windows) |
-| Mac, iPhone ou iPad | Pas encore prête |
+| Android phone or tablet | [App](#on-an-android-phone) |
+| Linux computer | [App](#on-a-linux-computer) |
+| Windows computer | [App](#on-a-windows-computer) |
+| Mac, iPhone or iPad | Not ready yet |
 
-Aucun fichier prêt à télécharger pour l'instant : chaque version se fabrique avec une commande.
+There is no ready-made download yet: each version is made with one command.
 
-Quatre façons de commencer : un dossier de photos FITS, les photos gardées dans un Seestar, un télescope à
-piloter, ou le télescope simulé pour essayer sans matériel.
+There are four ways to begin: a folder of FITS photos, the photos kept in a Seestar, a telescope to
+control, or the simulated telescope to try it without any equipment.
 
-### Sur un téléphone Android
+### On an Android phone
 
-Le téléphone fait tout lui-même, dehors, sans ordinateur ni Internet : trier, empiler, embellir, exporter.
+The phone does everything by itself, outdoors, with no computer or Internet: sort, stack, enhance, export.
 
-`sh packaging/android/build.sh` fabrique `dist/AstroCraft-…-android-arm64_v8a.apk`, pour Android 9 ou plus récent. Les
-outils nécessaires sont dans [app/README.md](app/README.md). Copiez ce fichier sur le téléphone, ouvrez-le et permettez
-l'installation.
+`sh packaging/android/build.sh` makes `dist/AstroCraft-…-android-arm64_v8a.apk`, for Android 9 or later. The tools it needs are
+listed in [app/README.md](app/README.md) (in French). Copy this file to the phone, open it and allow the installation.
 
-- **Vos images** : les JPEG et PNG exportés vont dans la Galerie, album « AstroCraft » (Android 10 ou plus récent). Pour un
-  TIFF, touchez la flèche de téléchargement.
-- **Vos projets** sont gardés dans l'application : la désinstaller les efface, mais pas les images de la Galerie.
-- **Durée** : sur un Galaxy S9 de 2018, empiler 90 photos de 61 Mpx prend environ 16 minutes. Des photos plus petites vont
-  plus vite. Branchez le téléphone et laissez AstroCraft à l'écran pendant le calcul.
-- **Place** : pour ces 90 photos, comptez 11 Go de photos et 2,5 Go de calculs.
+- **Your images**: exported JPEG and PNG files go to the Gallery, in the “AstroCraft” album (Android 10 or later). For a TIFF,
+  tap the download arrow.
+- **Your projects** are kept inside the app: uninstalling it deletes them, but not the images in the Gallery.
+- **Time**: on a Galaxy S9 from 2018, stacking 90 photos of 61 MP takes about 16 minutes. Smaller photos are faster.
+  Plug the phone in and keep AstroCraft on the screen during the calculation.
+- **Space**: for these 90 photos, allow 11 GB for the photos and 2.5 GB for the calculations.
 
-### Sur un ordinateur Linux
+### On a Linux computer
 
-`sh packaging/linux/build-qt.sh` fabrique `dist/AstroCraft-qt-….AppImage`, un seul fichier pour Linux 64 bits (x86) : Ubuntu
-22.04, Debian 12, Fedora 35 ou plus récents. Il faut podman ou docker, et Qt ([app/README.md](app/README.md)). Le fichier
-s'ouvre d'un double-clic ; au besoin, permettez d'abord son exécution dans ses propriétés. Vos projets sont dans le dossier
-`AstroCraft` de votre dossier personnel.
+`sh packaging/linux/build-qt.sh` makes `dist/AstroCraft-qt-….AppImage`, a single file for 64-bit (x86) Linux: Ubuntu 22.04,
+Debian 12, Fedora 35 or later. You need podman or docker, and Qt ([app/README.md](app/README.md), in French). Double-click the
+file to open it; if needed, first allow it to run in its properties. Your projects are in the `AstroCraft` folder of your
+home folder.
 
-### Sur un ordinateur Windows
+### On a Windows computer
 
-`powershell -ExecutionPolicy Bypass -File packaging\windows\build-qt.ps1` fabrique `dist\AstroCraft-qt-…-windows-x86_64.zip`, pour
-Windows 64 bits (x86). Les outils nécessaires sont dans [app/README.md](app/README.md). Extrayez tout le fichier zip, puis ouvrez
-`astrocraft.exe` dans le dossier `AstroCraft` : il n'y a rien d'autre à installer. Le programme n'est pas signé : Windows peut
-afficher un avertissement au premier lancement. Vos projets sont dans le dossier `AstroCraft` de votre dossier personnel.
+`powershell -ExecutionPolicy Bypass -File packaging\windows\build-qt.ps1` makes `dist\AstroCraft-qt-…-windows-x86_64.zip`, for 64-bit
+(x86) Windows. The tools it needs are listed in [app/README.md](app/README.md) (in French). Extract the whole zip file, then open
+`astrocraft.exe` in the `AstroCraft` folder: there is nothing else to install. The program is not signed: Windows may show a
+warning the first time. Your projects are in the `AstroCraft` folder of your home folder.
 
-## Ce que fait AstroCraft
+## What it does
 
-- **Trier** : reconnaît photos, darks, flats et bias ; repère les photos floues, voilées ou bougées.
-- **Corriger** : choisit les darks, flats et bias qui vont avec chaque photo, et explique pourquoi un
-  fichier n'a pas servi. Répare les points chauds, les pixels
-  morts et les colonnes mortes, les entoure sur la photo, et vous laisse refuser une correction.
-- **Empiler** : aligne les étoiles (rotation et retournement au méridien compris) et rejette satellites
-  et avions **pixel par pixel** : le reste de la photo est gardé. Chaque trace se vérifie et peut être refusée.
-- Aplanit les lueurs irrégulières : un cercle protège votre nébuleuse, le reste du ciel est corrigé.
-  En « Auto », il se règle sur les parties calmes du ciel, et prévient quand la nébuleuse a pu être touchée.
-  La lueur enlevée se regarde à part, pour vérifier qu'aucun morceau de nébuleuse n'est parti avec elle.
-- Cherche et télécharge des images publiques de vrais observatoires (Las Cumbres, Hubble, James Webb, DSS).
-- Copie les photos gardées dans un Seestar par le Wi-Fi, sans câble ni rien effacer du télescope. Une copie coupée reprend
-  où elle en était.
-- Repère les nuages qui ne couvrent qu'une partie d'une photo, et ne retire que cette partie.
-- **Embellir** : netteté optique, réduction du bruit et séparation des étoiles, palettes (Hubble,
-  bicolore, naturelle, votre propre mélange), recadrage avec rotation.
-- **Retirer les étoiles sans effacer la nébuleuse** : un catalogue (205 millions d'étoiles, tiré de Gaia) dit ce qui est une étoile et
-  ce qui n'en est pas. Il se télécharge une seule fois, depuis les Réglages (1 Go), puis sert sans Internet. Sans lui, les étoiles sont reconnues à leur forme.
-- **Revenir en arrière sans tout refaire** : chaque étape a son aperçu, et seules les étapes qui
-  dépendent d'un réglage modifié sont recalculées.
-- **Partager** : JPEG, PNG, TIFF 16 bits, ou fond d'écran (iPhone, ordinateur...). Chaque image contient sa **recette** : avec les photos
-  brutes, elle permet de refaire l'image. Elle ne contient ni vos dossiers ni votre position.
-  Mêmes photos et mêmes réglages : la même image au pixel près, essayé entre un PC sous Linux et deux téléphones Android. Le réglage
-  « Vitesse d'abord », éteint au départ, y renonce pour affiner les étoiles plus vite sur un ordinateur.
-  La version et le commit d'AstroCraft y sont aussi, dans le champ « Software » que montrent les autres logiciels.
-- **Piloter un télescope** par Alpaca (ASCOM) ou INDI, avec protection contre le Soleil.
+- **Sort**: recognises photos, darks, flats and bias frames; spots blurred, cloudy or shaken photos.
+- **Correct**: picks the darks, flats and bias frames that suit each photo and explains why a file was
+  not used. Repairs hot pixels, dead pixels and dead columns, circles them on the photo, and lets
+  you refuse a correction.
+- **Stack**: aligns the stars (rotation and meridian flip included) and rejects satellites and planes
+  **pixel by pixel**: the rest of the photo is kept. Every trail can be checked and refused.
+- Flattens uneven glows: a circle protects your nebula, the rest of the sky is corrected.
+  In “Auto”, it follows the calm parts of the sky, and warns you when the nebula may have been affected.
+  You can view the removed glow on its own, to check that no part of the nebula went with it.
+- Searches and downloads public images from real observatories (Las Cumbres, Hubble, James Webb, DSS).
+- Copies the photos kept in a Seestar over Wi-Fi, with no cable and without deleting anything from the telescope. An
+  interrupted copy picks up where it stopped.
+- Spots clouds that cover only part of a photo, and removes only that part.
+- **Enhance**: optical sharpening, noise reduction and star separation, palettes (Hubble, bicolour,
+  natural, your own mix), cropping with rotation.
+- **Remove stars without erasing the nebula**: a catalogue (205 million stars, derived from Gaia) tells what is a star and what is not. It is
+  downloaded once, from Settings (1 GB), then works without Internet. Without it, stars are recognised by their shape.
+- **Go back without redoing everything**: each step has its preview, and only the steps that depend on
+  a changed setting are recalculated.
+- **Share**: JPEG, PNG, 16-bit TIFF, or wallpaper (iPhone, computer...). Every image carries its **recipe**: with the raw photos, it can
+  remake the image. It contains neither your folders nor your location.
+  Same photos and same settings: the same image down to the pixel, tried between a Linux PC and two Android phones. The “Speed first”
+  setting, off by default, gives that up to sharpen stars faster on a computer.
+  The AstroCraft version and commit are there too, in the “Software” field that other programs show.
+- **Control a telescope** through Alpaca (ASCOM) or INDI, with protection against the Sun.
 
-## Ce qui a été essayé, et ce qui ne l'a pas été
+## What has been tried, and what has not
 
-| | État |
+| | Status |
 |---|---|
-| Photos de Seestar S50 et S30 Pro, Dwarf mini, Stellina, ASIAIR + ASI533, caméras mono | Essayées avec de vrais fichiers publics |
-| Pilotage Alpaca et INDI | Simulateurs officiels. Sur un vrai télescope, un seul Seestar S50 Pro : branchement, photo d'essai, filtres et mise au point ; **le pointage et une séance sous le ciel n'ont jamais été essayés** |
-| Copie des photos d'un Seestar | Un seul S50 Pro, sous Linux, avec des photos et des vidéos du Soleil. Les photos brutes d'un objet du ciel profond (dossier « _sub ») : faux télescope seulement |
-| Retrait des étoiles par le catalogue | Cinq objets de vrais télescopes (M42, M31, NGC 5078, IC 4605, Sh2-124), sur ordinateur. Sur un seul téléphone (Galaxy S9) : téléchargement et Sh2-124. Jamais avec des photos de télescope intelligent |
-| Application, Linux | Du dossier de photos à l'export, avec de vraies photos ; télescope simulé seulement. AppImage : ouverte sur Ubuntu 22.04 et Debian 12 en conteneur, et sous Wayland |
-| Application, Android | Un seul vrai téléphone, un Galaxy S9 (Android 10, 4 Go) : 90 photos de 61 Mpx, du dossier à la Galerie, dont 16 minutes d'empilement. Jamais avec un vrai télescope |
-| Application, Windows | Ouverte sur un seul ordinateur (Windows 11, machine virtuelle), où les tests des calculs et des écrans réussissent. Pas encore essayée avec de vraies photos ni avec un télescope |
-| Application, macOS | Compilée pour les tests seulement, sur un seul Mac (Apple Silicon) : rien à installer pour l'instant |
-| Application, iOS | Jamais construite |
+| Photos from Seestar S50 and S30 Pro, Dwarf mini, Stellina, ASIAIR + ASI533, mono cameras | Tried with real public files |
+| Alpaca and INDI control | Official simulators. On real hardware, a single Seestar S50 Pro: connection, test photos, filters and focus; **pointing and a session under the sky have never been tried** |
+| Copying photos from a Seestar | A single S50 Pro, on Linux, with photos and videos of the Sun. The separate photos of a deep-sky object (“_sub” folder): fake telescope only |
+| Star removal with the catalogue | Five objects from real telescopes (M42, M31, NGC 5078, IC 4605, Sh2-124), on a computer. On one phone only (Galaxy S9): the download and Sh2-124. Never with photos from a smart telescope |
+| App, Linux | From the photo folder to the export, with real photos; simulated telescope only. AppImage: opened on Ubuntu 22.04 and Debian 12 in containers, and under Wayland |
+| App, Android | One real phone only, a Galaxy S9 (Android 10, 4 GB): 90 photos of 61 MP, from the folder to the Gallery, including 16 minutes of stacking. Never with a real telescope |
+| App, Windows | Opened on one computer only (Windows 11, virtual machine), where the calculation and screen tests pass. Not yet tried with real photos or a telescope |
+| App, macOS | Compiled for the tests only, on one Mac (Apple silicon): nothing to install yet |
+| App, iOS | Never built |
 
-Au premier essai sur un vrai télescope, restez à côté et gardez le bouton d'arrêt à portée de main.
-**Ne pointez jamais un télescope vers le Soleil sans filtre solaire.**
+The first time you use a real telescope, stay beside it and keep the stop button within reach.
+**Never point a telescope at the Sun without a solar filter.**
 
-## Participer
+## Contributing
 
-- [CONTRIBUTING.md](CONTRIBUTING.md) : signaler un défaut, raconter un essai. Les propositions de code ne sont pas encore acceptées.
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) : comment le logiciel est construit, comment ajouter
-  une langue, une palette, une étape ou un télescope.
-- [docs/API.md](docs/API.md) : le contrat entre le serveur et l'interface.
-- Pour signaler un défaut, donnez la version et le commit écrits au bas de l'accueil (sur un téléphone, au bas des
-  Réglages). Le commit n'apparaît que dans un programme fabriqué.
+- [CONTRIBUTING.en.md](CONTRIBUTING.en.md): report a problem, tell us about a trial. Pull requests are not accepted yet.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (in French): how the program is built, and how to add a
+  language, a palette, a step or a telescope.
+- [docs/API.md](docs/API.md) (in French): the contract between the server and the interface.
+- To report a problem, give the version and commit shown at the bottom of the home page (on a phone, at the bottom of
+  Settings). The commit only appears in a packaged program.
 
 ```
 uv run pytest
@@ -113,10 +111,10 @@ uv run ruff check .
 
 ## Licence
 
-[AGPL-3.0 ou ultérieure](LICENSE) : vous pouvez utiliser, partager et modifier AstroCraft. Qui le distribue,
-ou en offre une version modifiée comme service en ligne, doit en donner le code source sous la même licence.
+[AGPL-3.0 or later](LICENSE): you may use, share and change AstroCraft. Anyone who distributes it, or
+offers a modified version as an online service, must provide its source code under the same licence.
 
-L'application montre, dans ses Réglages, sa licence et celles des logiciels qu'elle contient.
+The app shows, in its Settings, its own licence and those of the software it contains.
 
-Le catalogue d'étoiles G18 n'est pas fourni avec AstroCraft : il est téléchargé à votre demande. Préparé par HNSKY, il vient des données de
-Gaia (ESA/Gaia/DPAC), sous licence [CC BY-NC 3.0 IGO](https://www.cosmos.esa.int/web/gaia-users/license) : pas d'usage commercial.
+The G18 star catalogue is not shipped with AstroCraft: it is downloaded when you ask for it. Prepared by HNSKY, it comes from Gaia data
+(ESA/Gaia/DPAC), under the [CC BY-NC 3.0 IGO](https://www.cosmos.esa.int/web/gaia-users/license) licence: no commercial use.

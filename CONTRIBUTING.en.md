@@ -7,7 +7,7 @@ Thank you for your interest! You can help without writing a single line of code.
 ## Welcome right now
 
 - **Report a problem.**
-- **Tell us about a trial**: your telescope, camera, phone or computer, and what worked or did not. The [README](README.en.md)
+- **Tell us about a trial**: your telescope, camera, phone or computer, and what worked or did not. The [README](README.md)
   says what has really been tried, and the list is still short.
 - **Suggest an idea**, or point out a word that is badly chosen or hard to understand.
 

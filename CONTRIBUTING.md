@@ -8,7 +8,7 @@ Merci de votre intérêt ! Vous pouvez aider sans écrire une ligne de code.
 
 - **Signaler un défaut.**
 - **Raconter un essai** : votre télescope, votre caméra, votre téléphone ou votre ordinateur, et ce qui a marché ou non. Le
-  [README](README.md) dit ce qui a vraiment été essayé, et la liste est encore courte.
+  [README](README.fr.md) dit ce qui a vraiment été essayé, et la liste est encore courte.
 - **Proposer une idée**, ou signaler un mot mal choisi ou difficile à comprendre.
 
 Tout cela se passe dans l'onglet « Issues » de GitHub, en français ou en anglais.
