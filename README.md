@@ -100,7 +100,7 @@ kept, in the `AstroCraft` folder of your home folder.
 | App, Linux | From the photo folder to the export, with real photos; simulated telescope only. AppImage: opened on Ubuntu 22.04 and Debian 12 in containers, and under Wayland |
 | App, Android | One real phone only, a Galaxy S9 (Android 10, 4 GB): 90 photos of 61 MP, from the folder to the Gallery, including 16 minutes of stacking. Never with a real telescope |
 | App, Windows | Opened on one computer only (Windows 11, virtual machine), where the calculation and screen tests pass. Not yet tried with real photos or a telescope |
-| App, macOS | Built on one Mac only (Apple silicon, macOS 27), with Homebrew's Qt: launch and screens checked with a fake engine. No telescope, no Intel Mac, no other Mac |
+| App, macOS | One Mac only (Apple silicon, macOS 27), with Homebrew's Qt: 159 photos of 4 MP from a mono camera (NGC 6946), from the photo folder to the export. No telescope, no Intel Mac, no other Mac |
 | App, iOS | Never built |
 
 The first time you use a real telescope, stay beside it and keep the stop button within reach.
