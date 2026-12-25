@@ -36,7 +36,8 @@ fn noms_des_dossiers() {
     for (filter, seconds, name) in [("Ha", 60.0, "M31/Ha/M31_Ha_60s_"), ("Ha 7nm", 0.05, "M31/Ha-7nm/M31_Ha-7nm_0.05s_"),
                                     ("Été/../x", 1.5, "M31/Ete-x/M31_Ete-x_1.5s_")] {
         let path = save_frame(&folder.0, &f, "M31", Some(filter), seconds, Some((10.0, 41.0))).unwrap();
-        assert!(path.starts_with(&folder.0) && path.to_string_lossy().contains(name), "{path:?}");
+        let text = path.to_string_lossy().replace('\\', "/"); // Windows sépare les dossiers par « \ »
+        assert!(path.starts_with(&folder.0) && text.contains(name), "{path:?}");
     }
 }
 

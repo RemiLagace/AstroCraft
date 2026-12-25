@@ -7,6 +7,7 @@ Construire d'abord le programme d'essai, dans rust/ :
 import io
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -22,7 +23,7 @@ from astrocraft.errors import UserError
 from astrocraft.project import ProjectStore
 
 TARGET = os.environ.get("CARGO_TARGET_DIR", Path(__file__).parents[1] / "rust/target")
-PROGRAM = Path(TARGET) / "release/examples/render"
+PROGRAM = Path(TARGET) / "release/examples" / ("render.exe" if os.name == "nt" else "render")
 pytestmark = pytest.mark.skipif(not PROGRAM.is_file(), reason="programme Rust pas construit")
 
 W, H = 1800, 1240  # assez grand pour un aperçu réduit de moitié
@@ -225,7 +226,8 @@ def exported(projects, tmp_path):
     project = ProjectStore().create("Nébuleuse é")
     for b in built:
         for kind in ("full", "starless", "stack"):
-            (project.dir("cache") / b[kind]).symlink_to(folder / b[kind])
+            # Pas de lien symbolique : Windows les réserve aux administrateurs
+            shutil.copy(folder / b[kind], project.dir("cache") / b[kind])
     project.update(built=built, recipe={"palette": "GOLD", "contrast": 50})
     screen = {"width": 1320, "height": 2868, "x": 0.4, "y": 0.5, "zoom": 1.5}
     formats = list(develop.FORMATS)
