@@ -1,7 +1,5 @@
 # Contributing to AstroCraft
 
-*[Version française](CONTRIBUTING.fr.md)*
-
 Thank you for your interest! You can help without writing a single line of code.
 
 ## Welcome right now
@@ -42,4 +40,4 @@ settle this before accepting code than to chase agreements afterwards.
 This page will change once that is done. Until then, please open a message describing your idea instead.
 
 You remain free to modify AstroCraft and share your version, under the terms of the licence. To find your way around:
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/API.md](docs/API.md) (both in French).
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/API.md](docs/API.md).

@@ -1,123 +1,123 @@
 # Architecture
 
-AstroCraft existe en deux versions :
+AstroCraft exists in two versions:
 
-- **l'application native**, en Qt et Rust : celle qui avance. Voir [plus bas](#version-native--qt-et-rust) ;
-- **l'ancienne version**, en Python, décrite d'abord ici parce que les calculs sont les mêmes. Son interface web ne reçoit plus de
-  nouveautés, mais ses calculs restent à jour : les tests leur comparent le moteur Rust. Elle n'est plus proposée aux utilisateurs.
+- **the native app**, in Qt and Rust: the one that moves forward. See [below](#native-version-qt-and-rust);
+- **the old version**, in Python, described first here because the calculations are the same. Its web interface gets no new
+  features, but its calculations are kept up to date: the tests compare the Rust engine with them. It is no longer offered to users.
 
-Avant de supprimer l'ancienne version, il faudra :
+Before the old version can be deleted, we must:
 
-1. fabriquer l'application pour macOS, et la faire vérifier par `packaging/check.py` sur chaque système ;
-2. sortir de `astrocraft/` ce dont l'application se sert : `web/locales/`, `web/icon.svg` et `rig/targets.json` ;
-3. remplacer les comparaisons de `tests/test_rust*.py` par des résultats de référence enregistrés.
+1. build the app for macOS, and have `packaging/check.py` check it on each system;
+2. move out of `astrocraft/` what the app uses: `web/locales/`, `web/icon.svg` and `rig/targets.json`;
+3. replace the comparisons in `tests/test_rust*.py` with saved reference results.
 
-## Ancienne version : Python
+## Old version: Python
 
-Un serveur local (`127.0.0.1` seulement) et une interface web sans étape de compilation.
+A local server (`127.0.0.1` only) and a web interface with no build step.
 
 ```
-photos ─► calibration ─► empilement ─► netteté ─► sans étoiles     étapes lourdes, cache sur disque
-                                          │            │
-                                          └──► développement ─► aperçu, loupe, export
-                                    recadrage, dégradé, palette, lumière, bruit,
-                                    détails, couleurs, contraste, étoiles
+photos ─► calibration ─► stacking ─► sharpening ─► starless     heavy steps, cached on disk
+                                         │            │
+                                         └──► development ─► preview, magnifier, export
+                                    crop, gradient, palette, light, noise,
+                                    detail, colours, contrast, stars
 ```
 
-| Fichier | Rôle |
+| File | Role |
 |---|---|
-| `library.py`, `fitsio.py` | Classer les FITS, les lire par morceaux dans le bon sens |
-| `quality.py` | Mesurer chaque photo, expliquer pourquoi l'écarter |
-| `register.py` | Étoiles, pixels défectueux, alignement par triangles |
-| `trails.py` | Traces de satellites |
-| `stacking.py` | Calibration, normalisation, rejet et moyenne |
-| `drives.py` | Clés USB et autres disques, selon le système |
-| `presence.py` | Ferme AstroCraft quelques minutes après le dernier onglet |
-| `engine.py` | Charge le moteur compilé s'il est installé |
-| `packaging/` | Exécutable : recette PyInstaller, licences, AppImage pour Linux (`linux/build.sh`), zip pour Windows (`windows/build.ps1`) et app pour macOS (`macos/build.sh`). Application native : `linux/build-qt.sh`, `windows/build-qt.ps1` et `android/build.sh`. `check.py` : vérification complète sur un système. `notices.py` : licences montrées par l'application native (`app/licenses/`) |
-| `native/` | En Rust, partagé par les deux versions ; facultatif pour Python (`src/python.rs`) : lecture (`fitsio.py`), étoiles et pixels défectueux (`register.py`), traînées (`trails.py`), alignement et rejet (`stacking.py`), netteté et retrait des étoiles (`stars.py`) |
-| `stars.py` | Netteté optique et retrait des étoiles, d'après le catalogue ou d'après leur forme |
-| `skymap.py` | Reconnaît le ciel : lit le catalogue d'étoiles et donne le pixel exact de chacune |
-| `catalogue.py` | Télécharge le catalogue (1 Go, une fois, à la demande), avec reprise et vérification |
-| `pipeline.py` | Graphe des étapes lourdes et cache |
-| `develop.py` | Étapes légères : aperçu, loupe 1:1 et export partagent le même code |
-| `recipefile.py` | Recette JSON, seule ou dans l'image |
-| `rig/` | Télescopes : simulateur, INDI, Alpaca. `gallery.py` copie les photos gardées dans un Seestar, par `smb.py` (partage réseau, lecture seule) |
-| `server.py` | API, décrite dans [API.md](API.md) |
+| `library.py`, `fitsio.py` | Classify the FITS files, read them in chunks and the right way up |
+| `quality.py` | Measure each photo, explain why it should be set aside |
+| `register.py` | Stars, defective pixels, alignment by triangles |
+| `trails.py` | Satellite trails |
+| `stacking.py` | Calibration, normalisation, rejection and mean |
+| `drives.py` | USB sticks and other disks, depending on the system |
+| `presence.py` | Closes AstroCraft a few minutes after the last tab |
+| `engine.py` | Loads the compiled engine if it is installed |
+| `packaging/` | Executable: PyInstaller recipe, licences, AppImage for Linux (`linux/build.sh`), zip for Windows (`windows/build.ps1`) and app for macOS (`macos/build.sh`). Native app: `linux/build-qt.sh`, `windows/build-qt.ps1` and `android/build.sh`. `check.py`: full check on one system. `notices.py`: licences shown by the native app (`app/licenses/`) |
+| `native/` | In Rust, shared by both versions; optional for Python (`src/python.rs`): reading (`fitsio.py`), stars and defective pixels (`register.py`), trails (`trails.py`), alignment and rejection (`stacking.py`), sharpening and star removal (`stars.py`) |
+| `stars.py` | Optical sharpening and star removal, from the catalogue or from their shape |
+| `skymap.py` | Recognises the sky: reads the star catalogue and gives the exact pixel of each star |
+| `catalogue.py` | Downloads the catalogue (1 GB, once, on request), with resuming and verification |
+| `pipeline.py` | Graph of the heavy steps, and cache |
+| `develop.py` | Light steps: preview, 1:1 magnifier and export share the same code |
+| `recipefile.py` | JSON recipe, on its own or inside the image |
+| `rig/` | Telescopes: simulator, INDI, Alpaca. `gallery.py` copies the photos kept in a Seestar, through `smb.py` (network share, read-only) |
+| `server.py` | API, described in [API.md](API.md) |
 | `web/` | Interface |
 
-## Version native : Qt et Rust
+## Native version: Qt and Rust
 
-La même application, sans Python ni navigateur, pour qu'un téléphone fasse tout le calcul seul.
-Les calculs de la version Python restent la référence : un calcul change d'abord chez elle, puis en Rust.
+The same application, without Python or a browser, so that a phone can do the whole calculation by itself.
+The calculations of the Python version remain the reference: a calculation changes there first, then in Rust.
 
 ```
 app/ (Qt Quick) ─► rust/bridge ─► core, develop, archives, rig ─► native/
-      │            ac_request : les routes de API.md, sans réseau
-      └──────────► ou le serveur Python, avec ASTROCRAFT_URL (pour développer l'interface)
+      │            ac_request: the routes of API.md, without a network
+      └──────────► or the Python server, with ASTROCRAFT_URL (to develop the interface)
 ```
 
-| Dossier | Rôle |
+| Folder | Role |
 |---|---|
-| `rust/core` | Photos, tri, alignement, empilement, étoiles, projets, cache : un module par fichier Python du même nom. `cv.rs` remplace OpenCV, `memory.rs` partage la mémoire et les cœurs |
-| `rust/develop` | Embellir, exporter, recette (`develop.py`, `glow.py`, `recipefile.py`) |
-| `rust/archives` | Archives publiques (`archives.py`) |
-| `rust/rig` | Télescopes, avec les mêmes protections (`rig/`) |
-| `rust/bridge` | API C de `include/astrocraft.h` : `engine.rs` associe chaque route à sa fonction |
-| `app/` | Interface Qt Quick. Les textes viennent de `astrocraft/web/locales/`, sans copie |
+| `rust/core` | Photos, sorting, alignment, stacking, stars, projects, cache: one module per Python file of the same name. `cv.rs` replaces OpenCV, `memory.rs` shares out memory and cores |
+| `rust/develop` | Enhance, export, recipe (`develop.py`, `glow.py`, `recipefile.py`) |
+| `rust/archives` | Public archives (`archives.py`) |
+| `rust/rig` | Telescopes, with the same protections (`rig/`) |
+| `rust/bridge` | C API of `include/astrocraft.h`: `engine.rs` maps each route to its function |
+| `app/` | Qt Quick interface. The texts come from `astrocraft/web/locales/`, without a copy |
 
-- **Même réponse des deux côtés.** `tests/test_rust.py` envoie les mêmes demandes au serveur Python et au moteur
-  Rust, et compare les champs, les piles et les images. Une route ajoutée s'y ajoute aussi.
-- **Mémoire bornée.** Un calcul lourd demande à `memory::workers` combien en mener à la fois. `ASTROCRAFT_MEMORY_MB`
-  fixe la limite, pour essayer sur un ordinateur ce que fera un téléphone. La mémoire règle le nombre de calculs menés
-  ensemble, jamais leur découpage : la hauteur des bandes de l'empilement change un peu l'image.
-- **Cache à part.** Les signatures de Rust diffèrent de celles de Python : les deux peuvent ouvrir le même projet, mais
-  chacun refait ses piles. Les recettes, elles, passent de l'un à l'autre.
-- **Ouverture d'« Embellir ».** Tirer l'aperçu des piles en pleine taille prend des secondes sur un téléphone. `Developer::reduced`
-  garde ces images réduites dans `cache/reduit-*.fit`, préparées à la fin de l'empilement et refaites si elles manquent.
-- **Catalogue d'étoiles.** `skymap.rs` (`core`) le lit et `catalogue.rs` (`archives`) le télécharge. Python et Rust se servent du
-  même fichier, `catalogue/g18.zip` dans le dossier d'AstroCraft, sans jamais le décompresser sur le disque.
-- **Hasard.** Le grain ajouté sous les étoiles retirées vient du nom du filtre, avec les mêmes
-  nombres des deux côtés : rien à noter dans la recette. Sans le moteur natif, Python tire un autre grain : comparer alors
-  les niveaux, pas les pixels.
+- **Same answer on both sides.** `tests/test_rust.py` sends the same requests to the Python server and to the Rust
+  engine, and compares the fields, the stacks and the images. A new route is added there too.
+- **Bounded memory.** A heavy calculation asks `memory::workers` how many to run at once. `ASTROCRAFT_MEMORY_MB`
+  sets the limit, to try on a computer what a phone will do. Memory decides how many calculations run
+  together, never how they are divided: the height of the stacking bands slightly changes the image.
+- **Separate cache.** The Rust signatures differ from the Python ones: both can open the same project, but
+  each makes its own stacks. Recipes, on the other hand, pass from one to the other.
+- **Opening “Enhance”.** Making the preview from full-size stacks takes seconds on a phone. `Developer::reduced`
+  keeps these reduced images in `cache/reduit-*.fit`, prepared at the end of stacking and made again if they are missing.
+- **Star catalogue.** `skymap.rs` (`core`) reads it and `catalogue.rs` (`archives`) downloads it. Python and Rust use the
+  same file, `catalogue/g18.zip` in the AstroCraft folder, without ever unpacking it to disk.
+- **Randomness.** The grain added under removed stars comes from the name of the filter, with the same
+  numbers on both sides: nothing to record in the recipe. Without the native engine, Python draws a different grain: in that
+  case, compare the levels, not the pixels.
 
-## Retirer les étoiles d'après le catalogue
+## Removing stars with the catalogue
 
-« G18 » (HNSKY, tiré de Gaia eDR3) contient toutes les étoiles jusqu'à la magnitude 18 en bleu, ou presque. `skymap.locate` part
-de la position écrite dans l'en-tête (l'échelle peut manquer), compare des triangles d'étoiles, puis ajuste région par région :
-environ 0,1 pixel d'écart sur nos cinq projets d'essai. Une seule recherche sert à tous les filtres.
+“G18” (HNSKY, derived from Gaia eDR3) contains all stars down to blue magnitude 18, or nearly all. `skymap.locate` starts
+from the position written in the header (the scale may be missing), compares triangles of stars, then adjusts region by region:
+about 0.1 pixel of error on our five test projects. A single search serves all the filters.
 
-`stars.remove_known_stars` décide ensuite. Une détection à la place d'une étoile connue part toujours. Sinon (`unlisted`) :
+`stars.remove_known_stars` then decides. A detection at the position of a known star is always removed. Otherwise (`unlisted`):
 
-- **dans une nébuleuse** (`noise_map` : matière fine), elle reste, sauf si elle est trop faible pour le catalogue, bien plus vive que
-  la matière autour, ou expliquée par des étoiles connues toutes proches ;
-- **sur le ciel calme**, une forme d'étoile suffit : il manque quelques étoiles vives au catalogue, même de magnitude 11.
+- **in a nebula** (`noise_map`: fine material), it stays, unless it is too faint for the catalogue, much brighter than
+  the material around it, or explained by known stars very close by;
+- **on calm sky**, a star shape is enough: a few bright stars are missing from the catalogue, even at magnitude 11.
 
-Le choix est un réglage de l'application (`star_method`, `catalogue.method`), pas de la recette. Sans catalogue, sans position dans
-l'en-tête ou si le ciel n'est pas reconnu, `remove_stars` (d'après la forme) prend la suite.
-`built[].stars` dit laquelle a servi.
+The choice is a setting of the application (`star_method`, `catalogue.method`), not of the recipe. Without the catalogue, without
+a position in the header, or if the sky is not recognised, `remove_stars` (from the shape) takes over.
+`built[].stars` says which one was used.
 
-## Règles à respecter
+## Rules to follow
 
-- **Cache par signature.** Le nom d'un résultat est le condensé de ses réglages et de ce dont il dépend.
-  Si vous changez un calcul, augmentez la constante `VERSION` de son module, sinon d'anciens résultats
-  resteront affichés.
-- **Tout reste linéaire et en `float32`** jusqu'à l'étape « lumière ».
-- **`measure` puis `apply`.** Une étape légère mesure sur l'aperçu et applique partout avec les mêmes
-  nombres : c'est ce qui rend l'export identique à l'aperçu.
-- **Aucune phrase dans le serveur.** Il envoie des codes (`UserError("disk_full", need=12)`) ; les textes
-  sont dans `web/locales/`.
-- **Les originaux ne sont jamais modifiés**, et une recette ne contient ni dossier ni position.
+- **Cache by signature.** The name of a result is the digest of its settings and of what it depends on.
+  If you change a calculation, increase the `VERSION` constant of its module, otherwise old results
+  will still be shown.
+- **Everything stays linear and in `float32`** until the “light” step.
+- **`measure` then `apply`.** A light step measures on the preview and applies everywhere with the same
+  numbers: this is what makes the export identical to the preview.
+- **No sentences in the server.** It sends codes (`UserError("disk_full", need=12)`); the texts
+  are in `web/locales/`.
+- **The originals are never modified**, and a recipe contains neither a folder nor a location.
 
-## Ajouter...
+## Adding...
 
-- **une langue** : copier `web/locales/en.json` sous `<code>.json`, changer `language.name`, traduire. Elle
-  apparaît d'elle-même. `tests/test_locales.py` signale les textes manquants.
-- **une palette** : une entrée dans `PALETTES` (`develop.py`), sa formule dans `Light.compose`, son nom et
-  son aide dans chaque langue.
-- **une étape légère** : une classe `measure`/`apply` dans `NODES`, sa place dans `STEPS`, ses réglages dans
+- **a language**: copy `web/locales/en.json` to `<code>.json`, change `language.name`, translate. It
+  appears by itself. `tests/test_locales.py` reports missing texts.
+- **a palette**: an entry in `PALETTES` (`develop.py`), its formula in `Light.compose`, its name and
+  its help text in each language.
+- **a light step**: a `measure`/`apply` class in `NODES`, its place in `STEPS`, its settings in
   `PARAMS`.
-- **un télescope** : une classe dérivée de `Driver` (`rig/base.py`). Les protections (Soleil, horizon,
-  méridien) sont dans `RigManager` et s'appliquent à tous.
-- **un appareil qui n'écrit pas ses FITS comme les autres** : `library.py` (type, durée) ou
-  `fitsio.bottom_up` (sens des lignes), avec un cas dans `tests/test_devices.py`.
+- **a telescope**: a class derived from `Driver` (`rig/base.py`). The protections (Sun, horizon,
+  meridian) are in `RigManager` and apply to all of them.
+- **a device that does not write its FITS files like the others**: `library.py` (type, exposure) or
+  `fitsio.bottom_up` (row order), with a case in `tests/test_devices.py`.

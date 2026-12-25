@@ -1,7 +1,5 @@
 # AstroCraft
 
-*[Version française](README.fr.md)*
-
 Astrophotography from A to Z in a single free program, made for beginners:
 **capture → sort → stack → enhance → share**.
 
@@ -98,9 +96,9 @@ The first time you use a real telescope, stay beside it and keep the stop button
 ## Contributing
 
 - [CONTRIBUTING.md](CONTRIBUTING.md): report a problem, tell us about a trial. Pull requests are not accepted yet.
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (in French): how the program is built, and how to add a
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the program is built, and how to add a
   language, a palette, a step or a telescope.
-- [docs/API.md](docs/API.md) (in French): the contract between the server and the interface.
+- [docs/API.md](docs/API.md): the contract between the server and the interface.
 - To report a problem, give the version and commit shown at the bottom of the home page (on a phone, at the bottom of
   Settings). The commit only appears in a packaged program.
 

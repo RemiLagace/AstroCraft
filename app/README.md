@@ -1,7 +1,5 @@
 # AstroCraft native interface
 
-*[Version française](README.fr.md)*
-
 Qt Quick (6.9 or later), for Linux, Windows, macOS, Android and iOS. LGPL modules only.
 
 - `src/`: the small amount of C++. `Backend` carries the contract of `docs/API.md`, in two versions: `HttpBackend` (Python
