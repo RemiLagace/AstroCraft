@@ -66,11 +66,17 @@ try {
     New-Item -ItemType Directory -Force "$app\licences\qt", "$app\licences\rust" | Out-Null
     Copy-Item "$work\install\bin\*", "$work\install\plugins", "$work\install\qml" $app -Recurse
     [IO.File]::WriteAllText("$app\qt.conf", "[Paths]`nPrefix = .`n")
-    # Outils de mise au point de Qt, et installateur des bibliothèques C++ : copiées à côté, elles suffisent
-    foreach ($name in 'vc_redist.x64.exe', 'plugins\qmltooling') {
+    # Outils de mise au point de Qt, et installateur des bibliothèques C++ : copiées à côté, elles suffisent.
+    # Dessin : Windows a déjà Direct3D 11 et son compilateur. Le reste (OpenGL de secours, compilateur de Direct3D 12)
+    # ne sert pas, et demanderait d'autres licences dans le zip.
+    foreach ($name in 'vc_redist.x64.exe', 'plugins\qmltooling', 'opengl32sw.dll', 'd3dcompiler_47.dll', 'dxcompiler.dll',
+                      'dxil.dll') {
         if (Test-Path "$app\$name") { Remove-Item "$app\$name" -Recurse -Force }
     }
     Copy-Item "$env:VCToolsRedistDir\x64\Microsoft.VC*.CRT\*.dll" $app
+    # Une autre version de Qt pourrait en apporter de nouvelles, sans leur licence
+    $unknown = Get-ChildItem "$app\*.dll" | Where-Object { $_.Name -notmatch '^(Qt6|msvcp140|vcruntime140|vccorlib140|concrt140)' }
+    if ($unknown) { throw "bibliothèques sans licence dans le zip : $($unknown.Name)" }
 
     # Licences : AstroCraft, SEP, Qt (LGPL) et chaque bibliothèque Rust
     Copy-Item LICENSE "$app\licences\AstroCraft.txt"
