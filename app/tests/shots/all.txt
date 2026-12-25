@@ -10,6 +10,16 @@ wait 300
 shot vitesse
 click Vitesse d’abord
 wait 200
+click Licences et code source
+wait 300
+shot licences
+click AGPL-3.0-or-later
+wait 300
+shot licence-texte
+key Escape
+wait 200
+key Escape
+wait 200
 click D’après le catalogue G18
 wait 300
 shot catalogue
@@ -86,3 +96,12 @@ shot trier-vide
 eval Store.go("home")
 wait 300
 shot accueil-couche
+size 400 860
+wait 300
+click Settings
+click Licences and source code
+wait 300
+shot licences-debout
+click SEP
+wait 300
+shot licence-texte-debout

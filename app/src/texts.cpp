@@ -207,3 +207,12 @@ QString Texts::clock(double msecs) const
 {
     return m_locale.toString(QDateTime::fromMSecsSinceEpoch(qint64(msecs)).time(), QLocale::ShortFormat);
 }
+
+QString Texts::license(const QString &name) const
+{
+    QFile file(QStringLiteral(":/licenses/") + name);
+    if (file.open(QIODevice::ReadOnly))
+        return QString::fromUtf8(file.readAll());
+    qWarning("missing license: %s", qPrintable(name));
+    return {};
+}

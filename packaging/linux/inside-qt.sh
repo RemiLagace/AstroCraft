@@ -58,6 +58,7 @@ for name in libxcb-cursor libxcb-glx libxcb-icccm libxcb-image libxcb-keysyms li
     libxcb-shape libxcb-shm libxcb-sync libxcb-util libxcb-xfixes libxcb-xkb libxkbcommon libxkbcommon-x11 libwayland-cursor \
     libwayland-egl libbrotlicommon libbrotlidec libzstd; do
     cp -L /usr/lib64/$name.so.[0-9] $app/usr/lib/
+    rpm -qf --qf '%{NAME}\n' /usr/lib64/$name.so.[0-9] >>/tmp/packages
 done
 # Celle-ci va avec le pilote graphique : la nôtre ne sert que si le système n'en a pas (voir AppRun)
 mkdir -p $app/usr/fallback
@@ -69,12 +70,19 @@ missing=$(find $app/usr -type f \( -name '*.so*' -o -name astrocraft \) ! -name 
     sort -u | while read -r name; do [ -e "$app/usr/lib/$name" ] || echo "$name"; done | grep -Ev "^($usual)\.so" || true)
 [ -z "$missing" ] || { echo "bibliothèques oubliées : $missing" >&2; exit 1; }
 
-# Licences : AstroCraft, Qt (LGPL) et chaque bibliothèque Rust
+# Licences : AstroCraft, Qt (LGPL), chaque bibliothèque Rust et celles prises au système
 licences=$app/usr/share/licenses/astrocraft
 mkdir -p $licences/rust
 cp LICENSE $licences/AstroCraft.txt
 cp native/sep/LGPL_LICENSE.txt $licences/SEP.txt
-mkdir -p $licences/qt
+mkdir -p $licences/qt $licences/system
+cp packaging/linux/libxcb-LICENSE.txt $licences/system/ # absente du paquet d'AlmaLinux
+for name in $(sort -u /tmp/packages); do
+    case $name in
+        libxcb | xcb-util-keysyms | libxkbcommon-x11) ;; # mêmes auteurs que libxcb, xcb-util et libxkbcommon
+        *) cp -r "/usr/share/licenses/$name" $licences/system/ ;;
+    esac
+done
 cp /qt/sbom/qtbase* /qt/sbom/qtdeclarative* /qt/sbom/qtsvg* /qt/sbom/qtwayland* $licences/qt/ 2>/dev/null || true
 cd rust
 cargo metadata --format-version 1 --offline --filter-platform x86_64-unknown-linux-gnu | /opt/python/cp312-cp312/bin/python -c '

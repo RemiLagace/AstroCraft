@@ -35,6 +35,8 @@ public:
     /// Secondes Unix, ou texte ISO (en temps universel s'il ne dit rien).
     Q_INVOKABLE QString date(const QVariant &value, bool withTime = true) const;
     Q_INVOKABLE QString clock(double msecs) const;
+    /// Fichier de app/licenses/ gardé dans le programme : la liste, ou un texte de licence.
+    Q_INVOKABLE QString license(const QString &name) const;
 
 signals:
     void languageChanged();

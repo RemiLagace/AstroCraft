@@ -9,6 +9,8 @@ Qt Quick (6.9 ou plus), pour Linux, Windows, macOS, Android et iOS. Modules LGPL
 - `qml/shell/` : fenêtre, barres, réglages. Puis un dossier par écran : `home`, `capture`, `archives`, `gallery`, `sort`,
   `stack`, `develop`, `share`.
 - `formats/formats.json` : unités, dates et pluriels par langue. Les textes viennent de `astrocraft/web/locales`.
+- `licenses/` : licences montrées dans les Réglages, rassemblées par `packaging/notices.py`. Le relancer quand `rust/Cargo.lock` ou
+  la version de Qt change.
 - `android/` : manifeste, icône, et `Album.java`, qui copie les images exportées dans la Galerie.
 - `tests/` : logique, fils de calcul, et `shots`, qui rejoue un scénario et prend des captures d'écran.
 

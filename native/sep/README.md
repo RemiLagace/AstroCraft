@@ -1,7 +1,7 @@
 # SEP 1.4.1 (extrait)
 
 Détection des sources, tirée de [SEP](https://github.com/sep-developers/sep), lui-même
-tiré de SExtractor (Emmanuel Bertin). Licence LGPL 3 ou ultérieure, voir `LGPL_LICENSE.txt`.
+tiré de SExtractor (Emmanuel Bertin). Licence LGPL 3 ou ultérieure, voir `LGPL_LICENSE.txt`, suivi de la GPL 3 sur laquelle elle s'appuie.
 
 Trois modifications (décembre 2026). Dans `extract.c`, `clean` saute par groupes les objets trop éloignés pour se gêner : même
 résultat, bien plus vite dans la Voie lactée. Toujours là, `addobjroomy` agrandit la liste finale en doublant sa place, et non

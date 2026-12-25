@@ -2,7 +2,7 @@
 name = "astrocraft-native"
 version = "0.1.0"
 description = "Boucles de calcul d'AstroCraft"
-license = "GPL-3.0-or-later"
+license = "AGPL-3.0-or-later"
 requires-python = ">=3.11"
 
 [build-system]

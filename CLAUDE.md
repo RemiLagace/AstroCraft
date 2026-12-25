@@ -59,7 +59,8 @@ Python reste la référence : un calcul ou une route changés d'un côté le son
 - **Rien n'est refait pour rien** : changer un réglage ne recalcule que ce qui en dépend.
 - **L'utilisateur garde la main** : une correction automatique (pixels, traces, nuages) se montre sur la
   photo et peut être refusée.
-- Licence GPL-3.0 ou ultérieure : n'ajouter que des dépendances et du code compatibles.
+- Licence AGPL-3.0 ou ultérieure : n'ajouter que des dépendances et du code compatibles (pas de GPL-2.0 seule). Une dépendance
+  Rust ou une version de Qt changée : relancer `python packaging/notices.py`, qui refait l'écran des licences.
 
 ## Règles
 

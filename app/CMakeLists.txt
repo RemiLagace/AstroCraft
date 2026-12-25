@@ -66,6 +66,13 @@ file(GLOB LOCALES CONFIGURE_DEPENDS ${WEB}/locales/*.json)
 qt_add_resources(astrocraftui locales PREFIX / BASE ${WEB} FILES ${LOCALES} ${WEB}/icon.svg)
 qt_add_resources(astrocraftui formats PREFIX / BASE formats FILES formats/formats.json)
 
+# Licences montrées dans les Réglages. Rassemblées par packaging/notices.py, sauf deux qui sont ailleurs dans le dépôt
+set(ROOT ${CMAKE_CURRENT_SOURCE_DIR}/..)
+file(GLOB LICENSES CONFIGURE_DEPENDS licenses/texts/*.txt)
+qt_add_resources(astrocraftui licenses PREFIX / BASE . FILES licenses/list.json ${LICENSES})
+qt_add_resources(astrocraftui license_ours PREFIX /licenses/texts BASE ${ROOT} FILES ${ROOT}/LICENSE)
+qt_add_resources(astrocraftui license_lgpl PREFIX /licenses/texts BASE ${ROOT}/native/sep FILES ${ROOT}/native/sep/LGPL_LICENSE.txt)
+
 # ---------------------------------------------------------------- moteur
 
 include(cmake/Engine.cmake)

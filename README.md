@@ -141,7 +141,10 @@ uv run ruff check .
 
 ## Licence
 
-[GPL-3.0 ou ultérieure](LICENSE).
+[AGPL-3.0 ou ultérieure](LICENSE) : vous pouvez utiliser, partager et modifier AstroCraft. Qui le distribue,
+ou en offre une version modifiée comme service en ligne, doit en donner le code source sous la même licence.
+
+L'application native montre, dans ses Réglages, sa licence et celles des logiciels qu'elle contient.
 
 Le catalogue d'étoiles G18 n'est pas fourni avec AstroCraft : il est téléchargé à votre demande. Préparé par HNSKY, il vient des données de
 Gaia (ESA/Gaia/DPAC), sous licence [CC BY-NC 3.0 IGO](https://www.cosmos.esa.int/web/gaia-users/license) : pas d'usage commercial.

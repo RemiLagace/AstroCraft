@@ -69,7 +69,13 @@ AppDialog {
             }
         }
         // Aussi au bas de l'accueil, mais sur un téléphone la liste des projets la repousse loin
-        Txt { text: Store.version; kind: Txt.Small; Layout.fillWidth: true }
+        ColumnLayout {
+            spacing: 4
+            Layout.fillWidth: true
+            Txt { text: Store.version; kind: Txt.Small; Layout.fillWidth: true }
+            LinkBtn { text: Tr.t("licenses.open"); onClicked: Ui.open(licenses) }
+        }
     }
     Component { id: rename; RenameDialog { } }
+    Component { id: licenses; LicensesDialog { } }
 }
