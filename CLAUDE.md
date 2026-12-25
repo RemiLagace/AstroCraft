@@ -39,7 +39,7 @@ ASTROCRAFT_HOME=$PWD/.devdata uv run astrocraft --port 8655 --no-browser
 ## Version native (Qt et Rust)
 
 `app/` (Qt Quick) et `rust/` remplacent le navigateur et Python : voir [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) et
-[app/README.md](app/README.md). **Le téléphone doit pouvoir tout faire seul**, sans ordinateur ni Internet.
+[app/README.fr.md](app/README.fr.md). **Le téléphone doit pouvoir tout faire seul**, sans ordinateur ni Internet.
 Les calculs de Python restent la référence : un calcul ou une route changés d'un côté le sont de l'autre, avec le même numéro de version, et
 `tests/test_rust*.py` les comparent. Outils (Qt, SDK Android, Rust, émulateur `s9`) : `~/.local/share/astrocraft-dev`.
 
@@ -125,7 +125,7 @@ Une session par ordinateur (Linux, Windows, macOS), sans GitHub Actions.
 
 - Un correctif vient avec un test qui échoue sur l'ancien code.
 - Les tests fabriquent leurs photos (`tests/synth.py`). Ils ne remplacent pas un essai sur de vrais FITS.
-- Un changement d'interface se regarde dans l'application (captures : `tests/shots`, voir [app/README.md](app/README.md)), en français et
+- Un changement d'interface se regarde dans l'application (captures : `tests/shots`, voir [app/README.fr.md](app/README.fr.md)), en français et
   en anglais, en grand et en format téléphone, sans avertissement.
 - Windows : tests et exécutable essayés sur une seule machine virtuelle, avec de vraies photos mono.
 - macOS : tests et app essayés sur un seul Mac Apple Silicon, avec de vraies photos mono.

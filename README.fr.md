@@ -28,7 +28,7 @@ piloter, ou le télescope simulé pour essayer sans matériel.
 Le téléphone fait tout lui-même, dehors, sans ordinateur ni Internet : trier, empiler, embellir, exporter.
 
 `sh packaging/android/build.sh` fabrique `dist/AstroCraft-…-android-arm64_v8a.apk`, pour Android 9 ou plus récent. Les
-outils nécessaires sont dans [app/README.md](app/README.md). Copiez ce fichier sur le téléphone, ouvrez-le et permettez
+outils nécessaires sont dans [app/README.fr.md](app/README.fr.md). Copiez ce fichier sur le téléphone, ouvrez-le et permettez
 l'installation.
 
 - **Vos images** : les JPEG et PNG exportés vont dans la Galerie, album « AstroCraft » (Android 10 ou plus récent). Pour un
@@ -41,14 +41,14 @@ l'installation.
 ### Sur un ordinateur Linux
 
 `sh packaging/linux/build-qt.sh` fabrique `dist/AstroCraft-qt-….AppImage`, un seul fichier pour Linux 64 bits (x86) : Ubuntu
-22.04, Debian 12, Fedora 35 ou plus récents. Il faut podman ou docker, et Qt ([app/README.md](app/README.md)). Le fichier
+22.04, Debian 12, Fedora 35 ou plus récents. Il faut podman ou docker, et Qt ([app/README.fr.md](app/README.fr.md)). Le fichier
 s'ouvre d'un double-clic ; au besoin, permettez d'abord son exécution dans ses propriétés. Vos projets sont dans le dossier
 `AstroCraft` de votre dossier personnel.
 
 ### Sur un ordinateur Windows
 
 `powershell -ExecutionPolicy Bypass -File packaging\windows\build-qt.ps1` fabrique `dist\AstroCraft-qt-…-windows-x86_64.zip`, pour
-Windows 64 bits (x86). Les outils nécessaires sont dans [app/README.md](app/README.md). Extrayez tout le fichier zip, puis ouvrez
+Windows 64 bits (x86). Les outils nécessaires sont dans [app/README.fr.md](app/README.fr.md). Extrayez tout le fichier zip, puis ouvrez
 `astrocraft.exe` dans le dossier `AstroCraft` : il n'y a rien d'autre à installer. Le programme n'est pas signé : Windows peut
 afficher un avertissement au premier lancement. Vos projets sont dans le dossier `AstroCraft` de votre dossier personnel.
 

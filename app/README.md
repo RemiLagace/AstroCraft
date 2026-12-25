@@ -1,57 +1,60 @@
-# Interface native d'AstroCraft
+# AstroCraft native interface
 
-Qt Quick (6.9 ou plus), pour Linux, Windows, macOS, Android et iOS. Modules LGPL seulement.
+*[Version française](README.fr.md)*
 
-- `src/` : le peu de C++. `Backend` porte le contrat de `docs/API.md`, avec deux versions : `HttpBackend` (serveur
-  Python) et `EngineBackend` (moteur Rust dans le même processus, `rust/bridge`). `Courier` fait les calculs hors du
-  fil de l'interface : une fonction JavaScript ne doit jamais quitter ce fil.
-- `qml/base/` : composants (boutons, textes, dialogues, image à zoom). `qml/logic/` : état et règles, sans dessin.
-- `qml/shell/` : fenêtre, barres, réglages. Puis un dossier par écran : `home`, `capture`, `archives`, `gallery`, `sort`,
+Qt Quick (6.9 or later), for Linux, Windows, macOS, Android and iOS. LGPL modules only.
+
+- `src/`: the small amount of C++. `Backend` carries the contract of `docs/API.md`, in two versions: `HttpBackend` (Python
+  server) and `EngineBackend` (Rust engine in the same process, `rust/bridge`). `Courier` runs the calculations outside the
+  interface thread: a JavaScript function must never leave that thread.
+- `qml/base/`: components (buttons, texts, dialogs, zoomable image). `qml/logic/`: state and rules, no drawing.
+- `qml/shell/`: window, bars, settings. Then one folder per screen: `home`, `capture`, `archives`, `gallery`, `sort`,
   `stack`, `develop`, `share`.
-- `formats/formats.json` : unités, dates et pluriels par langue. Les textes viennent de `astrocraft/web/locales`.
-- `licenses/` : licences montrées dans les Réglages, rassemblées par `packaging/notices.py`. Le relancer quand `rust/Cargo.lock` ou
-  la version de Qt change.
-- `android/` : manifeste, icône, et `Album.java`, qui copie les images exportées dans la Galerie.
-- `tests/` : logique, fils de calcul, et `shots`, qui rejoue un scénario et prend des captures d'écran.
+- `formats/formats.json`: units, dates and plurals for each language. The texts come from `astrocraft/web/locales`.
+- `licenses/`: licences shown in the Settings, gathered by `packaging/notices.py`. Run it again when `rust/Cargo.lock` or the
+  Qt version changes.
+- `android/`: manifest, icon, and `Album.java`, which copies exported images to the Gallery.
+- `tests/`: logic, calculation threads, and `shots`, which replays a scenario and takes screenshots.
 
-Trois mises en page (`qml/base/Theme.qml`) : ordinateur ; téléphone debout, étapes en bas ; téléphone couché, étapes
-à gauche.
+Three layouts (`qml/base/Theme.qml`): computer; phone held upright, steps at the bottom; phone on its side, steps on the
+left.
 
-## Fabriquer un fichier à installer
+## Making a file to install
 
-`packaging/linux/build-qt.sh` (AppImage), `packaging/windows/build-qt.ps1` (zip) et `packaging/android/build.sh` (APK) cherchent
-leurs outils dans `$ASTROCRAFT_DEV`, `~/.local/share/astrocraft-dev` sinon :
+`packaging/linux/build-qt.sh` (AppImage), `packaging/windows/build-qt.ps1` (zip) and `packaging/android/build.sh` (APK) look for
+their tools in `$ASTROCRAFT_DEV`, or in `~/.local/share/astrocraft-dev` if it is not set:
 
-- `qt/6.…/gcc_64`, sous Windows `qt/6.…/msvc2022_64`, et pour Android `qt/6.…/android_arm64_v8a` : Qt ;
-- pour Android, `sdk/` (SDK, avec `build-tools` et `ndk`), `jdk21/`, `rustup/` et `cargo/` (Rust, cible `aarch64-linux-android`).
+- `qt/6.…/gcc_64`, on Windows `qt/6.…/msvc2022_64`, and for Android `qt/6.…/android_arm64_v8a`: Qt;
+- for Android, `sdk/` (SDK, with `build-tools` and `ndk`), `jdk21/`, `rustup/` and `cargo/` (Rust, target `aarch64-linux-android`).
 
-Sous Windows, il faut aussi [Rust](https://rustup.rs) et les
-[Build Tools de Visual Studio](https://visualstudio.microsoft.com/fr/downloads/) avec « Développement Desktop en C++ », qui
-contiennent CMake et Ninja.
+On Windows, you also need [Rust](https://rustup.rs) and the
+[Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/) with “Desktop development with C++”, which include
+CMake and Ninja.
 
-L'APK est signé avec une clé d'essai, `android/essai.keystore` : la garder, sinon il faut désinstaller, et perdre ses projets.
+The APK is signed with a test key, `android/essai.keystore`: keep it, otherwise you will have to uninstall the app, and lose
+your projects.
 
-## Construire pour développer
+## Building for development
 
 ```
 qt-cmake -S app -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
 ninja -C build && ctest --test-dir build --output-on-failure
 ninja -C build all_qmllint
-ASTROCRAFT_URL=http://127.0.0.1:8655 build/astrocraft     # avec le serveur Python
+ASTROCRAFT_URL=http://127.0.0.1:8655 build/astrocraft     # with the Python server
 ```
 
-Avec le moteur Rust, sans serveur : `-DASTROCRAFT_ENGINE=ON` (il faut `cargo`). `ASTROCRAFT_URL` doit rester vide.
-`-DASTROCRAFT_ENGINE_FAKE=ON` en plus : petit moteur factice, pour essayer un nouveau système.
-`-DASTROCRAFT_SANITIZE=address` vérifie la mémoire pendant les tests.
+With the Rust engine, without a server: `-DASTROCRAFT_ENGINE=ON` (`cargo` is needed). `ASTROCRAFT_URL` must stay empty.
+Adding `-DASTROCRAFT_ENGINE_FAKE=ON`: small fake engine, to try a new system.
+`-DASTROCRAFT_SANITIZE=address` checks memory during the tests.
 
-Android : le même `qt-cmake`, celui du kit `android_…`, avec `-DQT_HOST_PATH=…/gcc_64`, `JAVA_HOME`,
-`ANDROID_SDK_ROOT` et `ANDROID_NDK_ROOT`, puis la cible `apk`. Gradle est téléchargé la première fois.
+Android: the same `qt-cmake`, the one from the `android_…` kit, with `-DQT_HOST_PATH=…/gcc_64`, `JAVA_HOME`,
+`ANDROID_SDK_ROOT` and `ANDROID_NDK_ROOT`, then the `apk` target. Gradle is downloaded the first time.
 
-## Captures d'écran
+## Screenshots
 
 ```
-QT_QPA_PLATFORM=offscreen ASTROCRAFT_URL=http://127.0.0.1:8655 build/tests/shots app/tests/shots/all.txt dossier
+QT_QPA_PLATFORM=offscreen ASTROCRAFT_URL=http://127.0.0.1:8655 build/tests/shots app/tests/shots/all.txt folder
 ```
 
-Ce scénario attend les textes du moteur factice ; les commandes sont en tête de `tests/shots/main.cpp`. L'outil
-refuse tout télescope autre que le simulateur.
+This scenario expects the texts of the fake engine; the commands are listed at the top of `tests/shots/main.cpp`. The tool
+refuses any telescope other than the simulator.
