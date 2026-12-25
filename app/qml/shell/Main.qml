@@ -20,6 +20,10 @@ ApplicationWindow {
     visible: true
     visibility: mobile ? Window.AutomaticVisibility : Local.maximized ? Window.Maximized : Window.Windowed
     flags: Qt.Window | (mobile && Device.behindBars ? Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint : 0)
+    topPadding: 0 // Qt y met déjà la place des barres du système, que chaque partie réserve elle-même
+    bottomPadding: 0
+    leftPadding: 0
+    rightPadding: 0
     color: Theme.bg
     title: [Store.step === "home" ? "" : Tr.t("nav." + Store.step), Store.project?.name ?? "", Application.name].filter(Boolean).join(" · ")
 
@@ -123,6 +127,7 @@ ApplicationWindow {
         StepBar {
             visible: Theme.rail
             rail: true
+            safeBottom: window.SafeArea.margins.bottom
             Layout.fillHeight: true
             Layout.topMargin: window.SafeArea.margins.top
         }
@@ -157,7 +162,12 @@ ApplicationWindow {
 
     Rectangle { // en paysage, sans barre du haut, la tâche en cours reste visible
         visible: Theme.rail && chip.wanted
-        anchors { right: parent.right; top: parent.top; margins: 8 }
+        anchors {
+            right: parent.right
+            top: parent.top
+            rightMargin: 8 + window.SafeArea.margins.right
+            topMargin: 8 + window.SafeArea.margins.top
+        }
         width: chip.implicitWidth + 12
         height: chip.implicitHeight
         radius: Theme.radius
