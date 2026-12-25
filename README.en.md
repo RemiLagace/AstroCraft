@@ -124,6 +124,7 @@ The first time you use a real telescope, stay beside it and keep the stop button
 
 ## Contributing
 
+- [CONTRIBUTING.en.md](CONTRIBUTING.en.md): report a problem, tell us about a trial. Pull requests are not accepted yet.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (in French): how the program is built, and how to add a
   language, a palette, a step or a telescope.
 - [docs/API.md](docs/API.md) (in French): the contract between the server and the interface.
