@@ -42,7 +42,7 @@ Answer text(const QJsonValue &value)
 {
     if (value.isArray())
         return { .data = QJsonDocument(value.toArray()).toJson(QJsonDocument::Compact) };
-    return { .data = value.isNull() ? "null" : QJsonDocument(value.toObject()).toJson(QJsonDocument::Compact) };
+    return { .data = value.isNull() ? QByteArray("null") : QJsonDocument(value.toObject()).toJson(QJsonDocument::Compact) };
 }
 
 Answer failure(int status, const QString &code)

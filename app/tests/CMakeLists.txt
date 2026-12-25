@@ -11,6 +11,10 @@ else()
 endif()
 
 set(settings "QT_QPA_PLATFORM=offscreen;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/config;XDG_CACHE_HOME=${CMAKE_CURRENT_BINARY_DIR}/cache;ASTROCRAFT_HOME=${CMAKE_CURRENT_BINARY_DIR}/home;ASTROCRAFT_URL=")
+if(WIN32) # sans fenêtre, Qt ne cherche pas les polices de Windows : le texte devient des carrés
+    file(TO_CMAKE_PATH "$ENV{SystemRoot}/Fonts" fonts)
+    string(APPEND settings ";QT_QPA_FONTDIR=${fonts}")
+endif()
 
 qt_add_executable(tst_logic tst_logic.cpp)
 target_link_libraries(tst_logic PRIVATE ${fake} astrocraftuiplugin Qt6::QuickTest)

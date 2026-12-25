@@ -61,7 +61,7 @@ add_dependencies(rustengine cargo_engine)
 
 # Bibliothèques du système dont la bibliothèque standard de Rust a besoin
 if(WIN32)
-    target_link_libraries(rustengine INTERFACE ws2_32 userenv ntdll bcrypt advapi32 crypt32 secur32 ncrypt)
+    target_link_libraries(rustengine INTERFACE ws2_32 userenv ntdll bcrypt advapi32 crypt32 secur32 ncrypt synchronization)
 elseif(APPLE)
     target_link_libraries(rustengine INTERFACE "-framework Security" "-framework CoreFoundation" "-framework SystemConfiguration")
 elseif(ANDROID)
