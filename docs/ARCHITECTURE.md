@@ -55,7 +55,8 @@ app/ (Qt Quick) ─► rust/bridge ─► core, develop, archives, rig ─► na
 - **Même réponse des deux côtés.** `tests/test_rust.py` envoie les mêmes demandes au serveur Python et au moteur
   Rust, et compare les champs, les piles et les images. Une route ajoutée s'y ajoute aussi.
 - **Mémoire bornée.** Un calcul lourd demande à `memory::workers` combien en mener à la fois. `ASTROCRAFT_MEMORY_MB`
-  fixe la limite, pour essayer sur un ordinateur ce que fera un téléphone.
+  fixe la limite, pour essayer sur un ordinateur ce que fera un téléphone. La mémoire règle le nombre de calculs menés
+  ensemble, jamais leur découpage : la hauteur des bandes de l'empilement change un peu l'image.
 - **Cache à part.** Les signatures de Rust diffèrent de celles de Python : les deux peuvent ouvrir le même projet, mais
   chacun refait ses piles. Les recettes, elles, passent de l'un à l'autre.
 - **Ouverture d'« Embellir ».** Tirer l'aperçu des piles en pleine taille prend des secondes sur un téléphone. `Developer::reduced`

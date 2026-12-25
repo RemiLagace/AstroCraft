@@ -21,7 +21,7 @@ from .fitsio import FitsImage
 from .jobs import Job
 
 ORDER = ["Ha", "L", "RGB", "G", "R", "B", "OIII", "SII", "Mono"]  # choix de la référence
-VERSION = 11  # à augmenter si le résultat du calcul change : invalide le cache
+VERSION = 12  # à augmenter si le résultat du calcul change : invalide le cache
 ANALYSIS = 10  # idem, quand la mesure de chaque pose change
 REJECTION = {"soft": (4.5, 4.0), "normal": (3.5, 3.0), "strong": (3.0, 2.4)}
 GRID = (12, 16)  # mesures du fond de ciel par pose
@@ -501,7 +501,8 @@ def integrate(frames: list[Frame], reference: Frame, job: Job, report, limits):
     floor = 0.8 * np.median(noise, axis=0)
     out = np.zeros((channels, height, width), np.float32)
     used = np.zeros((channels, height, width), np.uint16)
-    # Assez de lignes pour être rapide, assez peu pour que chaque fil tienne en mémoire
+    # Assez de lignes pour être rapide, assez peu pour que chaque fil tienne en mémoire. Leur nombre
+    # change un peu l'image : le même qu'en Rust, jamais d'après la mémoire libre.
     rows = int(np.clip(2**27 / (4 * width * channels * len(frames)), 32, 512))
     each = rows * width * channels * len(frames) * 4 * 4
     strips = range(0, height, rows)

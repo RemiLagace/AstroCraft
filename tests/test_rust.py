@@ -223,6 +223,25 @@ def test_memes_piles(pair):
         assert np.median(gap) < 0.1 * noise and np.percentile(gap, 99) < noise, a["filter"]
 
 
+def test_meme_image_avec_peu_de_memoire(pair, photos, monkeypatch):
+    """La mémoire libre change d'un moment à l'autre sur un téléphone : l'image, jamais."""
+    (_, engine), root = pair
+    images = []
+    for mega in ("4000", "1"):
+        monkeypatch.setenv("ASTROCRAFT_MEMORY_MB", mega)
+        name = value(engine.ask("POST", "projects", {"name": f"memoire {mega}"}))["id"]
+        value(engine.ask("POST", f"projects/{name}/folders", {"path": str(photos)}))
+        wait(engine)
+        value(engine.ask("POST", f"projects/{name}/build"))
+        wait(engine)
+        folder = root / "rust/projets" / name
+        built = json.loads((folder / "project.json").read_text("utf-8"))["built"]
+        images.append({(b["filter"], kind): (folder / "cache" / b[kind]).read_bytes()
+                       for b in built for kind in ("stack", "full", "starless")})
+    assert images[0].keys() == images[1].keys() and len(images[0]) == 6
+    assert [k for k in images[0] if images[0][k] != images[1][k]] == []
+
+
 @pytest.fixture
 def sky(pair, tmp_path):
     """Un projet dont le ciel est connu, avec le catalogue des deux côtés, le temps d'un test."""

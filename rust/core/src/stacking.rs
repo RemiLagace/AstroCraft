@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex};
 const ORDER: [&str; 9] = ["Ha", "L", "RGB", "G", "R", "B", "OIII", "SII", "Mono"];
 /// À augmenter si le résultat du calcul change : invalide le cache. Le même numéro qu'en Python tant
 /// que les deux donnent la même image : une recette passe alors de l'une à l'autre.
-pub const VERSION: i64 = 11;
+pub const VERSION: i64 = 12;
 /// Idem, quand la mesure de chaque pose change.
 pub const ANALYSIS: i64 = 10;
 const GRID: (usize, usize) = (12, 16); // mesures du fond de ciel par pose : lignes, colonnes
@@ -441,9 +441,10 @@ fn integrate(frames: &[Frame], width: usize, height: usize, job: &Job, report: &
     let floors: Vec<f32> = noise.iter().map(|n| (0.8 * median64(n)) as f32).collect();
     let mut out: Vec<Plane> = (0..channels).map(|_| Plane::new(width, height)).collect();
     let mut used = Plane::<u16>::new(width, height);
-    // Assez de lignes pour être rapide, assez peu pour que chaque fil tienne en mémoire
+    // Assez de lignes pour être rapide, assez peu pour que chaque fil tienne en mémoire. Leur nombre change un peu
+    // l'image (bords des bandes, arrondis) : le même qu'en Python, il ne dépend jamais de la mémoire libre ni des cœurs.
     let line = (width * channels * (frames.len() * 4 + 8)) as u64;
-    let rows = ((memory::budget() / memory::cores() as u64 / line) as usize).clamp(24, 512);
+    let rows = ((1 << 27) / (4 * width * channels * frames.len())).clamp(32, 512);
     let threads = memory::workers(line * rows as u64);
     let opened: Vec<Open> = frames.iter().map(Frame::open).collect::<Result<_>>()?;
 
