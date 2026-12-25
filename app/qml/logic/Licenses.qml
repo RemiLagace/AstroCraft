@@ -6,11 +6,22 @@ QtObject {
     /// [{name, version, license, url, notice, texts}] ; AstroCraft est le premier.
     function list() { return JSON.parse(Texts.license("list.json")) }
 
-    /// Paragraphes d'une licence. Les lignes coupées à 80 lettres sont recollées : sur un téléphone, elles
-    /// se couperaient deux fois. Une ligne en retrait (titre, liste) ou un autre droit d'auteur reste à part.
+    /// Paragraphes d'une licence. Une ligne coupée à 80 lettres est recollée à la précédente : sur un
+    /// téléphone, elle se couperait deux fois. Un titre centré, une puce ou un droit d'auteur reste à part.
     function paragraphs(text) {
-        return text.split(/\n\s*\n/).filter(p => p.trim()).map(p =>
-            p.replace(/\n(?=\S)(?!copyright|\*|-|\d+\.)/gi, " ").replace(/^\n+|\s+$/g, "").replace(/^ {1,3}(?=\S)/gm, ""))
+        const apart = /^\s*(copyright|[*-]|\(?\w{1,3}[.)] )|^ {13}/i
+        return text.split(/\n\s*\n/).filter(p => p.trim()).map(p => {
+            const out = []
+            let last = ""
+            for (const line of p.split("\n").filter(l => l.trim())) {
+                if (last.length > 40 && !/^\s*copyright/i.test(last) && !apart.test(line))
+                    out.push(out.pop() + " " + line.trim())
+                else
+                    out.push(line.replace(/\s+$/, "").replace(/^ {1,12}(?=\S)/, ""))
+                last = line
+            }
+            return out.join("\n")
+        })
     }
 
     /// Tout ce qu'il faut lire pour un logiciel, dans l'ordre.

@@ -25,8 +25,13 @@ TestCase {
                 verify(Texts.license("texts/" + name).length > 0, item.name + " : " + name)
     }
     function test_lignes_recollees() {
-        const all = Licenses.paragraphs("   TITRE\n\nune phrase\ncoupée\n\nCopyright A\nCopyright B\n  1. retrait\n\n\n")
-        compare(all, ["TITRE", "une phrase coupée", "Copyright A\nCopyright B\n1. retrait"])
+        const centered = " ".repeat(20) + "TITRE"
+        const all = Licenses.paragraphs(centered + "\n\nune phrase assez longue pour avoir été coupée\nen deux\n\n"
+            + "   a) une phrase en retrait, elle aussi coupée\n   en deux\n   b) la suivante\n\n"
+            + "Copyright 2001-2006 les auteurs de ce logiciel\nCopyright B\n\n\n")
+        compare(all, [centered, "une phrase assez longue pour avoir été coupée en deux",
+                      "a) une phrase en retrait, elle aussi coupée en deux\nb) la suivante",
+                      "Copyright 2001-2006 les auteurs de ce logiciel\nCopyright B"])
     }
     function test_la_liste_ouvre_le_texte() {
         Ui.root = test
