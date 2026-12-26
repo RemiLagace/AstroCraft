@@ -41,22 +41,14 @@ ColumnLayout {
             }
         }
     }
-    ColumnLayout {
+    ViewSwitch {
         visible: Dev.hasGlow
-        spacing: 4
+        text: Tr.t("develop.glow")
+        help: Tr.t("develop.glow.help")
+        on: Dev.glow
         Layout.fillWidth: true
         Layout.topMargin: 10
-
-        RowLayout {
-            Layout.fillWidth: true
-            Txt { text: Tr.t("develop.glow"); kind: Txt.Strong; Layout.fillWidth: true }
-            Toggle {
-                text: Tr.t("develop.glow")
-                on: Dev.glow
-                onFlipped: Dev.lookGlow(!Dev.glow)
-            }
-        }
-        Txt { text: Tr.t("develop.glow.help"); kind: Txt.Small; Layout.fillWidth: true }
+        onFlipped: Dev.lookGlow(!Dev.glow)
     }
     ColumnLayout {
         visible: Dev.circling

@@ -15,6 +15,7 @@ QtObject {
     property string node: "light"
     property string view: "" // étape dont on regarde le résultat ; vide : image finale
     property bool glow: false // regarder la lueur enlevée plutôt que l'image
+    property bool mask: false // regarder le masque des étoiles plutôt que l'image
     property var auto_: null // fond « auto » : doute, puis cercle à proposer ; gardé pour « sur mesure »
     property var states: ({})
     property int ms: -1
@@ -35,7 +36,7 @@ QtObject {
     readonly property bool cropping: node === "crop"
     // La lueur se regarde depuis l'étape « Fond du ciel », si celle-ci enlève quelque chose
     readonly property bool hasGlow: node === "gradient" && Recipe.value.gradient > 0 && !Recipe.isOff("gradient")
-    readonly property string seen: glow && hasGlow ? "glow" : view
+    readonly property string seen: glow && hasGlow ? "glow" : mask && node === "starless" ? "mask" : view
     readonly property int customSky: 4
     readonly property int autoSky: 5
     readonly property bool doubtful: hasGlow && Recipe.value.gradient === autoSky && auto_ !== null && auto_[0] !== 0
@@ -78,6 +79,7 @@ QtObject {
             node = compact ? "styles" : "light"
             view = ""
             glow = false
+            mask = false
             auto_ = null
             states = {}
             ms = -1
@@ -112,16 +114,23 @@ QtObject {
         node = id
         if (id !== "gradient")
             glow = false
+        if (id !== "starless")
+            mask = false
         if (was !== [cropping, seen].join())
             refresh()
     }
     function look(step) {
         view = seen === step ? "" : step
         glow = false
+        mask = false
         refresh()
     }
     function lookGlow(on) {
         glow = on
+        refresh()
+    }
+    function lookMask(on) {
+        mask = on
         refresh()
     }
 
@@ -261,7 +270,7 @@ QtObject {
         }
         return Tr.num(r[id] ?? 0)
     }
-    function later(id) { return seen !== "" && chain.indexOf(id) > chain.indexOf(seen === "glow" ? "gradient" : seen) }
+    function later(id) { return seen !== "" && chain.indexOf(id) > chain.indexOf({ glow: "gradient", mask: "starless" }[seen] ?? seen) }
 
     // ----------------------------------------------------------- cercles
 

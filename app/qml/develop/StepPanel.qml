@@ -46,6 +46,14 @@ ColumnLayout {
                 }))
                 Layout.fillWidth: true
             }
+            ViewSwitch {
+                visible: panel.node === "starless"
+                text: Tr.t("develop.mask")
+                help: Tr.t("develop.mask.help")
+                on: Dev.mask
+                Layout.fillWidth: true
+                onFlipped: Dev.lookMask(!Dev.mask)
+            }
             Btn {
                 readonly property string where: panel.node === "photos" ? "sort" : "stack"
                 text: Tr.t(where === "sort" ? "develop.gosort" : "develop.gostack2")

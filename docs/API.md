@@ -162,6 +162,8 @@ Steps, in order: `crop, gradient, palette, light, denoise, detail, colour, tone,
   `crop_*` at 0 and draw the frame on top.
 - `view` also accepts the heavy steps: `stack` (raw stack), `optics`, `starless`, in the preview
   as well as in the magnifier (optical sharpening is only clearly visible there).
+- `view: "mask"`: what was removed with the stars, in at least one filter of the palette. Black = untouched, grey = area filled in
+  around a star, white = its light. Read by comparing the `optics` and `starless` stacks: nothing to stack again.
 - `POST /api/projects/{id}/steps {recipe, width?}` → `[{id, image}]`: a thumbnail of the image after
   each step (`stack, optics, starless, crop, ... stars`), as `data:image/jpeg;base64`.
 - The recipe is saved with `PATCH` (`recipe`); the interface does it when the user stops moving things.

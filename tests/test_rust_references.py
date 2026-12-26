@@ -78,8 +78,10 @@ def same(name: str, found: dict, version=None) -> None:
     found = json.loads(json.dumps(steady(found)))
     kept = KEPT.get(name, {})
     if RECORD:
-        unchanged = kept and kept["version"] == version and kept["results"] != found
-        assert version is None or not unchanged, f"{name} : augmenter d'abord la version du calcul"
+        # Un nouveau cas s'ajoute librement ; un ancien ne change qu'avec la version
+        old = kept["results"] if kept and kept["version"] == version else {}
+        changed = [k for k, v in old.items() if found.get(k) != v]
+        assert version is None or not changed, f"{name} : augmenter d'abord la version du calcul"
         KEPT[name] = {"version": version, "results": found}
         write()
         return

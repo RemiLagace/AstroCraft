@@ -6,9 +6,11 @@ Project {
     name: "Aperçu"
     property int answers: 0
 
+    Component { id: steps; StepPanel { width: 360 } }
     LatestImage { id: latest; onDone: test.answers++ }
     LatestImage { id: broken; property int status: 0; onFailed: s => status = s }
 
+    function shown(from) { return from.visible ? [from].concat(...Array.from(from.children).map(c => shown(c))) : [] }
     function body(v) { return JSON.stringify({ recipe: { brightness: v } }) }
 
     function test_seule_la_derniere_demande_compte() {
@@ -66,6 +68,34 @@ Project {
         Dev.select("gradient")
         compare(seen(), undefined)
         Dev.node = "light"
+    }
+    function test_le_masque_se_regarde_depuis_les_etoiles_separees() {
+        const seen = () => JSON.parse(Dev.asked(Recipe.value)).view
+        Dev.select("starless")
+        Dev.look("optics")
+        Dev.lookMask(true)
+        compare(seen(), "mask")
+        verify(Dev.later("crop") && !Dev.later("starless"))
+        Dev.look("optics") // l'œil d'une autre étape
+        compare(seen(), "optics")
+        Dev.lookMask(true)
+        Dev.look(Dev.seen) // « Voir l'image finale »
+        compare(seen(), undefined)
+        Dev.lookMask(true)
+        Dev.select("light")
+        compare(seen(), undefined)
+        Dev.select("starless")
+        compare(seen(), undefined)
+        // L'interrupteur n'est montré que dans cette étape
+        const panel = createTemporaryObject(steps, test.parent) // un TestCase est invisible, et ses enfants aussi
+        const button = () => shown(panel).find(i => i.Accessible.role === Accessible.CheckBox && i.text === Tr.t("develop.mask"))
+        tryVerify(() => button() !== undefined)
+        button().clicked()
+        compare(seen(), "mask")
+        verify(button().on)
+        Dev.select("stack")
+        compare(button(), undefined)
+        Dev.select("light")
     }
     function test_auto_propose_un_cercle() {
         Recipe.edit({ gradient: 1 })

@@ -85,6 +85,7 @@ kept, in the `AstroCraft` folder of your home folder.
   natural, your own mix), cropping with rotation.
 - **Remove stars without erasing the nebula**: a catalogue (205 million stars, derived from Gaia) tells what is a star and what is not. It is
   downloaded once, from Settings (1 GB), then works without Internet. Without it, stars are recognised by their shape.
+  You can view the star mask, to check what was taken for a star.
 - **Go back without redoing everything**: each step has its preview, and only the steps that depend on
   a changed setting are recalculated.
 - **Share**: JPEG, PNG, 16-bit TIFF, or wallpaper (iPhone, computer...). Every image carries its **recipe**: with the raw photos, it can

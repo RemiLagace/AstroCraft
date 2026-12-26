@@ -11,7 +11,7 @@ use crate::cache::{lock, Cache};
 use crate::filters::{resize, warp, Resize, Rgb};
 use crate::output::{jpeg, Image, Image16};
 use crate::settings::{self, available_palettes, palette_mix, part, place, start_mix, Recipe};
-use crate::settings::{CAN_SKIP, DUO_SOURCES, GLOW, HEAVY, STEPS};
+use crate::settings::{CAN_SKIP, DUO_SOURCES, GLOW, HEAVY, MASK, STEPS};
 use crate::stages::{self, names, packets, pixel_noise, shares, star_light, Colour, Curve, Linear, Stack, Surfaces, Units};
 use crate::surface::advise;
 use crate::view::{Area, Region, View};
@@ -27,6 +27,7 @@ const PREVIEW: usize = 1600; // plus grand côté de l'aperçu
 const OVERLAP: usize = 96; // recouvrement des tuiles : plus que la portée du plus grand filtre
 const REACH: usize = 24; // portée de `star_light`
 const TILE: usize = 1024; // côté d'une tuile de l'export
+const HALO: f32 = 0.35; // gris du masque là où l'étoile elle-même ne se voit pas
 
 /// Image FITS et numéro de sa couleur.
 type Channel = (Arc<FitsImage>, usize);
@@ -152,7 +153,7 @@ fn total_memory() -> usize {
 
 /// Vue calculée à part, et non l'image après une étape légère.
 fn apart(view: &str) -> bool {
-    view == GLOW || HEAVY.contains(&view)
+    [GLOW, MASK].contains(&view) || HEAVY.contains(&view)
 }
 
 fn is_neutral(step: &str) -> bool {
@@ -568,6 +569,7 @@ impl Developer {
         let wide = [a, (y1 + OVERLAP).min(self.height), c, (x1 + OVERLAP).min(self.width)];
         let sky = match view {
             Some(GLOW) => self.glow(r, &Area { region: wide, step: 1, width: self.width, height: self.height })?,
+            Some(MASK) => self.mask(r, |source| self.mask_part(source, wide, 1))?,
             Some(view) => self.heavy_region(r, view, wide, m)?,
             None => self.region_colour(r, wide, m, "stars")?.sky,
         };
@@ -683,6 +685,86 @@ impl Developer {
         Ok(stages::light(x, r, &self.curves(r)?, area.step).sky)
     }
 
+    // ------------------------------------------------- masque des étoiles
+
+    /// Ce qui a été retiré avec les étoiles, dans un filtre au moins : noir, rien ; gris, la zone refaite autour
+    /// d'une étoile ; blanc, sa lumière.
+    fn mask(&self, r: &Recipe, one: impl Fn(&Source) -> Result<Plane>) -> Result<Arc<Rgb>> {
+        let mut most: Option<Plane> = None;
+        for name in names(r, &self.names) {
+            let own = one(self.source(&name)?)?;
+            most = Some(match most {
+                Some(most) => most.zip(&own, |a, b| a.max(b)),
+                None => own,
+            });
+        }
+        let most = most.ok_or_else(|| Error::data("pile absente"))?;
+        Ok(Arc::new([most.clone(), most.clone(), most]))
+    }
+
+    fn mask_preview(&self, r: &Recipe) -> Result<Arc<Rgb>> {
+        let [y0, y1, x0, x1] = self.preview_area(r)?.region;
+        self.mask(r, |source| {
+            let small = self.cache.get(&format!("mask {}", source.name), || {
+                let made = self.reduced(source, MASK, || Ok(vec![self.small_mask(source)?]))?.remove(0);
+                let size = made.data.len() * 4;
+                Ok((made, size))
+            })?;
+            Ok(small.cut(y0, y1, x0, x1))
+        })
+    }
+
+    /// Masque de toute la pile, lu par tuiles à la taille de l'aperçu.
+    fn small_mask(&self, source: &Source) -> Result<Plane> {
+        let s = self.scale;
+        let mut out = Plane::new(self.width / s, self.height / s);
+        let (width, height, side) = (out.width, out.height, (512 / s).max(1));
+        let tiles: Vec<(usize, usize)> =
+            (0..height).step_by(side).flat_map(|y| (0..width).step_by(side).map(move |x| (y, x))).collect();
+        let parts = tiles.par_iter().map(|&(y, x)| {
+            self.mask_part(source, [y * s, (y + side).min(height) * s, x * s, (x + side).min(width) * s], s)
+        }).collect::<Result<Vec<_>>>()?;
+        for ((y, x), part) in tiles.into_iter().zip(parts) {
+            for v in 0..part.height {
+                out.row_mut(y + v)[x..x + part.width].copy_from_slice(part.row(v));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Masque d'une zone, réduit `s` fois. Il se lit dans les piles : hors des trous laissés par les étoiles, la pile
+    /// sans étoiles est identique au bit près.
+    fn mask_part(&self, source: &Source, [y0, y1, x0, x1]: Region, s: usize) -> Result<Plane> {
+        // Le raccord d'un trou s'étend un peu autour : un point ne compte que si tout change jusqu'à 2 pixels de lui
+        const NEAR: usize = 2;
+        let (top, left) = (y0.saturating_sub(NEAR), x0.saturating_sub(NEAR));
+        let (bottom, right) = ((y1 + NEAR).min(self.height), (x1 + NEAR).min(self.width));
+        let read = |(im, c): &Channel| im.read_part(*c, top, bottom, left, right);
+        let (full, sky) = (read(&source.optics)?, read(&source.starless)?);
+        let changed = |x: usize, y: usize| full.at(x, y) != sky.at(x, y);
+        let hole = |x: usize, y: usize| (0..=2 * NEAR).all(|v| {
+            let across = NEAR - v.abs_diff(NEAR);
+            let row = (y + v).checked_sub(NEAR).filter(|row| *row < full.height);
+            row.is_none_or(|row| (x.saturating_sub(across)..=(x + across).min(full.width - 1)).all(|u| changed(u, row)))
+        });
+        // Blanc dès que l'étoile sort nettement du grain
+        let bright = (20.0 * self.noise(&source.name, "optics")?).max(1e-12) as f32;
+        let count = (s * s) as f32;
+        Ok(Plane::from_fn((x1 - x0) / s, (y1 - y0) / s, |x, y| {
+            let (mut holes, mut light) = (0, 0.0f32);
+            for v in y * s + y0 - top..(y + 1) * s + y0 - top {
+                for u in x * s + x0 - left..(x + 1) * s + x0 - left {
+                    if hole(u, v) {
+                        holes += 1;
+                        // La plus vive, et non la moyenne : une petite étoile resterait invisible dans l'aperçu
+                        light = light.max((full.at(u, v) - sky.at(u, v)) / bright);
+                    }
+                }
+            }
+            HALO * holes as f32 / count + (1.0 - HALO) * light.min(1.0)
+        }))
+    }
+
     // ------------------------------------------------- sorties
 
     /// Pour voir l'image à une étape : les étapes suivantes sont neutralisées.
@@ -697,6 +779,7 @@ impl Developer {
     fn framed_preview(&self, r: &Recipe, view: Option<&str>) -> Result<Arc<Rgb>> {
         let image = match view.filter(|v| apart(v)) {
             Some(GLOW) => self.glow(r, &self.preview_area(r)?)?,
+            Some(MASK) => self.mask_preview(r)?,
             Some(view) => self.heavy_preview(r, view)?,
             None => self.state("stars", r)?.colour()?.sky,
         };
@@ -1044,6 +1127,69 @@ mod tests {
         assert!(kept().iter().all(|p| p.metadata().unwrap().len() > 5));
         files.iter().for_each(|p| std::fs::remove_file(p).unwrap());
         assert!(look() == first);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// Le masque montre chaque étoile retirée, et elle seule ; en réduit comme à la loupe.
+    #[test]
+    fn le_masque_montre_les_etoiles_retirees() {
+        let (folder, built) = sample_of("masque", 1700, 600);
+        let mut state = 7u32;
+        let mut unit = || {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (state >> 8) as f32 / (1 << 24) as f32
+        };
+        let mut full = Plane::from_fn(1700, 600, |x, y| {
+            let far = (x as f32 - 1200.0).powi(2) + (y as f32 - 300.0).powi(2);
+            0.05 + 0.02 * (-far / 20000.0).exp() + 0.0005 * ((0..6).map(|_| unit()).sum::<f32>() - 3.0)
+        });
+        let stars: Vec<(usize, usize)> = (0..40).map(|i| (60 + 160 * (i % 10), 60 + 150 * (i / 10))).collect();
+        for &(x, y) in &stars {
+            for v in y - 12..=y + 12 {
+                for u in x - 12..=x + 12 {
+                    let far = (u as f32 - x as f32).powi(2) + (v as f32 - y as f32).powi(2);
+                    full.set(u, v, full.at(u, v) + 0.1 * (-far / 6.0).exp());
+                }
+            }
+        }
+        let sky = astrocraft_core::stars::remove_stars(&full, "Ha/0", &|_| Ok(())).unwrap();
+        for (kind, plane) in [("starless", &sky), ("full", &full), ("stack", &full)] {
+            fits::write(&folder.join(format!("{kind}.fit")), std::slice::from_ref(plane), &[]).unwrap();
+        }
+        let dev = Developer::new(&built, &folder).unwrap();
+        assert_eq!(dev.scale, 2);
+        let recipe = json!({"autocrop": 0});
+        let small = dev.preview(&recipe, Some(MASK)).unwrap().image;
+        let large = dev.loupe(&recipe, 0.5, 0.5, 1700, 600, Some(MASK)).unwrap();
+        let margin = 1700 - large.width; // la marge de la pile, coupée des deux côtés
+        for (image, scale) in [(small, 2), (large, 1)] {
+            let away = |x: usize, y: usize| {
+                let (x, y) = (x * scale + margin / 2, y * scale + margin / 2);
+                stars.iter().map(|(u, v)| x.abs_diff(*u).max(y.abs_diff(*v))).min().unwrap()
+            };
+            let (mut hearts, mut halos, mut lost, mut sky) = (Vec::new(), 0, 0, 0);
+            for (i, pixel) in image.data.chunks_exact(3).enumerate() {
+                assert!(pixel[0] == pixel[1] && pixel[1] == pixel[2]);
+                match away(i % image.width, i / image.width) {
+                    0 => hearts.push(pixel[0]),
+                    1..=4 => halos += (pixel[0] < 80) as usize,
+                    30.. => {
+                        sky += 1;
+                        lost += (pixel[0] > 0) as usize;
+                    }
+                    _ => {}
+                }
+            }
+            assert!(hearts.len() == stars.len() && hearts.iter().all(|v| *v == 255), "{hearts:?}");
+            assert_eq!(halos, 0, "la zone autour de l'étoile est grise");
+            assert!(lost * 200 < sky, "{lost} points sur {sky} loin des étoiles");
+        }
+        // Rien de retiré : tout est noir
+        fits::write(&folder.join("starless.fit"), std::slice::from_ref(&full), &[]).unwrap();
+        std::fs::read_dir(&folder).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("reduit-"))
+            .for_each(|e| std::fs::remove_file(e.path()).unwrap());
+        let none = Developer::new(&built, &folder).unwrap().preview(&recipe, Some(MASK)).unwrap().image;
+        assert!(none.data.iter().all(|v| *v == 0));
         std::fs::remove_dir_all(folder).unwrap();
     }
 

@@ -117,6 +117,7 @@ def previews(palettes: list[str], names: list[str]) -> list[tuple[dict, str | No
     cases += [({}, view) for view in (*HEAVY, *STEPS)]
     cases += [({"palette": p}, "glow") for p in palettes]
     cases += [(RECIPES[k], "glow") for k in ("sur_mesure", "auto", "sauts", "cadre")]
+    cases += [({}, "mask"), (RECIPES["cadre"], "mask")]
     cases += [(MIX, None), ({**MIX, "mix": {n: [0.5, -0.2, 0.7] for n in names}}, None)]
     return cases + [({**MIX, "base": p, "mix": {names[0]: [0.6, 0.4, 0.1]}}, None)
                     for p in palettes]
@@ -127,7 +128,7 @@ def loupes() -> list[tuple[dict, float, float, str | None]]:
     cases = [({}, 0.5, 0.45, None), ({}, 0, 1, None), ({"angle": 33, "mirror": 1}, 0.4, 0.6, None),
              ({"angle": -90}, 0.9, 0.1, None), (RECIPES["curseurs"], 0.5, 0.5, None),
              (RECIPES["sauts"], 0.5, 0.5, None)]
-    cases += [({}, 0.5, 0.5, view) for view in (*HEAVY, *STEPS, "glow")]
+    cases += [({}, 0.5, 0.5, view) for view in (*HEAVY, *STEPS, "glow", "mask")]
     return [*cases, ({**RECIPES["sur_mesure"], "angle": 33}, 0.4, 0.6, "glow")]
 
 
