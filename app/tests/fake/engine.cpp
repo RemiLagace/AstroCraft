@@ -1,5 +1,5 @@
 // Moteur factice : assez de réponses pour ouvrir chaque écran et tester la logique, sans calcul.
-// `fake/log` rend les demandes reçues ; l'aperçu dure 60 ms pour vérifier que seule la dernière compte.
+// `fake/log` rend les demandes reçues, `fake/job` choisit la tâche en cours ; l'aperçu dure 60 ms pour vérifier que seule la dernière compte.
 #include <astrocraft.h>
 
 #include <QBuffer>
@@ -195,6 +195,8 @@ Answer handle(const QString &method, const QUrl &url, const QByteArray &body)
     if (path == "fake/log"_L1)
         return text(requests);
     const QJsonObject sent = QJsonDocument::fromJson(body).object();
+    if (path == "fake/job"_L1)
+        return text(job = sent);
     requests << QJsonObject { { u"method"_s, method }, { u"path"_s, path }, { u"body"_s, sent } };
     return route(method, path, QUrlQuery(url), sent);
 }

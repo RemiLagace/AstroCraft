@@ -25,6 +25,7 @@ QtObject {
     property var styles: ({})
     property var palettes: []
     property var lanes: []
+    property var heavyFilters: [] // résultats déjà prêts de chaque filtre, suivis pendant l'empilement
 
     property var job: null
     property var lastBuild: ({})
@@ -132,13 +133,22 @@ QtObject {
         keep("steps", next?.steps ?? [])
         keep("styles", next?.styles ?? {})
         keep("palettes", next?.palettes ?? [])
-        keep("lanes", (next?.heavy.filters ?? []).map(f => f.filter))
+        keep("heavyFilters", next?.heavy.filters ?? [])
+        keep("lanes", heavyFilters.map(f => f.filter))
     }
     function reloadProject() {
         if (!project)
             return Promise.resolve()
         const id = project.id
         return Net.get(path()).then(p => { if (project?.id === id) setProject(p) })
+    }
+    /// Pendant l'empilement, seuls les voyants sont relus : le reste du projet attend la fin.
+    function followBuild() {
+        const id = projectId
+        return Net.get(path()).then(p => {
+            if (projectId === id && jobRunning("build") && !p.heavy.error)
+                keep("heavyFilters", p.heavy.filters)
+        }).catch(() => null) // le prochain relevé recommencera
     }
     function patchProject(changes) {
         const id = project.id
@@ -195,6 +205,8 @@ QtObject {
         return Net.get("job").then(found => {
             failures = 0
             job = found
+            if (jobRunning("build"))
+                followBuild()
             if (found?.state === "running")
                 again.restart()
             else

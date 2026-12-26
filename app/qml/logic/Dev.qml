@@ -230,7 +230,7 @@ QtObject {
     // ----------------------------------------------------------- état d'une étape
 
     function stateOf(id) {
-        const filters = Store.project?.heavy.filters ?? []
+        const filters = Store.heavyFilters
         if (id === "photos" || id === "styles")
             return "reused"
         if (heavy.includes(id))

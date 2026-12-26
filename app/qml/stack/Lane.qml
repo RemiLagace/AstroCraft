@@ -5,7 +5,7 @@ Rectangle {
     id: lane
     property string filter
     property bool active: false
-    readonly property var state_: Store.project?.heavy.filters.find(f => f.filter === filter)
+    readonly property var state_: Store.heavyFilters.find(f => f.filter === filter)
     readonly property var info: Store.filters.find(f => f.filter === filter)
     readonly property var calibration: state_?.calibration ?? ({ state: "none" })
     readonly property var used: ["dark", "flat", "bias"].filter(k => calibration[k]).map(k => Tr.tn("count." + k, calibration[k]))
