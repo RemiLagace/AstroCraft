@@ -502,6 +502,14 @@ fn build_stacks(project: &Project, plan: &Plan, frames: &[Graded], nodes: &[&Nod
     Ok(())
 }
 
+/// Applique `work` aux avis de tous les filtres à la fois.
+fn together(surveys: &Mutex<BTreeMap<String, stars::Survey>>, work: fn(&mut [stars::Survey])) {
+    let mut all = surveys.lock().unwrap();
+    let (names, mut own): (Vec<_>, Vec<_>) = std::mem::take(&mut *all).into_iter().unzip();
+    work(&mut own);
+    all.extend(names.into_iter().zip(own));
+}
+
 fn build_star_steps(plan: &Plan, nodes: &[&Node], tell: Tell) -> Result<()> {
     let known = plan.wish.method() == "catalogue";
     let sky = if known && nodes.iter().any(|n| !n.starless.is_file()) {
@@ -548,24 +556,32 @@ fn build_star_steps(plan: &Plan, nodes: &[&Node], tell: Tell) -> Result<()> {
     every(&blurred, "stars.optics", 0.0, 0.4, &|n| &n.stack,
           &|a, _, _, report| stars::sharpen_optics(a, plan.wish.optics, plan.wish.fast, report), &|n, planes| write(n, &n.optics, planes))?;
     let full: Vec<&Node> = nodes.iter().copied().filter(|n| !n.starless.is_file()).collect();
-    let mut surveys: HashMap<String, stars::Survey> = HashMap::new();
+    // Tous les filtres, même déjà faits : ils décident ensemble de ce qui part, et du rayon de chaque trou
+    let surveys = Mutex::new(BTreeMap::new());
     if let Some(sky) = &sky {
-        let found = Mutex::new(Vec::new());
         let all: Vec<&Node> = plan.nodes.iter().collect();
         every(&all, "stars.remove", 0.4, 0.1, &|n| &n.optics, &|a, n, c, report| {
             if let Some(survey) = stars::Survey::new(a, &sky.stars) {
-                found.lock().unwrap().push((format!("{}/{c}", n.filter), survey));
+                surveys.lock().unwrap().insert(format!("{}/{c}", n.filter), survey);
             }
             report(1.0)?;
             Ok(None)
         }, &|_, _| Ok(()))?;
-        let mut found = found.into_inner().unwrap();
-        found.sort_by(|a, b| a.0.cmp(&b.0)); // l'ordre d'arrivée dépend des fils
-        let (names, mut own): (Vec<_>, Vec<_>) = found.into_iter().unzip();
-        stars::agree(&mut own);
-        surveys = names.into_iter().zip(own).collect();
+        together(&surveys, stars::agree);
+        every(&all, "stars.remove", 0.5, 0.1, &|n| &n.optics, &|a, n, c, report| {
+            let name = format!("{}/{c}", n.filter);
+            let own = surveys.lock().unwrap().remove(&name);
+            if let Some(mut survey) = own {
+                survey.measure(a, &sky.stars);
+                surveys.lock().unwrap().insert(name, survey);
+            }
+            report(1.0)?;
+            Ok(None)
+        }, &|_, _| Ok(()))?;
+        together(&surveys, stars::widen);
     }
-    every(&full, "stars.remove", 0.5, 0.5, &|n| &n.optics, &|a, n, c, report| {
+    let surveys = surveys.into_inner().unwrap();
+    every(&full, "stars.remove", 0.6, 0.4, &|n| &n.optics, &|a, n, c, report| {
         let name = format!("{}/{c}", n.filter);
         match (&sky, surveys.get(&name)) {
             (Some(sky), Some(survey)) => stars::remove_known_stars(a, &name, &sky.stars, survey, report),

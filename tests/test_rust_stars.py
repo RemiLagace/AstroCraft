@@ -348,6 +348,41 @@ def test_un_objet_part_de_tous_les_filtres_ou_d_aucun(tools, sky, noise):
         assert left(result, image, stars).max() < 0.5
 
 
+def test_le_meme_trou_dans_tous_les_filtres(tools, sky):
+    """Un objet au bord d'un trou plus petit dans un filtre n'y resterait que dans celui-là."""
+    known = fakesky.seen(sky[0], RA, DEC, W, H, SCALE, 20)
+    inside = known[(np.abs(known[:, 0] - W / 2) < W / 2 - 100)
+                   & (np.abs(known[:, 1] - H / 2) < H / 2 - 100)]
+    x, y, *_ = inside[inside[:, 2].argmax()]
+    yy, xx = np.mgrid[0:H, 0:W]
+    far = np.hypot(xx - x, yy - y)
+    halo = 0.03 * np.exp(-far / 15)
+    images = [picture(known, 0.0005, 5, halo), picture(known, 0.0005, 6, 0.15 * halo)]
+    both = [a[0] for a in tools.run("remove_known_stars", *images, name="L/0",
+                                    known=known[:, [0, 1, 3]])[1]]
+    holes = [cv2.blur((a != b).astype(np.float32), (3, 3)) > 0.5
+             for a, b in zip(both, images, strict=True)]
+    reach = [far[~hole].min() for hole in holes]
+    assert min(reach) > 25 and max(reach) - min(reach) < 2
+
+
+def test_une_etoile_a_peine_visible_dans_un_filtre_en_part_aussi(tools, sky):
+    """Sa trace, seule à rester, ferait un point coloré."""
+    known = fakesky.seen(sky[0], RA, DEC, W, H, SCALE, 20)
+    tries = np.random.default_rng(4).uniform((60, 60), (W - 60, H - 60), (600, 2))
+    tries = tries[cKDTree(known[:, :2]).query(tries)[0] > 18]
+    places = np.array([p for i, p in enumerate(tries)
+                       if np.hypot(*(tries[:i] - p).T).min(initial=99) > 25])
+    assert len(places) >= 25
+    faint = synth.add_stars(np.zeros((H, W)), np.column_stack([places, np.full(len(places), 0.02)]))
+    images = [picture(known, 0.0005, 5, faint), picture(known, 0.0011, 6, 0.17 * faint)]
+    both = [a[0] for a in tools.run("remove_known_stars", *images, name="L/0",
+                                    known=known[:, [0, 1, 3]])[1]]
+    x, y = np.rint(places).astype(int).T
+    gone = [(a != b)[y, x] for a, b in zip(both, images, strict=True)]
+    assert gone[0].all() and gone[1].mean() > 0.9
+
+
 def test_etoile_vive_oubliee_par_le_catalogue(remove_known, sky):
     """Il en manque quelques-unes, même brillantes : sur le ciel calme, la forme suffit."""
     known = fakesky.seen(sky[0], RA, DEC, W, H, SCALE)

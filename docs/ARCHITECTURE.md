@@ -84,7 +84,8 @@ about 0.1 pixel of error on our five test projects. A single search serves all t
 
 The filters decide together (`Survey`, then `agree`): the one where an object stands out best from the noise decides for all of
 them, and tells the others where to look for stars they did not detect. A small galaxy removed from two filters out of four would
-change colour. So the starless stack of a filter depends on all the filters: they are all in its signature.
+change colour. They also share the radius to refill around each star (`Survey::measure`, then `widen`): the largest one on calm
+sky, the middle one in a nebula, where real material can pass for a halo. So the starless stack of a filter depends on all the filters: they are all in its signature.
 
 The choice is a setting of the application (`star_method`, `catalogue.method`), not of the recipe. Without the catalogue, without
 a position in the header, or if the sky is not recognised, `remove_stars` (from the shape) takes over.

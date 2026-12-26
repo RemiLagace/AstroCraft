@@ -257,6 +257,8 @@ fn run(name: &str, args: &Value, images: &[Picture]) -> Answer {
             let planes: Vec<&Plane> = images.iter().filter_map(|a| a.first()).collect();
             let mut surveys = planes.iter().map(|a| stars::Survey::new(a, &known)).collect::<Option<Vec<_>>>().ok_or_else(|| missing("known"))?;
             stars::agree(&mut surveys);
+            surveys.iter_mut().zip(&planes).for_each(|(s, a)| s.measure(a, &known));
+            stars::widen(&mut surveys);
             let name = text(args, "name")?;
             let all = planes.iter().zip(&surveys).enumerate().map(|(n, (a, survey))| {
                 let name = if n == 0 { name.to_string() } else { format!("{name}/{n}") };
