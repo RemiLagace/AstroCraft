@@ -37,41 +37,17 @@ ColumnLayout {
     Repeater {
         model: saved.files
 
-        RowLayout {
-            id: row
+        SavedFile {
             required property var modelData
-            spacing: 4
+            file: modelData
+            fresh: saved.fresh.includes(modelData.name)
             Layout.fillWidth: true
-
-            Rectangle { implicitWidth: 2; color: saved.fresh.includes(row.modelData.name) ? Theme.accent : "transparent"; Layout.fillHeight: true }
-            ColumnLayout {
-                spacing: 1
-                Layout.fillWidth: true
-                Layout.leftMargin: 8
-                Layout.topMargin: 5
-                Layout.bottomMargin: 5
-                Txt { text: row.modelData.name; font.pixelSize: 14; font.weight: Font.Medium; wrapMode: Text.NoWrap; elide: Text.ElideMiddle; Layout.fillWidth: true }
-                Txt {
-                    text: [Tr.t("format." + row.modelData.kind), Tr.bytes(row.modelData.size), Tr.date(row.modelData.date)].join(" · ")
-                    kind: Txt.Small
-                    Layout.fillWidth: true
-                }
+            onDownload: {
+                copy.source = Store.path("/exports/" + encodeURIComponent(modelData.name))
+                copy.selectedFile = Api.suggested(modelData.name)
+                copy.open()
             }
-            IconBtn {
-                visible: /\.(jpe?g|png)$/i.test(row.modelData.name)
-                glyph: "open"
-                text: Tr.t("share.openfile", { name: row.modelData.name })
-                onClicked: Api.open(row.modelData.path)
-            }
-            IconBtn {
-                glyph: "download"
-                text: Tr.t("share.downloadfile", { name: row.modelData.name })
-                onClicked: {
-                    copy.source = Store.path("/exports/" + encodeURIComponent(row.modelData.name))
-                    copy.selectedFile = Api.suggested(row.modelData.name)
-                    copy.open()
-                }
-            }
+            onRemove: Sharing.remove(modelData).then(done => { if (done && saved) saved.load() })
         }
     }
     LinkBtn {

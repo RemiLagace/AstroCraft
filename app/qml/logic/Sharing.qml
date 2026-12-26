@@ -41,6 +41,13 @@ QtObject {
         groups.forEach(g => out.push(...g.filter(f => f.kind !== "recipe"), ...g.filter(f => f.kind === "recipe")))
         return out
     }
+    /// À la corbeille, ou effacé là où il n'y en a pas. Rend vrai si le fichier est parti.
+    function remove(file) {
+        const gone = Device.hasTrash
+            ? Device.moveToTrash(file.path) ? Promise.resolve() : Promise.reject({ code: "trash_file", params: { name: file.name } })
+            : Net.del(Store.path("/exports/" + encodeURIComponent(file.name)))
+        return Net.attempt(gone.then(() => true))
+    }
     function set(format, on) { chosen = formats.filter(f => f === format ? on : chosen.includes(f)) }
     function save() {
         return Recipe.flush().then(() => Store.startJob(Net.post(Store.path("/export"), { formats: chosen, screen: Wallpaper.request() })))

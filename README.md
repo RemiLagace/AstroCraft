@@ -76,7 +76,8 @@ kept, in the `AstroCraft` folder of your home folder.
   You can view the removed glow on its own, to check that no part of the nebula went with it.
 - Searches and downloads public images from real observatories (Las Cumbres, Hubble, James Webb, DSS).
 - **Delete a project** from the home screen: it goes to the trash on a computer, and is erased for good on a phone. The app says what will go
-  with it first. The photos in the folders you chose stay where they are.
+  with it first. The photos in the folders you chose stay where they are. A saved image is deleted the same way:
+  swipe it to the left in the Share step.
 - *Experimental option:* copies the photos kept in a Seestar over Wi-Fi, with no cable and without deleting anything from the telescope. An
   interrupted copy picks up where it stopped.
 - Spots clouds that cover only part of a photo, and removes only that part.

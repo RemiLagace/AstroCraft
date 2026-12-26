@@ -172,7 +172,8 @@ Steps, in order: `crop, gradient, palette, light, denoise, detail, colour, tone,
   result `[{kind, name, path, size}]` (`kind: recipe` for the JSON, always produced).
   `software` in the recipe, and the standard “Software” field of each image: “AstroCraft 0.1.0 (11451cb)”, without the commit if it is unknown.
 - `GET /api/projects/{id}/exports` → `[{kind, name, path, size, date}]`;
-  `GET /api/projects/{id}/exports/{name}` → the file.
+  `GET /api/projects/{id}/exports/{name}` → the file. `DELETE` on the same address erases it for good and returns the list, for systems without
+  a trash; elsewhere, the interface moves `path` to the trash.
 - `GET /api/projects/{id}/recipe` → the JSON recipe to download.
 - `POST /api/recipes/open` (body = .json, .jpg, .png or .tif file) → `{project, same_algorithms, fast}`:
   creates a project from the recipe; the folder of the raw photos still has to be given.

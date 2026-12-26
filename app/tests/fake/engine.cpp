@@ -178,8 +178,9 @@ Answer route(const QString &method, const QString &path, const QUrlQuery &query,
             out << QJsonObject { { u"id"_s, id }, { u"image"_s, inlined(int(out.size()) * 40) } };
         return text(out);
     }
-    if (rest == "/exports"_L1)
-        return text(QJsonArray());
+    if (rest == "/exports"_L1) // ces fichiers n'existent pas : la corbeille les refuse
+        return text(json(R"([{"kind": "share", "name": "essai-1-web.jpg", "path": "/projets/essai/exports/essai-1-web.jpg", "size": 1558745, "date": 1798300000},
+            {"kind": "recipe", "name": "essai-1.json", "path": "/projets/essai/exports/essai-1.json", "size": 27225, "date": 1798300000}])"));
     if (rest.endsWith("/image"_L1))
         return picture(query.queryItemValue(u"width"_s).toInt(), 260, 210);
     return failure(404, u"not_found"_s);

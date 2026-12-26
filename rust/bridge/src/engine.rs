@@ -113,6 +113,7 @@ impl Engine {
             ("POST", ["export"]) => done(self.export(&p, &r.json()?)?),
             ("GET", ["exports"]) => done(self.exports(&p)?),
             ("GET", ["exports", name]) => self.export_file(&p, name),
+            ("DELETE", ["exports", name]) => done(self.remove_export(&p, name)?),
             _ => self.view(r, &p, rest),
         }
     }

@@ -373,10 +373,20 @@ impl Engine {
         Ok(Value::Array(out.into_iter().map(|f| f.2).collect()))
     }
 
+    /// Seulement un nom présent dans ce dossier : jamais un chemin.
+    fn exported(p: &Project, name: &str) -> Result<PathBuf> {
+        std::fs::read_dir(p.dir("exports")?)?.flatten().find(|e| e.file_name() == name && e.path().is_file())
+            .map(|e| e.path()).ok_or_else(|| Error::user("not_found"))
+    }
+
+    /// Efface une image enregistrée pour de bon : seulement là où il n'y a pas de corbeille.
+    pub fn remove_export(&self, p: &Project, name: &str) -> Result<Value> {
+        std::fs::remove_file(Engine::exported(p, name)?)?;
+        self.exports(p)
+    }
+
     pub fn export_file(&self, p: &Project, name: &str) -> Result<Reply> {
-        // Seulement un nom présent dans ce dossier : jamais un chemin
-        let path = std::fs::read_dir(p.dir("exports")?)?.flatten().find(|e| e.file_name() == name && e.path().is_file())
-            .ok_or_else(|| Error::user("not_found"))?.path();
+        let path = Engine::exported(p, name)?;
         let kind = match path.extension().and_then(|e| e.to_str()) {
             Some("jpg") => "image/jpeg",
             Some("png") => "image/png",
