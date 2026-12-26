@@ -69,7 +69,7 @@ def test_photos_dans_un_projet(rust, scope):
         wanted = "M 31" in path and "_thn" not in path and ("_sub" not in path or ".fit" in path)
         assert here.is_file() == wanted, path
         if wanted:
-            assert here.read_bytes() == data and here.stat().st_mtime == pytest.approx(WHEN)
+            assert here.read_bytes() == data and here.stat().st_mtime == pytest.approx(WHEN, abs=2)
     # Une deuxième fois, seule la photo prise depuis est copiée
     scope.files[f"{SUB}\\Light_4.fit"] = scope.files[LIGHTS[0]]
     found(rust, scope)

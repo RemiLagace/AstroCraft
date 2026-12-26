@@ -6,8 +6,6 @@ Une même série de photos passe par les deux. Ignoré sans `cargo`.
 import ctypes
 import json
 import shutil
-import subprocess
-import sys
 import time
 from pathlib import Path
 
@@ -18,11 +16,11 @@ import pytest
 import synth
 from fakesmb import FakeShare, telescope
 from fastapi.testclient import TestClient
+from rustengine import compiled
 
 from astrocraft import APP, server, stars
 from astrocraft.fitsio import FitsImage
 
-RUST = Path(__file__).parents[1] / "rust"
 LOCALES = APP / "locales"
 
 
@@ -91,15 +89,9 @@ def shape(v, path=""):
 
 
 @pytest.fixture(scope="module")
-def library():
-    if not shutil.which("cargo"):
-        pytest.skip("cargo absent")
-    subprocess.run(["cargo", "build", "--quiet", "-p", "astrocraft-bridge"], cwd=RUST, check=True)
-    name = {"win32": "astrocraft_engine.dll", "darwin": "libastrocraft_engine.dylib"}.get(
-        sys.platform, "libastrocraft_engine.so")
-    folder = subprocess.run(["cargo", "metadata", "--format-version", "1", "--no-deps"], cwd=RUST,
-                            check=True, capture_output=True, text=True)
-    return Path(json.loads(folder.stdout)["target_directory"]) / "debug" / name
+def library(tmp_path_factory):
+    """Une copie : sous Windows, une bibliothèque chargée ne peut plus être recompilée."""
+    return Path(shutil.copy(compiled(), tmp_path_factory.mktemp("bibliotheque")))
 
 
 @pytest.fixture(scope="module")
