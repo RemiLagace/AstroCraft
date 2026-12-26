@@ -40,7 +40,7 @@ import numpy as np
 from astropy.io import fits
 from astropy.wcs import WCS
 
-from . import __version__
+from . import TARGETS, __version__
 from .errors import UserError
 from .project import slugify
 
@@ -232,8 +232,7 @@ def suggest(filters: list[dict]) -> set[str]:
 
 @lru_cache(maxsize=1)
 def catalogue() -> list[dict]:
-    path = Path(__file__).parent / "rig" / "targets.json"
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(TARGETS.read_text(encoding="utf-8"))
 
 
 def suggestions() -> list[dict]:

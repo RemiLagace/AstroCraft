@@ -29,7 +29,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 WORK = ROOT / "dist" / "cache" / "check"
 BASE = "main"  # la branche commune, où tout est fusionné
-RUST = "1.100.1"  # la même version que dans linux/inside.sh et macos/build.sh
+RUST = "1.100.1"  # la même version que dans linux/inside-qt.sh et macos/build-qt.sh
 # Le Qt de chaque système dans $ASTROCRAFT_DEV/qt/6.…, et le script qui fabrique l'application
 KIT = {"linux": "gcc_64", "darwin": "macos", "win32": "msvc*_64"}
 SCRIPT = {"linux": "packaging/linux/build-qt.sh", "darwin": "packaging/macos/build-qt.sh",

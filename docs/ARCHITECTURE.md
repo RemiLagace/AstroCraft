@@ -6,10 +6,9 @@ AstroCraft exists in two versions:
 - **the old version**, in Python, described first here because the calculations are the same. Its web interface gets no new
   features, but its calculations are kept up to date: the tests compare the Rust engine with them. It is no longer offered to users.
 
-Before the old version can be deleted, we must:
-
-1. move out of `astrocraft/` what the app uses: `web/locales/`, `web/icon.svg` and `rig/targets.json`;
-2. replace the comparisons in `tests/test_rust*.py` with saved reference results.
+The app uses nothing from `astrocraft/`. Before the old version can be deleted, we must replace the comparisons in
+`tests/test_rust*.py` with saved reference results, and give the Rust engine the Python tests that it has no equivalent for.
+The old version runs only from the repository: it reads the texts and the icon in `app/`, and the list of targets in `rust/rig/`.
 
 ## Old version: Python
 
@@ -33,7 +32,7 @@ photos ─► calibration ─► stacking ─► sharpening ─► starless     
 | `drives.py` | USB sticks and other disks, depending on the system |
 | `presence.py` | Closes AstroCraft a few minutes after the last tab |
 | `engine.py` | Loads the compiled engine if it is installed |
-| `packaging/` | Executable: PyInstaller recipe, licences, AppImage for Linux (`linux/build.sh`), zip for Windows (`windows/build.ps1`) and app for macOS (`macos/build.sh`). Native app: `linux/build-qt.sh`, `windows/build-qt.ps1`, `macos/build-qt.sh` and `android/build.sh`. `check.py`: full check on one system (style, Python, Rust and Qt tests, then the native app built with `build-qt`). `notices.py`: licences shown by the native app (`app/licenses/`) |
+| `packaging/` | Native app: AppImage for Linux (`linux/build-qt.sh`), zip for Windows (`windows/build-qt.ps1`), `.dmg` for macOS (`macos/build-qt.sh`) and APK for Android (`android/build.sh`). `check.py`: full check on one system (style, Python, Rust and Qt tests, then the native app built with `build-qt`). `notices.py`: licences shown by the native app (`app/licenses/`) |
 | `native/` | In Rust, shared by both versions; optional for Python (`src/python.rs`): reading (`fitsio.py`), stars and defective pixels (`register.py`), trails (`trails.py`), alignment and rejection (`stacking.py`), sharpening and star removal (`stars.py`) |
 | `stars.py` | Optical sharpening and star removal, from the catalogue or from their shape |
 | `skymap.py` | Recognises the sky: reads the star catalogue and gives the exact pixel of each star |
@@ -63,7 +62,7 @@ app/ (Qt Quick) ─► rust/bridge ─► core, develop, archives, rig ─► na
 | `rust/archives` | Public archives (`archives.py`) |
 | `rust/rig` | Telescopes, with the same protections (`rig/`) |
 | `rust/bridge` | C API of `include/astrocraft.h`: `engine.rs` maps each route to its function |
-| `app/` | Qt Quick interface. The texts come from `astrocraft/web/locales/`, without a copy |
+| `app/` | Qt Quick interface. The texts are in `app/locales/`, shared with the Python server |
 
 - **Same answer on both sides.** `tests/test_rust.py` sends the same requests to the Python server and to the Rust
   engine, and compares the fields, the stacks and the images. A new route is added there too.
@@ -105,12 +104,12 @@ a position in the header, or if the sky is not recognised, `remove_stars` (from 
 - **`measure` then `apply`.** A light step measures on the preview and applies everywhere with the same
   numbers: this is what makes the export identical to the preview.
 - **No sentences in the server.** It sends codes (`UserError("disk_full", need=12)`); the texts
-  are in `web/locales/`.
+  are in `app/locales/`.
 - **The originals are never modified**, and a recipe contains neither a folder nor a location.
 
 ## Adding...
 
-- **a language**: copy `web/locales/en.json` to `<code>.json`, change `language.name`, translate. It
+- **a language**: copy `app/locales/en.json` to `<code>.json`, change `language.name`, translate. It
   appears by itself. `tests/test_locales.py` reports missing texts.
 - **a palette**: an entry in `PALETTES` (`develop.py`), its formula in `Light.compose`, its name and
   its help text in each language.

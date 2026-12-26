@@ -18,7 +18,6 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(Qt6 6.9 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 QuickDialogs2 QuickShapes Svg)
 qt_standard_project_setup(REQUIRES 6.8)
 
-set(WEB ${CMAKE_CURRENT_SOURCE_DIR}/../astrocraft/web)
 set(ENGINE_HEADERS ${CMAKE_CURRENT_SOURCE_DIR}/../rust/bridge/include)
 
 function(astrocraft_warnings target)
@@ -61,9 +60,8 @@ target_include_directories(astrocraftui PUBLIC src)
 target_link_libraries(astrocraftui PUBLIC Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
 astrocraft_warnings(astrocraftui)
 
-# Les textes et l'icône viennent de l'interface web : aucune copie dans le dépôt
-file(GLOB LOCALES CONFIGURE_DEPENDS ${WEB}/locales/*.json)
-qt_add_resources(astrocraftui locales PREFIX / BASE ${WEB} FILES ${LOCALES} ${WEB}/icon.svg)
+file(GLOB LOCALES CONFIGURE_DEPENDS locales/*.json)
+qt_add_resources(astrocraftui locales PREFIX / BASE . FILES ${LOCALES} icon.svg)
 qt_add_resources(astrocraftui formats PREFIX / BASE formats FILES formats/formats.json)
 
 # Licences montrées dans les Réglages. Rassemblées par packaging/notices.py, sauf deux qui sont ailleurs dans le dépôt

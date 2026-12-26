@@ -12,7 +12,7 @@ const SUGGESTIONS: [&str; 6] = ["M51", "M16", "M42", "NGC7293", "M83", "M1"];
 
 fn catalogue() -> &'static [Value] {
     static LIST: OnceLock<Vec<Value>> = OnceLock::new();
-    LIST.get_or_init(|| serde_json::from_str(include_str!("../../../astrocraft/rig/targets.json")).expect("catalogue"))
+    LIST.get_or_init(|| serde_json::from_str(include_str!("../../rig/src/targets.json")).expect("catalogue"))
 }
 
 pub fn suggestions() -> Vec<Value> {

@@ -20,7 +20,7 @@ import cv2
 import numpy as np
 from scipy.spatial import cKDTree
 
-from . import register
+from . import TARGETS, register
 from .project import home, slugify
 
 VERSION = 1  # repérage et retrait des étoiles d'après le catalogue
@@ -149,7 +149,7 @@ def _known(name: str) -> tuple[float, float] | None:
     def simple(text):
         return slugify(str(text)).replace("-", "").lower()
 
-    listed = json.loads((Path(__file__).parent / "rig" / "targets.json").read_text("utf-8"))
+    listed = json.loads(TARGETS.read_text(encoding="utf-8"))
     for t in listed:
         if name and simple(name) in {simple(n) for n in (t["id"], *t["name"].values())}:
             return t["ra"], t["dec"]

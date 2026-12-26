@@ -8,9 +8,10 @@ import functools
 import json
 import time
 from datetime import datetime
-from pathlib import Path
 
 import numpy as np
+
+from .. import TARGETS
 
 MIN_ALTITUDE = 15.0  # sous cette hauteur : toits, arbres, brume ; le pointage est refusé
 GOOD_ALTITUDE = 25.0  # hauteur à atteindre dans la nuit pour conseiller une cible
@@ -21,8 +22,7 @@ SIDEREAL = 1.00273790935  # tours du ciel par jour solaire
 
 @functools.cache
 def catalogue() -> dict[str, dict]:
-    path = Path(__file__).with_name("targets.json")
-    return {t["id"]: t for t in json.loads(path.read_text(encoding="utf-8"))}
+    return {t["id"]: t for t in json.loads(TARGETS.read_text(encoding="utf-8"))}
 
 
 def unit(ra, dec) -> np.ndarray:

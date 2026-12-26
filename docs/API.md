@@ -1,7 +1,7 @@
 # AstroCraft local API
 
 HTTP server on `127.0.0.1` only, JSON everywhere. The server **never sends sentences**:
-it sends codes and parameters, translated by the interface (`astrocraft/web/locales/<language>.json`).
+it sends codes and parameters, translated by the interface (`app/locales/<language>.json`).
 
 Error: 4xx status, body `{"error": {"code": "disk_full", "params": {"need": 12, "free": 3}}}`.
 Translation key: `err.<code>`, with `{need}` and `{free}` replaced.
@@ -16,7 +16,7 @@ the telescope. Status, type and headers are the same. Differences: no `/api/pres
 window is closed instead), `quit` and `auto_quit` are `false` in `/api/info`, and a rejected field gives 400 instead of 422.
 
 ## General
-- `GET /api/info` → `{version, commit, locales: [{code, name}], home, quit}`; `commit` = git commit of the executable (`-dirty`: modified folder), `null` if unknown; `quit` = the Quit button is possible; `name` = `language.name` key of the file.
+- `GET /api/info` → `{version, commit, locales: [{code, name}], home, quit}`; `commit` = git commit of the app (`-dirty`: modified folder), `null` if unknown, and always `null` in the Python server; `quit` = the Quit button is possible; `name` = `language.name` key of the file.
 - `GET /api/presence`: empty event stream, kept open by the page. When started with its browser, AstroCraft
   closes 3 minutes after the last page, unless there is a job, a real telescope or the setting
   `auto_quit` is `false` (`presence.py`). `auto_quit` in `/api/info`: this closing is possible.

@@ -6,15 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from astrocraft import archives, develop, quality, stacking
+from astrocraft import APP, TARGETS, archives, develop, quality, stacking
 from astrocraft.rig import gallery
 
 ROOT = Path(__file__).parent.parent / "astrocraft"
-WEB = ROOT / "web"
 LOCALES = {p.stem: json.loads(p.read_text(encoding="utf-8"))
-           for p in sorted((WEB / "locales").glob("*.json"))}
+           for p in sorted((APP / "locales").glob("*.json"))}
 ENGLISH = LOCALES["en"]
-SCRIPTS = "\n".join(p.read_text(encoding="utf-8") for p in sorted((WEB / "js").rglob("*.js")))
+SCRIPTS = "\n".join(p.read_text(encoding="utf-8")
+                    for p in sorted((ROOT / "web" / "js").rglob("*.js")))
 PLURALS = {"zero", "one", "two", "few", "many", "other"}
 
 
@@ -95,8 +95,7 @@ def test_server_codes_are_translated():
                  "stack.stack", "stars.optics", "stars.remove", "stars.locate",
                  "catalogue.download", "catalogue.check", "export.render", "export.write"],
         "source": [s["id"] for s in archives.SOURCES],
-        "kind": {t["kind"] for t in json.loads(
-            (ROOT / "rig" / "targets.json").read_text(encoding="utf-8"))},
+        "kind": {t["kind"] for t in json.loads(TARGETS.read_text(encoding="utf-8"))},
     }
     missing = [f"{family}.{code}" for family, codes in families.items() for code in codes
                if not exists(f"{family}.{code}")]

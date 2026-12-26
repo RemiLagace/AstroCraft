@@ -20,6 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from pydantic import BaseModel, Field
 
 from . import (
+    APP,
     COMMIT,
     __version__,
     archives,
@@ -113,7 +114,7 @@ async def invalid(_, e: RequestValidationError):
 @app.get("/api/info")
 def info():
     locales = []
-    for path in sorted((WEB / "locales").glob("*.json")):
+    for path in sorted((APP / "locales").glob("*.json")):
         try:
             name = json.loads(path.read_text(encoding="utf-8")).get("language.name", path.stem)
         except ValueError:
@@ -876,7 +877,12 @@ def rig_session_stop():
 
 @app.get("/{path:path}")
 def web(path: str):
-    file = (WEB / (path or "index.html")).resolve()
-    if WEB.resolve() not in file.parents or not file.is_file():
+    folder, file = WEB, WEB / (path or "index.html")
+    if path == "icon.svg":
+        folder, file = APP, APP / path
+    elif path.startswith("locales/"):
+        folder, file = APP / "locales", APP / path
+    file = file.resolve()
+    if folder.resolve() not in file.parents or not file.is_file():
         raise UserError("not_found")
     return FileResponse(file, media_type=mimetypes.guess_type(file.name)[0])

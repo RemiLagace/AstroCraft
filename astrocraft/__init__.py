@@ -1,8 +1,9 @@
 from pathlib import Path
 
 __version__ = "0.1.0"
+COMMIT = None  # seule l'application native est encore fabriquée, et connaît le sien
+SOFTWARE = f"AstroCraft {__version__}"  # écrit dans les images exportées
 
-_commit = Path(__file__).with_name("commit.txt")  # ajouté dans l'exécutable (astrocraft.spec)
-COMMIT = (_commit.read_text(encoding="utf-8").strip() if _commit.is_file() else "") or None
-# Écrit dans les images exportées
-SOFTWARE = f"AstroCraft {__version__}" + (f" ({COMMIT})" if COMMIT else "")
+# Partagés avec l'application native, qui les garde : cette version ne marche que dans le dépôt
+APP = Path(__file__).parents[1] / "app"  # textes et icône
+TARGETS = Path(__file__).parents[1] / "rust" / "rig" / "src" / "targets.json"

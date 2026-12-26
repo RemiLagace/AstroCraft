@@ -19,9 +19,6 @@ uv run pytest tests/test_pipeline.py -k melange
 uv run pytest                              # tout : quelques minutes
 uv run ruff check .                        # lignes de 100 caractères au plus
 uv run --no-project packaging/check.py      # style, tests (Python, Rust, Qt) et application native, avec un rapport
-sh packaging/linux/build.sh                # exécutable Linux dans dist/ (podman) : une minute
-powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1   # zip Windows dans dist/ : deux minutes
-sh packaging/macos/build.sh                # app macOS (.dmg) dans dist/ : deux minutes
 sh packaging/linux/build-qt.sh             # AppImage de l'application native dans dist/ (podman, Qt)
 powershell -ExecutionPolicy Bypass -File packaging\windows\build-qt.ps1   # zip de l'application native dans dist/ (Qt)
 sh packaging/macos/build-qt.sh             # .dmg de l'application native dans dist/ (Qt de Homebrew) : trois minutes, une ensuite
@@ -71,7 +68,7 @@ Les calculs de Python restent la référence : un calcul ou une route changés d
 ## Règles
 
 - Commentaires, docstrings et noms de tests en français ; noms de variables et de fonctions en anglais.
-- Aucun texte visible dans le code : il va dans `web/locales/fr.json` **et** `en.json`. Le serveur
+- Aucun texte visible dans le code : il va dans `app/locales/fr.json` **et** `en.json`. Le serveur
   n'envoie que des codes (`UserError("code", **params)`).
 - Un calcul change ? Augmenter sa version, sinon d'anciens résultats restent dans le cache :
   `VERSION` et `ANALYSIS` (`stacking.py`), `OPTICS_VERSION` et `STARLESS_VERSION` (`pipeline.py`), `VERSION` (`skymap.py` :
@@ -115,8 +112,7 @@ Une session par ordinateur (Linux, Windows, macOS), sans GitHub Actions.
 - La branche commune est `main` (`BASE` dans `packaging/check.py`).
   Personne n'y pousse directement : une branche courte par sujet.
 - Le code commun (calcul, interface) se fait sous Linux, sauf demande de l'utilisateur ou défaut qui se voit
-  sur un autre système. Prévenir les autres avant de toucher à `packaging/astrocraft.spec`, `start.py`,
-  `licenses.py` ou `check.py`.
+  sur un autre système. Prévenir les autres avant de toucher à `packaging/check.py`.
 - Avant une fusion : intégrer `main` dans la branche, pousser, puis lancer `packaging/check.py` sur
   chaque système, dans une copie à part (il remplace l'application de `dist/`). On fusionne quand les trois
   rapports donnent « RÉUSSI » pour le même commit, et que l'utilisateur est d'accord.

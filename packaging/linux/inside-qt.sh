@@ -27,7 +27,7 @@ dnf install -q -y mesa-libGL-devel mesa-libEGL-devel libxkbcommon-devel libxkbco
 
 mkdir /work
 cd /source
-cp -r app rust native astrocraft packaging LICENSE /work/
+cp -r app rust native packaging LICENSE /work/
 cd /work
 cmake -S app -B "$cache/qt" -DCMAKE_PREFIX_PATH=/qt -DCMAKE_BUILD_TYPE=Release -DASTROCRAFT_ENGINE=ON -DBUILD_TESTING=OFF -DCMAKE_INSTALL_LIBDIR=lib \
     >/tmp/cmake.log 2>&1 || { cat /tmp/cmake.log >&2; exit 1; }
@@ -107,7 +107,7 @@ set -e
 [ $code = 124 ] && ! grep -q 'qrc:\|QQmlApplicationEngine failed\|module' /tmp/run.log || { cat /tmp/run.log >&2; echo "code $code" >&2; exit 1; }
 
 cp packaging/linux/astrocraft.desktop $app/
-cp astrocraft/web/icon.svg $app/astrocraft.svg
+cp app/icon.svg $app/astrocraft.svg
 cat >$app/AppRun <<'FIN'
 #!/bin/sh
 here=$(dirname "$(readlink -f "$0")")/usr

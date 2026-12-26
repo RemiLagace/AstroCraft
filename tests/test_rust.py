@@ -19,11 +19,11 @@ import synth
 from fakesmb import FakeShare, telescope
 from fastapi.testclient import TestClient
 
-from astrocraft import server, stars
+from astrocraft import APP, server, stars
 from astrocraft.fitsio import FitsImage
 
 RUST = Path(__file__).parents[1] / "rust"
-LOCALES = Path(server.WEB) / "locales"
+LOCALES = APP / "locales"
 
 
 class Answer(ctypes.Structure):

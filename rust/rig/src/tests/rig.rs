@@ -28,15 +28,6 @@ fn catalogue_du_soir() {
     assert!(sky::targets(Some(65.0), Some(25.0), 1_782_000_000.0).iter().all(|c| c["best"].is_null()));
 }
 
-/// Tant que la version Python existe, les deux catalogues sont le même.
-#[test]
-fn catalogue_identique_a_celui_de_python() {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../astrocraft/rig/targets.json");
-    if let Ok(text) = std::fs::read_to_string(path) {
-        assert_eq!(text, include_str!("../targets.json"));
-    }
-}
-
 #[test]
 fn trajet_pres_du_soleil() {
     let t = 1_790_000_000.0;
