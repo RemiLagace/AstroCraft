@@ -39,8 +39,8 @@ public:
     Q_INVOKABLE void addToAlbum(const QStringList &images);
     /// Ouvre la feuille de partage pour ce fichier.
     Q_INVOKABLE bool share(const QString &path) const;
-    /// Met un dossier à la corbeille. Faux si le système refuse : rien n'est alors supprimé.
-    Q_INVOKABLE bool moveToTrash(const QString &folder) const;
+    /// Met un fichier ou un dossier à la corbeille. Faux si le système refuse : rien n'est alors supprimé.
+    Q_INVOKABLE bool moveToTrash(const QString &path) const;
 
 signals:
     void canReadChanged();

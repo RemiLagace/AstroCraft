@@ -1,6 +1,6 @@
 #include "device.h"
+#include "trash.h"
 
-#include <QFile>
 #include <QGuiApplication>
 
 #include <algorithm>
@@ -167,4 +167,4 @@ bool Device::share([[maybe_unused]] const QString &path) const
 #endif
 }
 
-bool Device::moveToTrash(const QString &folder) const { return hasTrash() && QFile::moveToTrash(folder); }
+bool Device::moveToTrash(const QString &path) const { return hasTrash() && moveToSystemTrash(path); }

@@ -53,6 +53,7 @@ qt_add_qml_module(astrocraftui
         src/latestimage.cpp src/latestimage.h
         src/picture.cpp src/picture.h
         src/texts.cpp src/texts.h
+        src/trash.cpp src/trash.h
         src/truewheel.cpp src/truewheel.h
 )
 if(IOS)
