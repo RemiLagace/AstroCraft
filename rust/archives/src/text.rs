@@ -1,4 +1,4 @@
-//! Petits outils de texte et de nombres, identiques à ceux de la version Python.
+//! Petits outils de texte et de nombres, avec les arrondis et l'écriture de Python.
 
 use astrocraft_core::Value;
 use unicode_normalization::UnicodeNormalization;

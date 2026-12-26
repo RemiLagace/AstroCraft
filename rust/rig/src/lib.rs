@@ -1,4 +1,4 @@
-//! Télescopes : simulateur, INDI, Alpaca. Remplace `astrocraft/rig/`, qui reste la référence.
+//! Télescopes : simulateur, INDI, Alpaca.
 //!
 //! L'interface n'appelle que [`RigManager`]. Toutes les règles de sécurité (Soleil, horizon,
 //! méridien) y sont, valables pour tous les pilotes.

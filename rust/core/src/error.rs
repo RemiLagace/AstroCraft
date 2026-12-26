@@ -1,4 +1,4 @@
-//! Erreurs. Comme dans la version Python, l'utilisateur ne reçoit qu'un code et des paramètres :
+//! Erreurs. L'utilisateur ne reçoit qu'un code et des paramètres :
 //! l'interface en fait une phrase (clés « err.* » des fichiers de langue).
 
 use serde_json::{json, Value};

@@ -14,7 +14,7 @@ ELSEWHERE = {"LICENSE": ROOT / "LICENSE",
 def test_agpl_partout():
     assert "GNU AFFERO GENERAL PUBLIC LICENSE" in (ROOT / "LICENSE").read_text(encoding="utf-8")
     found = {}
-    for path in ("pyproject.toml", "native/pyproject.toml", "native/Cargo.toml", "rust/Cargo.toml"):
+    for path in ("pyproject.toml", "native/Cargo.toml", "rust/Cargo.toml"):
         data = tomllib.loads((ROOT / path).read_text(encoding="utf-8"))
         table = data.get("project") or data.get("package") or data["workspace"]["package"]
         found[path] = table["license"]

@@ -1,5 +1,8 @@
-//! Catalogue d'étoiles : un seul fichier, téléchargé une fois à la demande de l'utilisateur. Une connexion
-//! coupée reprend là où elle s'est arrêtée, même après avoir fermé l'application. Voir `catalogue.py`.
+//! Catalogue d'étoiles : un seul fichier, téléchargé une fois à la demande de l'utilisateur.
+//!
+//! « G18 » de HNSKY (Han Kleijn), tiré de Gaia eDR3 (ESA/Gaia/DPAC). Environ 1 Go : il n'est pas fourni avec
+//! AstroCraft. Une connexion coupée reprend là où elle s'est arrêtée, même après avoir fermé l'application, et le
+//! fichier n'est utilisé qu'une fois sa somme de contrôle vérifiée.
 
 use crate::net::{ask, connect, unreachable, Ask, Net};
 use crate::text::round;

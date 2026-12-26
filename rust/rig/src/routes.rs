@@ -1,11 +1,11 @@
-//! Mêmes routes que le serveur Python : corps et réponses en JSON, voir `docs/API.md`.
+//! Routes du télescope : corps et réponses en JSON, voir `docs/API.md`.
 
 use crate::RigManager;
 use astrocraft_core::{Error, Result};
 use serde_json::{json, Value};
 use std::path::Path;
 
-/// Champ absent ou de travers, comme le serveur Python.
+/// Champ absent ou de travers.
 fn invalid(field: &str) -> Error {
     Error::with("invalid", json!({"field": field}))
 }

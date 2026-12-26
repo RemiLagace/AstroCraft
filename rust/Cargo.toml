@@ -13,7 +13,7 @@ astrocraft-core = { path = "core" }
 astrocraft-develop = { path = "develop" }
 astrocraft-rig = { path = "rig" }
 astrocraft-archives = { path = "archives" }
-astrocraft-native = { path = "../native", default-features = false }
+astrocraft-native = { path = "../native" }
 rayon = "1.12.0"
 serde_json = { version = "1", features = ["preserve_order"] }
 

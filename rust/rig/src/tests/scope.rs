@@ -1,5 +1,4 @@
-//! Petit faux serveur Alpaca, fidèle à la référence officielle : le jumeau de celui de
-//! `tests/test_alpaca.py`.
+//! Petit faux serveur Alpaca, fidèle à la référence officielle.
 
 use crate::base::lock;
 use crate::{clock, sys};

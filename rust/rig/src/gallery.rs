@@ -1,7 +1,8 @@
 //! Photos gardées dans un télescope intelligent : les voir, puis les copier dans un projet.
 //!
-//! Remplace `astrocraft/rig/gallery.py`, qui reste la référence et décrit la mémoire du télescope.
-//! Rien n'y est jamais écrit ni effacé ; l'interface ne manipule que des numéros d'ensembles.
+//! Le Seestar partage sa mémoire sur le réseau, sans mot de passe : un dossier par objet, et à côté un dossier
+//! « OBJET_sub » pour les photos brutes. Rien n'y est jamais écrit ni effacé ; les chemins restent ici, l'interface ne
+//! manipule que des numéros d'ensembles déjà trouvés.
 
 use crate::clock::civil;
 use crate::note;

@@ -58,7 +58,7 @@ pub fn graded(project: &Project, stored: &Stored) -> Vec<Graded> {
 }
 
 pub fn signature(parts: &Value) -> String {
-    // Marque du moteur : la version Python garde ses propres résultats dans le même dossier
+    // L'ancienne version, en Python, gardait ses résultats dans le même dossier : ce mot les distingue encore
     let mut digest = Sha256::new();
     digest.update("rust");
     digest.update(parts.to_string());

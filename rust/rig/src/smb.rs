@@ -1,7 +1,8 @@
 //! Lire un dossier partagé en réseau (SMB 2), sans mot de passe et sans jamais rien y écrire.
 //!
-//! Remplace `astrocraft/rig/smb.py`, qui reste la référence et explique pourquoi le client du système
-//! ne suffit pas. Seul le nécessaire : ouvrir le partage, lister un dossier, lire un fichier.
+//! Un télescope intelligent partage ainsi ses photos. Le client du système ne suffit pas : Windows refuse d'emblée un
+//! partage sans mot de passe, et Android n'en a pas. Seul le nécessaire est écrit ici : ouvrir le partage, lister un
+//! dossier, lire un fichier.
 
 use crate::http::connect;
 use std::fmt;

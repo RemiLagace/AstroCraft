@@ -1,26 +1,19 @@
-# AstroCraft local API
+# AstroCraft engine API
 
-HTTP server on `127.0.0.1` only, JSON everywhere. The server **never sends sentences**:
+The interface (`app/`) and the engine (`rust/`) are in the same program and talk through a small C API
+(`rust/bridge/include/astrocraft.h`), without a network. The requests look like those of a web server:
+`ac_start(home, locales)` once, then `ac_request("GET", "/api/projects", body, size)`, as many at the same time
+as you like, outside the interface thread; `ac_free` gives back each reply, `ac_stop` cancels the job and disconnects
+the telescope.
+
+Requests and replies are JSON, except images and files. The engine **never sends sentences**:
 it sends codes and parameters, translated by the interface (`app/locales/<language>.json`).
 
 Error: 4xx status, body `{"error": {"code": "disk_full", "params": {"need": 12, "free": 3}}}`.
-Translation key: `err.<code>`, with `{need}` and `{free}` replaced.
-Any request other than GET requires `Content-Type: application/json` (except `/api/recipes/open`,
-which receives the raw file as `application/octet-stream`).
-
-## Without a network: the Rust engine
-The native app calls the same routes inside the program itself (`rust/bridge/include/astrocraft.h`):
-`ac_start(home, locales)` once, then `ac_request("GET", "/api/projects", body, size)`, as many at the same time
-as you like, outside the interface thread; `ac_free` gives back each reply, `ac_stop` cancels the job and disconnects
-the telescope. Status, type and headers are the same. Differences: no `/api/presence` or `/api/quit` (the
-window is closed instead), `quit` and `auto_quit` are `false` in `/api/info`, and a rejected field gives 400 instead of 422.
+Translation key: `err.<code>`, with `{need}` and `{free}` replaced. A rejected field gives 400 and `invalid`.
 
 ## General
-- `GET /api/info` → `{version, commit, locales: [{code, name}], home, quit}`; `commit` = git commit of the app (`-dirty`: modified folder), `null` if unknown, and always `null` in the Python server; `quit` = the Quit button is possible; `name` = `language.name` key of the file.
-- `GET /api/presence`: empty event stream, kept open by the page. When started with its browser, AstroCraft
-  closes 3 minutes after the last page, unless there is a job, a real telescope or the setting
-  `auto_quit` is `false` (`presence.py`). `auto_quit` in `/api/info`: this closing is possible.
-- `POST /api/quit`: cancels the current job, disconnects the telescope and closes the program.
+- `GET /api/info` → `{version, commit, locales: [{code, name}], home, quit}`; `commit` = git commit of the app (`-dirty`: modified folder), `null` if unknown; `quit` and `auto_quit` are always `false`; `name` = `language.name` key of the file.
 - `GET /api/settings`, `PUT /api/settings`: `{language, night, latitude, longitude, indi_host, indi_port, auto_quit, star_method, fast}`
   (`null` = not set). Partial PUT accepted, returns the complete object.
 - `GET /api/browse?path=` → `{path, parent, folders: [{name, path}], fits, shortcuts: [{code, path, name?}], mount_first}`
@@ -31,7 +24,7 @@ window is closed instead), `quit` and `auto_quit` are `false` in `/api/info`, an
   `{id, kind, project, state: running|done|error|cancelled, progress: 0..1, step: {code, params}, error, result}`.
   `kind`: `scan | build | export | archives | gallery | catalogue`. `POST /api/job/cancel`.
   `step` codes: `starting, scan.read{done,total}, scan.measure{done,total}, archive.download{done,total,size}, archive.prepare{filter}, stack.calibrate{filter},
-  stack.stars{done,total}, stack.stack{filter,count}, stars.locate, stars.optics{filter}, stars.remove{filter}, catalogue.download{size,total,left} (MB; `left` = seconds left or `null`), catalogue.check, develop.prepare (Rust engine),
+  stack.stars{done,total}, stack.stack{filter,count}, stars.locate, stars.optics{filter}, stars.remove{filter}, catalogue.download{size,total,left} (MB; `left` = seconds left or `null`), catalogue.check, develop.prepare,
   export.render, export.write{format}`.
   Only one job at a time (`busy` otherwise).
 

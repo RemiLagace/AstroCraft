@@ -1,6 +1,4 @@
 //! Moteur d'AstroCraft, sans Python ni OpenCV : il tourne tel quel sur un ordinateur ou un téléphone.
-//!
-//! Chaque module porte le nom de celui qu'il remplace dans `astrocraft/`, qui reste la référence.
 
 pub mod aperture;
 pub mod calibration;

@@ -23,8 +23,8 @@ use std::sync::{Arc, Mutex};
 
 /// Choix de la référence : le premier filtre présent
 const ORDER: [&str; 9] = ["Ha", "L", "RGB", "G", "R", "B", "OIII", "SII", "Mono"];
-/// À augmenter si le résultat du calcul change : invalide le cache. Le même numéro qu'en Python tant
-/// que les deux donnent la même image : une recette passe alors de l'une à l'autre.
+/// À augmenter si le résultat du calcul change : invalide le cache. La recette le porte aussi, pour dire
+/// si elle redonnera la même image.
 pub const VERSION: i64 = 13;
 /// Idem, quand la mesure de chaque pose change.
 pub const ANALYSIS: i64 = 12;
@@ -443,7 +443,7 @@ fn integrate(frames: &[Frame], width: usize, height: usize, job: &Job, report: &
     let mut out: Vec<Plane> = (0..channels).map(|_| Plane::new(width, height)).collect();
     let mut used = Plane::<u16>::new(width, height);
     // Assez de lignes pour être rapide, assez peu pour que chaque fil tienne en mémoire. Leur nombre change un peu
-    // l'image (bords des bandes, arrondis) : le même qu'en Python, il ne dépend jamais de la mémoire libre ni des cœurs.
+    // l'image (bords des bandes, arrondis) : il ne dépend donc jamais de la mémoire libre ni des cœurs.
     let line = (width * channels * (frames.len() * 4 + 8)) as u64;
     let rows = ((1 << 27) / (4 * width * channels * frames.len())).clamp(32, 512);
     let threads = memory::workers(line * rows as u64);

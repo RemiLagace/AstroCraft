@@ -1,5 +1,5 @@
 //! Hasard de NumPy (`default_rng` : SeedSequence, PCG64, ziggourat) : mêmes graines, mêmes tirages.
-//! Le ciel simulé garde ainsi les mêmes étoiles que dans la version Python.
+//! Le ciel simulé garde ainsi les mêmes étoiles partout, d'une version à l'autre.
 
 use std::sync::OnceLock;
 

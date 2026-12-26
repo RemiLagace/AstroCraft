@@ -1,8 +1,7 @@
 //! Télescope simulé : essayer toute l'application sans matériel ni ciel dégagé.
 //!
 //! Le ciel est toujours le même au même endroit : deux poses d'une cible montrent les mêmes
-//! étoiles, légèrement décalées et tournées, comme avec un vrai télescope. Ce sont aussi celles de
-//! la version Python.
+//! étoiles, légèrement décalées et tournées, comme avec un vrai télescope.
 
 use crate::base::{lock, Camera, Driver, Event, Focuser, Frame, Mount, Names, State};
 use crate::random::Random;

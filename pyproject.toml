@@ -1,34 +1,22 @@
+# Outils et tests seulement : l'application n'a rien en Python
 [project]
-name = "astrocraft"
+name = "astrocraft-outils"
 version = "0.1.0"
-description = "Astrophotographie de A à Z, simple : capturer, trier, empiler, embellir, partager."
-readme = "README.md"
+description = "Tests et outils d'AstroCraft"
 license = "AGPL-3.0-or-later"
-license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
-    "fastapi>=0.115",
-    "uvicorn>=0.30",
-    "numpy>=1.26",
     "astropy>=6.0",
+    "numpy>=1.26",
     "opencv-python-headless>=4.9",
+    "pytest>=8",
+    "ruff>=0.6",
     "scipy>=1.12",
-    "sep>=1.2",
     "tifffile>=2024.1",
 ]
 
-[project.scripts]
-astrocraft = "astrocraft.__main__:main"
-
-[dependency-groups]
-dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.6"]
-
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
-
-[tool.hatch.build.targets.wheel]
-packages = ["astrocraft"]
+[tool.uv]
+package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

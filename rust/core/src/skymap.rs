@@ -2,8 +2,11 @@
 //!
 //! Le catalogue est « G18 » (HNSKY), tiré de Gaia : toutes les étoiles jusqu'à la magnitude 18 en bleu.
 //! Il est téléchargé une fois à la demande de l'utilisateur (`astrocraft-archives`), puis tout se fait
-//! sans Internet. Il reste compressé, et seules les régions utiles sont lues. Mêmes calculs que
-//! `skymap.py`, qui les explique.
+//! sans Internet. Il reste compressé, et seules les régions utiles sont lues.
+//!
+//! ```text
+//! en-tête ──► région du ciel ──► étoiles du catalogue ──► triangles ──► ajustement ──► positions
+//! ```
 
 use crate::fits::Header;
 use crate::register::{find_stars, pairs, triangles};

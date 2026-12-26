@@ -1,4 +1,4 @@
-//! Pour comparer avec la version Python : voir `tests/test_rust_rig.py`.
+//! Calculs du télescope, pour `tests/test_rust_rig.py` et `tests/test_rust_references.py`.
 //!
 //! - `sky` : lit `[[ra, dec, t, latitude, longitude], ...]`, rend les positions calculées ;
 //! - `targets LATITUDE LONGITUDE T` : le catalogue du soir ;

@@ -1,7 +1,6 @@
 """Faux ciel et faux catalogue au format « 290-5 » de G18, pour essayer sans Internet."""
 
 import bisect
-import sys
 import zipfile
 
 import numpy as np
@@ -46,12 +45,8 @@ def encode(some: np.ndarray) -> bytes:
     return bytes(out)
 
 
-def catalogue(some: np.ndarray, path=None):
+def catalogue(some: np.ndarray, path):
     """Écrit les 290 régions."""
-    if not path:
-        from astrocraft import skymap  # version Python seulement
-
-        path = skymap.path()
     path.parent.mkdir(parents=True, exist_ok=True)
     areas = {}
     for star in some:
@@ -63,8 +58,6 @@ def catalogue(some: np.ndarray, path=None):
             for part in range(1, count + 1):
                 here = np.array(areas.get((ring, part), [])).reshape(-1, 3)
                 z.writestr(f"g18_{ring:02d}{part:02d}.290", encode(here))
-    if known := sys.modules.get("astrocraft.skymap"):
-        known.forget()  # la version Python garde les régions lues
     return path
 
 

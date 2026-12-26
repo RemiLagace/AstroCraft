@@ -1,7 +1,6 @@
 //! Étape « Embellir » : aperçu, loupe, export et recette.
 //!
-//! Même image que `astrocraft/develop.py`, `glow.py` et `recipefile.py`, qui restent la référence ;
-//! `tests/test_rust_develop.py` compare les deux.
+//! `tests/test_rust_references.py` garde l'empreinte des images obtenues avec chaque palette et chaque réglage.
 
 mod border;
 mod cache;
@@ -17,7 +16,7 @@ mod surface;
 mod tiff;
 mod view;
 
-/// Version du rendu, écrite dans la recette. La même que `develop.VERSION` en Python.
+/// Version du rendu, écrite dans la recette.
 pub const VERSION: i64 = 10;
 
 pub use developer::{Developer, Open, Preview};

@@ -1,8 +1,11 @@
 """Fabrique les fichiers de ce dossier avec astropy, la référence des essais Rust.
 
-    PYTHONPATH=. .venv/bin/python rust/archives/src/data/fabriquer.py [dossier de vrais FITS]
+    uv run python rust/archives/src/data/fabriquer.py [dossier de vrais FITS]
 
 Avec un dossier, la position des vraies photos est ajoutée à `wcs.json` (mots-clés WCS seulement).
+
+`rice-1-attendu.fits`, `mosaique-attendu.fits` et `mosaique-reduite.fits` ne se refont pas :
+l'ancienne version, en Python, les a écrits (commit 3dda644, `astrocraft/archives.py`).
 """
 
 import io
@@ -11,13 +14,10 @@ import re
 import sys
 import warnings
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 from astropy.io import fits
 from astropy.wcs import WCS
-
-from astrocraft import archives
 
 warnings.simplefilter("ignore")
 HERE = Path(__file__).parent
@@ -69,7 +69,7 @@ for name, (a, options) in CASES.items():
     with fits.open(io.BytesIO(out.getvalue())) as hdus:
         np.asarray(hdus["SCI"].data, ">f4").tofile(HERE / f"{name}.f32")
 
-# ------------------------- fichiers complets, convertis par la version Python
+# ------------------------- mosaïque complète, à convertir
 mosaic = np.zeros((80, 90), np.float32)
 mosaic[10:70, 5:85] = rng.normal(3, 0.1, (60, 80))
 mosaic[20, 30] = np.nan
@@ -94,41 +94,6 @@ primary = fits.PrimaryHDU(header=fits.Header({"TELESCOP": "JWST", "INSTRUME": "N
 fits.HDUList([primary, science, *(fits.ImageHDU(mosaic, name=n) for n in ("ERR", "WHT"))]).writeto(
     HERE / "mosaique.fits", overwrite=True
 )
-
-credit = (
-    "Images taken with the 0.4 m telescopes operated by Las Cumbres Observatory, "
-    "program L'essai. CC BY-NC 4.0"
-)
-s = {
-    "credit": credit,
-    "title": "M51",
-    "source": "jwst",
-    "telescope": "Webb",
-    "instrument": "NIRCAM",
-    "date": "2023-06-08",
-}
-archives.write_exposure(
-    HERE / "rice-1.fits.fz",
-    {"filter": "R", "original": "rp", "path": HERE / "rice-1-attendu.fits"},
-    s,
-)
-with fits.open(HERE / "mosaique.fits") as hdus:
-    at = hdus["SCI"].fileinfo()
-part = HERE / "mosaique.part"
-part.write_bytes((HERE / "mosaique.fits").read_bytes()[at["hdrLoc"] : at["datLoc"] + 80 * 90 * 4])
-t = {
-    "filter": "F187N",
-    "original": "F187N",
-    "exposure": 773.0,
-    "path": HERE / "mosaique-attendu.fits",
-    "place": {"primary": primary.header},
-}
-quiet = SimpleNamespace(job=SimpleNamespace(report=lambda *a, **k: None))
-archives.finish([t], [part], s, quiet, [])
-
-part.write_bytes((HERE / "mosaique.fits").read_bytes()[at["hdrLoc"] : at["datLoc"] + 80 * 90 * 4])
-archives.FINISHED_PIXELS = 1000
-archives.finish([{**t, "path": HERE / "mosaique-reduite.fits"}], [part], s, quiet, [])
 
 # ------------------------- positions
 BASE = {

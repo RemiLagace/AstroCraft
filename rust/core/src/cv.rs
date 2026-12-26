@@ -1,5 +1,6 @@
 //! Opérations d'image d'OpenCV dont AstroCraft a besoin, avec les mêmes conventions : centres de
-//! pixels, bords, tailles de noyaux. Comparées à OpenCV par `tests/test_rust.py`.
+//! pixels, bords, tailles de noyaux. Le résultat complet se vérifie avec
+//! `tests/test_rust_references.py`.
 
 use crate::Plane;
 use astrocraft_native::blur::{kernel, mirror};

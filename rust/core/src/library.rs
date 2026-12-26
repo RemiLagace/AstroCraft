@@ -170,7 +170,7 @@ pub fn has_suffix(name: &str, suffixes: &[&str]) -> bool {
 
 fn collect(folder: &Path, out: &mut Vec<PathBuf>, ignored: &mut Ignored) -> Result<()> {
     let (mut folders, mut names) = (Vec::new(), Vec::new());
-    // Un dossier interdit ou débranché en cours de route est sauté, comme en Python
+    // Un dossier interdit ou débranché en cours de route est sauté
     for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         let link = entry.file_type().is_ok_and(|t| t.is_symlink());

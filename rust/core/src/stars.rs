@@ -331,7 +331,7 @@ fn draw(seed: &mut u64) -> u64 {
 
 /// Un hasard propre à chaque filtre et à chaque couleur : le même grain dans tous s'additionnerait en
 /// points visibles au lieu de s'atténuer. Il ne vient pas des pixels : un arrondi différent, d'un
-/// appareil à l'autre, changerait alors tout le grain. Mêmes nombres que `Draws` dans `stars.py`.
+/// appareil à l'autre, changerait alors tout le grain.
 fn seed_of(name: &str) -> u64 {
     name.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3))
 }
@@ -679,7 +679,7 @@ mod tests {
     }
 
     #[test]
-    fn memes_tirages_que_python() {
+    fn tirages_toujours_les_memes() {
         let mut seed = seed_of("Ha/0");
         assert_eq!([draw(&mut seed), draw(&mut seed)], [5386797361813411327, 11194547341971829580]);
     }

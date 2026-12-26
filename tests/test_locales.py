@@ -6,16 +6,23 @@ from pathlib import Path
 
 import pytest
 
-from astrocraft import APP, TARGETS, archives, develop, quality, stacking
-from astrocraft.rig import gallery
-
-ROOT = Path(__file__).parent.parent / "astrocraft"
+ROOT = Path(__file__).parent.parent
 LOCALES = {p.stem: json.loads(p.read_text(encoding="utf-8"))
-           for p in sorted((APP / "locales").glob("*.json"))}
+           for p in sorted((ROOT / "app" / "locales").glob("*.json"))}
 ENGLISH = LOCALES["en"]
-SCRIPTS = "\n".join(p.read_text(encoding="utf-8")
-                    for p in sorted((ROOT / "web" / "js").rglob("*.js")))
 PLURALS = {"zero", "one", "two", "few", "many", "other"}
+
+
+def sources(folder: str, *ends: str) -> str:
+    """Tout le code d'un dossier, sans les tests."""
+    return "\n".join(p.read_text(encoding="utf-8").split("#[cfg(test)]\nmod")[0]
+                     for p in sorted((ROOT / folder).rglob("*"))
+                     if p.suffix in ends and not {"target", "tests", "examples"} & set(p.parts)
+                     and p.name != "tests.rs")
+
+
+INTERFACE = sources("app/qml", ".qml", ".js")
+ENGINE = sources("rust", ".rs")
 
 
 def base(key: str) -> str:
@@ -55,62 +62,85 @@ def test_values_are_plain_text(code):
                 and f"{k.rpartition('.')[0]}.other" not in LOCALES[code]]
 
 
+def calls() -> list[str]:
+    """Ce qui est entre les parenthèses de chaque t(...) et tn(...)."""
+    found = []
+    for start in re.finditer(r"\btn?\(", INTERFACE):
+        depth, end = 1, start.end()
+        while depth:
+            depth += {"(": 1, ")": -1}.get(INTERFACE[end], 0)
+            end += 1
+        found.append(INTERFACE[start.end() : end - 1])
+    return found
+
+
 def test_keys_used_by_the_interface_exist():
-    # t('clé'), tn('clé', …) et les choix t(x ? 'clé.a' : 'clé.b')
-    used = set(re.findall(r"\btn?\(\s*'([\w.]+)'", SCRIPTS))
-    for call in re.findall(r"\btn?\(([^()'`]*\?[^()`]*)\)", SCRIPTS):
-        used |= set(re.findall(r"'([\w]+\.[\w.]+)'", call))
-    assert len(used) > 150
-    assert not sorted(k for k in used if not exists(k))
+    """t("clé") et t(x ? "clé.a" : "clé.b") ; t("famille." + x) demande au moins un texte."""
+    keys, families, endings = set(), set(), set()
+    for call in calls():
+        for text, more in re.findall(r'"([\w.]+)"(\s*\+)?', call):
+            if more or text.endswith("."):
+                families.add(text)
+            elif text.startswith("."):  # t(topic + ".help")
+                endings.add(text)
+            elif "." in text:
+                keys.add(text)
+    assert len(keys) > 300 and len(families) > 25
+    assert not sorted(k for k in keys if not exists(k))
+    assert not sorted(f for f in families if not any(k.startswith(f) for k in ENGLISH))
+    assert not sorted(e for e in endings if not any(k.endswith(e) for k in ENGLISH))
+    labels = set(re.findall(r'\blabel\("([\w.]+)"', INTERFACE))
+    assert labels
+    assert not sorted(f for f in labels if not any(k.startswith(f"{f}.") for k in ENGLISH))
 
 
-def test_key_families_exist():
-    for prefix in set(re.findall(r"\btn?\(`([\w.]+)\.\$\{", SCRIPTS)):
-        assert any(k.startswith(f"{prefix}.") for k in ENGLISH), prefix
+def listed(name: str) -> list[str]:
+    """Premiers mots d'une liste constante du moteur : `const NAME: ... = [("mot", ...), ...]`."""
+    text = re.search(rf"\bconst {name}: [^=]*=\s*(\[.*?\]);", ENGINE, re.S)[1]
+    return re.findall(r'\(\s*"([\w.]+)"', text) or re.findall(r'"([\w.]+)"', text)
 
 
-def test_server_codes_are_translated():
-    params = [p for step in develop.PARAMS.values() for p in step
-              if p not in ("palette", "mix", "base")]
+def test_engine_codes_are_translated(rust, tools):
+    about = tools.value("describe")
     # Les quatre bords du cadre se règlent sur l'image, sans étiquette
-    params = [p for p in params if not p.startswith("crop_")]
+    params = [p for step in about["steps"] for p in step["params"] if not p.startswith("crop_")]
+    palettes = tools.value("available_palettes", filters=[
+        "SII", "Ha", "OIII", "L", "R", "G", "B", "RGB"])
+    problems = re.findall(r'\badd\(.*, "(\w+)"\)', ENGINE)
+    steps = re.findall(r'"((?:scan|archive|catalogue|stack|stars|develop|export)\.[a-z]+)"', ENGINE)
     families = {
-        "node": [*develop.STEPS, "photos", "stack", "optics", "starless"],
+        "node": ["photos", *listed("HEAVY"), *(s["id"] for s in about["steps"])],
         "param": [*params, "optics"],
         "starmethod": ["shape", "catalogue"],
-        "palette": [*develop.PALETTES, "CUSTOM", "MONO"],
-        "palette.short": [*develop.PALETTES, "CUSTOM", "MONO"],
-        "style": develop.STYLES,
-        "format": [*develop.FORMATS, "recipe"],
-        "picky": quality.LIMITS,
-        "rejection": stacking.REJECTION,
-        "problem": ["damaged", "nostars", "blur", "clouds", "sky", "trail"],
-        "problem.long": ["damaged", "nostars", "blur", "clouds", "sky", "trail"],
+        "palette": palettes,
+        "palette.short": palettes,
+        "style": about["styles"],
+        "format": [*listed("FORMATS"), "recipe"],
+        "picky": ["tolerant", "normal", "strict"],
+        "rejection": ["soft", "normal", "strong"],
+        "problem": problems,
+        "problem.long": problems,
         "ignored": ["unreadable", "work", "other_format"],
-        "job": ["scan", "build", "export", "archives", "gallery", "catalogue"],
-        "gallery.kind": gallery.KINDS,
+        "job": re.findall(r'jobs\.start\("(\w+)"', ENGINE),
+        "gallery.kind": listed("KINDS"),
         "browse": ["home", "pictures", "downloads", "captures"],
-        "step": ["starting", "scan.read", "scan.measure", "archive.download",
-                 "archive.prepare", "stack.calibrate", "stack.stars",
-                 "stack.stack", "stars.optics", "stars.remove", "stars.locate",
-                 "catalogue.download", "catalogue.check", "export.render", "export.write"],
-        "source": [s["id"] for s in archives.SOURCES],
-        "kind": {t["kind"] for t in json.loads(TARGETS.read_text(encoding="utf-8"))},
+        "step": ["starting", *steps],
+        "source": [s["id"] for s in rust.get("archives/sources")["sources"]],
+        "kind": {t["kind"] for t in rust.get("targets")},
     }
+    assert min(len(codes) for codes in families.values()) >= 2
+    assert {len(families[k]) for k in ("palette", "problem", "job", "format")} == {17, 6}
     missing = [f"{family}.{code}" for family, codes in families.items() for code in codes
                if not exists(f"{family}.{code}")]
-    explained = ("node", "param", "palette", "style", "source", "gallery.kind",
-                 "starmethod")
+    explained = ("node", "param", "palette", "style", "source", "gallery.kind", "starmethod")
     missing += [f"{f}.{c}.help" for f in explained for c in families[f]
                 if not exists(f"{f}.{c}.help")]
     assert not missing
 
 
 def test_errors_are_translated():
-    source = "\n".join(p.read_text(encoding="utf-8") for p in ROOT.rglob("*.py"))
-    codes = set(re.findall(r"UserError\(\s*\"(\w+)\"", source))
-    codes |= set(re.findall(r"\"code\": \"(\w+)\"", source))
-    codes |= set(re.findall(r"\"((?:invalid|no)_\w+|\w+_(?:failed|lost|busy))\"", source))
-    codes |= {"no_mount", "no_camera", "no_focuser", "offline", "unknown"}
-    codes -= {"starting", "drive"}  # étape d'une tâche, raccourci de dossier : pas des erreurs
+    codes = set(re.findall(r'Error::(?:user|with)\(\s*"(\w+)"', ENGINE))
+    codes |= set(re.findall(r'"((?:invalid|no)_\w+|\w+_(?:failed|lost|busy))"', ENGINE))
+    codes |= {"unexpected", "stop_unconfirmed", "offline", "unknown"}
+    assert len(codes) > 60
     assert not sorted(c for c in codes if f"err.{c}" not in ENGLISH)

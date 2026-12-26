@@ -1,6 +1,5 @@
-//! Boucles de calcul d'AstroCraft, partagées par la version Python (`python.rs`, module
-//! `astrocraft_native`) et par le moteur entièrement en Rust (dossier `rust/`). Chaque fonction a
-//! son équivalent en Python, qui sert de référence aux tests.
+//! Boucles de calcul d'AstroCraft, dont se sert le moteur (`rust/`). Elles se vérifient par l'empreinte exacte de
+//! leurs résultats (`tests/`), la même sur chaque système.
 
 pub mod background;
 pub mod blur;
@@ -17,5 +16,3 @@ pub mod odd;
 pub mod sharpen;
 pub mod simd;
 pub mod warp;
-#[cfg(feature = "python")]
-mod python;

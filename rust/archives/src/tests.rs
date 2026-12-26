@@ -1,5 +1,5 @@
 //! Archives publiques, sans réseau : réponses enregistrées et petits fichiers fabriqués.
-//! Mêmes cas que `tests/test_archives.py`, et comparaison avec astropy (`data/fabriquer.py`).
+//! Fichiers comparés à ceux d'astropy (`data/fabriquer.py`).
 
 use crate::net::{self, Answer, Ask, Net};
 use crate::sets::{FileRef, Filter, Place, Set, Target};
@@ -412,7 +412,7 @@ fn same_file(path: &Path, wanted: &[u8]) {
 }
 
 #[test]
-fn fichiers_identiques_a_ceux_de_python() {
+fn fichiers_identiques_a_ceux_de_l_ancienne_version() {
     let folder = Temp::new("identiques");
     let (from, to) = (folder.0.join("a.part"), folder.0.join("b.fits"));
     let (set, mut filter) = sample();

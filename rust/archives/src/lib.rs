@@ -4,7 +4,17 @@
 //! nom ──► position ──► recherche par source ──► ensembles ──► téléchargement ──► FITS simples
 //! ```
 //!
-//! Remplace `astrocraft/archives.py`, qui reste la référence et explique le choix des sources.
+//! Un « ensemble » est ce qu'un débutant veut vraiment : des fichiers qui vont ensemble (même télescope, même
+//! caméra, même cadrage), pas une liste de fichiers épars.
+//!
+//! Sources, toutes consultées sans compte (décembre 2026) :
+//! - `lco` : Las Cumbres Observatory, poses individuelles calibrées, à empiler. CC BY-NC 4.0 ;
+//! - `jwst`, `hst` : archive MAST du STScI (NASA/ESA), images déjà empilées. Domaine public ;
+//! - `sky` : Digitized Sky Survey 2 par le service hips2fits du CDS, tout le ciel. CC BY-NC-SA 4.0.
+//!
+//! Écartées : SkyView (mêmes plaques que `sky`), l'archive de l'ESA (mêmes fichiers que MAST), NOIRLab (nuits
+//! techniques, difficiles à trier pour un débutant), Pan-STARRS par hips2fits (l'échelle des intensités y change
+//! d'un filtre à l'autre).
 //!
 //! Vie privée : rien ne part sans un geste de l'utilisateur, et rien d'autre que l'objet cherché.
 //! Sécurité : https seulement, vers les seuls hôtes de `net::HOSTS` (vérifiés à chaque redirection) ;

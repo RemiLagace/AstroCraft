@@ -2,7 +2,7 @@
 
 use unicode_normalization::UnicodeNormalization;
 
-/// Nom interne, puis graphies rencontrées (minuscules, sans séparateur) : voir `library.py`.
+/// Nom interne, puis graphies rencontrées (minuscules, sans séparateur).
 const FILTERS: [(&str, &[&str]); 7] = [
     ("Ha", &["ha", "halpha", "hα", "hydrogen", "hydrogenalpha", "h"]),
     ("OIII", &["oiii", "o3", "o", "oxygen"]),

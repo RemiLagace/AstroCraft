@@ -89,7 +89,7 @@ impl Set {
     /// Ce que voit l'interface : aucune adresse.
     pub fn value(&self) -> Value {
         let filters: Vec<Value> = self.filters.iter().map(|f| {
-            // Un relevé du ciel n'a pas de durée de pose : zéro entier, comme la version Python
+            // Un relevé du ciel n'a pas de durée de pose : zéro entier
             let exposure = if self.source == "sky" { json!(0) } else { json!(f.exposure) };
             json!({"name": f.name, "original": f.original, "wavelength": f.wavelength, "count": f.files.len(),
                    "exposure": exposure, "bytes": f.bytes, "chosen": f.chosen})

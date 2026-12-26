@@ -8,7 +8,7 @@ script refuse donc un dossier modifié, ou différent de GitHub. Il refuse aussi
 sur la branche commune : une fois fusionnée, elle donnerait un mélange que personne n'a essayé.
 
 Il faut `uv`, Rust et de quoi fabriquer l'application (Qt, CMake, Ninja...) : voir app/README.md.
-Les tests Python portent sur l'ancienne version, qui sert de référence aux calculs du moteur Rust.
+Les tests en Python essaient le moteur Rust de l'extérieur, comme le fait l'application.
 
 Il ne change ni branche ni fichier suivi par git ; tout se fait dans dist/cache/check. L'application
 fabriquée remplace celle de dist/ : pour garder l'ancienne, travailler dans une copie à part.
@@ -34,7 +34,6 @@ RUST = "1.100.1"  # la même version que dans linux/inside-qt.sh et macos/build-
 KIT = {"linux": "gcc_64", "darwin": "macos", "win32": "msvc*_64"}
 SCRIPT = {"linux": "packaging/linux/build-qt.sh", "darwin": "packaging/macos/build-qt.sh",
           "win32": "packaging/windows/build-qt.ps1"}
-NETWORK = ["test_alpaca.py", "test_devices.py", "test_indi.py", "test_rig.py", "test_start.py"]
 
 
 class Refused(Exception):
@@ -78,12 +77,11 @@ def same_as_github(root: Path = ROOT) -> str:
 
 
 def groups(tests: Path = ROOT / "tests") -> dict[str, list[str]]:
-    """Tous les tests, en quatre parts à peu près égales et indépendantes."""
-    apart = {"test_pipeline.py", *NETWORK}
-    others = sorted(p.name for p in tests.glob("test_*.py") if p.name not in apart)
-    return {"melange": ["tests/test_pipeline.py", "-k", "melange"],
-            "rendu": ["tests/test_pipeline.py", "-k", "not melange"],
-            "reseau": [f"tests/{name}" for name in NETWORK],
+    """Tous les tests, en trois parts indépendantes : les plus longs à part."""
+    names = sorted(p.name for p in tests.glob("test_*.py"))
+    long = {"references": "test_rust_references.py", "rendu": "test_rust_look.py"}
+    others = [name for name in names if name not in long.values()]
+    return {**{part: [f"tests/{name}"] for part, name in long.items()},
             "autres": [f"tests/{name}" for name in others]}
 
 
@@ -101,8 +99,7 @@ def run(name: str, command: list, env: dict) -> bool:
 def environment() -> dict:
     env = {**os.environ, "UV_PROJECT_ENVIRONMENT": str(WORK / "venv"), "PYTHONUTF8": "1",
            "ASTROCRAFT_HOME": str(WORK / "home")}
-    for name in ("ASTROCRAFT_NATIVE", "ASTROCRAFT_URL", "VIRTUAL_ENV"):
-        env.pop(name, None)
+    env.pop("VIRTUAL_ENV", None)
     # Une vieille version de Rust par défaut ne sait pas compiler le moteur
     if "RUSTUP_TOOLCHAIN" not in env and shutil.which("rustup"):
         found = subprocess.run(["rustup", "toolchain", "list"], capture_output=True, text=True)
@@ -112,23 +109,10 @@ def environment() -> dict:
 
 
 def prepare(env: dict) -> Path | None:
-    """Environnement Python à part, avec le moteur Rust."""
-    python = WORK / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    shutil.rmtree(WORK / "wheels", ignore_errors=True)
+    """Environnement Python à part, avec les outils des tests."""
     if not run("installation", ["uv", "sync", "--frozen", "--python", "3.12"], env):
         return None
-    if not run("moteur", ["uvx", "maturin==1.16.0", "build", "--release", "--locked", "-m",
-                          "native/Cargo.toml", "-i", python, "-o", WORK / "wheels"],
-               {**env, "CARGO_TARGET_DIR": str(WORK / "target")}):
-        return None
-    wheel = next((WORK / "wheels").glob("*.whl"))
-    if not run("installation-moteur", ["uv", "pip", "install", "--python", python,
-                                       "--reinstall", wheel], env):
-        return None
-    # Sans le moteur, ses tests seraient ignorés en silence
-    if not run("essai-moteur", [python, "-c", "import astrocraft_native"], env):
-        return None
-    return python
+    return WORK / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 
 def count(report: Path) -> dict[str, int]:
@@ -172,9 +156,7 @@ def test_rust(env: dict) -> tuple[bool, dict[str, int]]:
     """Le moteur, puis `native/`, qui n'en fait pas partie : là sont les empreintes des images."""
     env = {**env, "CARGO_TARGET_DIR": str(WORK / "cargo")}
     fine, total = True, {"passed": 0, "failed": 0, "skipped": 0}
-    # Sans « python », que seul un vrai Python peut charger
-    for name, chosen in {"rust": ["--workspace"],
-                         "native": ["--release", "--no-default-features"]}.items():
+    for name, chosen in {"rust": ["--workspace"], "native": ["--release"]}.items():
         done = run(f"tests-{name}", ["cargo", "test", "--locked", "--no-fail-fast",
                                      "--manifest-path", f"{name}/Cargo.toml", *chosen], env)
         log = (WORK / f"tests-{name}.log").read_text(encoding="utf-8", errors="replace")
@@ -308,7 +290,7 @@ def main() -> int:
     lines = [f"Système      : {system()}",
              f"Branche      : {branch}",
              f"Commit       : {commit}{'' if local else ' (identique à GitHub)'}",
-             f"Moteur       : {word(python)}",
+             f"Outils       : {word(python)}",
              f"Style        : {word(style)}",
              *(f"{'Tests ' + name:<12} : {word(good)}" + (
                  f" (réussis : {total['passed']}, ignorés : {total['skipped']}, "
