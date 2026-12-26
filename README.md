@@ -14,7 +14,7 @@ Everything happens on your phone or computer, and your original files are never 
 | Linux computer | [App](#on-a-linux-computer) |
 | Windows computer | [App](#on-a-windows-computer) |
 | Mac | [App](#on-a-mac) |
-| iPhone or iPad | Not ready yet |
+| iPhone or iPad | Only from a Mac with Xcode, see [app/README.md](app/README.md) |
 
 There is no ready-made download yet: each version is made with one command.
 
