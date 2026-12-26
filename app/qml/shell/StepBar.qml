@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 
-// Les cinq étapes : dans la barre du haut (`above`), en bas d'un téléphone, ou à gauche en paysage (`rail`).
+// Les étapes : dans la barre du haut (`above`), en bas d'un téléphone, ou à gauche en paysage (`rail`).
 Rectangle {
     id: bar
     property bool above: false
@@ -36,7 +36,7 @@ Rectangle {
             Layout.alignment: Qt.AlignHCenter
         }
         Repeater {
-            model: ["capture", "sort", "stack", "develop", "share"]
+            model: Scope.stages
 
             StepTab {
                 required property string modelData

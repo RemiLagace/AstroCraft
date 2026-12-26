@@ -52,6 +52,7 @@ Loader {
             }
             Btn {
                 glyph: "download"
+                visible: Scope.offered
                 text: Tr.t("sort.gallery")
                 Layout.alignment: Qt.AlignHCenter
                 onClicked: Store.go("gallery")
@@ -64,6 +65,7 @@ Loader {
             }
             Btn {
                 glyph: "telescope"
+                visible: Scope.offered
                 text: Tr.t("sort.empty.capture")
                 Layout.alignment: Qt.AlignHCenter
                 onClicked: Store.go("capture")

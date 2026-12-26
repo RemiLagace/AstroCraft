@@ -98,7 +98,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Q"; onActivated: window.close() }
     Shortcut { sequences: [StandardKey.Back]; enabled: Store.step !== "home"; onActivated: Store.go("home") }
     Repeater {
-        model: ["capture", "sort", "stack", "develop", "share"]
+        model: Scope.stages
         Item {
             id: key
             required property string modelData
