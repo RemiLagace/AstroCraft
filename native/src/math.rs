@@ -17,6 +17,29 @@ pub fn sin_cos(x: f64) -> (f64, f64) {
     (sin(x), cos(x))
 }
 
+macro_rules! whole_power {
+    ($name:ident, $t:ty) => {
+        /// Puissance entière par multiplications répétées. Celle de Rust appelle le `pow` du système sous Windows, si
+        /// l'exposant n'est pas écrit en dur : son dernier chiffre diffère.
+        #[inline]
+        pub fn $name(mut x: $t, n: i32) -> $t {
+            let (mut left, mut out) = (n.unsigned_abs(), 1.0);
+            loop {
+                if left & 1 == 1 {
+                    out *= x;
+                }
+                left >>= 1;
+                if left == 0 {
+                    return if n < 0 { 1.0 / out } else { out };
+                }
+                x *= x;
+            }
+        }
+    };
+}
+whole_power!(powi, f64);
+whole_power!(powif, f32);
+
 /// Les mêmes, pour le code C de `sep/` : voir `sepcore.h`.
 mod sep {
     #[no_mangle]

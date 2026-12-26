@@ -359,7 +359,7 @@ struct Fit {
 }
 
 fn powers(p: Point, degree: usize) -> Vec<f64> {
-    (0..=degree).flat_map(|i| (0..=degree - i).map(move |j| p[0].powi(i as i32) * p[1].powi(j as i32))).collect()
+    (0..=degree).flat_map(|i| (0..=degree - i).map(move |j| math::powi(p[0], i as i32) * math::powi(p[1], j as i32))).collect()
 }
 
 impl Fit {

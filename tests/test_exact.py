@@ -10,10 +10,12 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).parent.parent
-# Méthodes de f32 et f64 qui appellent la bibliothèque du système ; `sqrt` et `powi`, non
+# Méthodes de f32 et f64 qui appellent la bibliothèque du système ; `sqrt`, non. `powi` aussi sous
+# Windows, sauf si l'exposant est écrit en dur : le compilateur en fait alors des multiplications
 SYSTEM = re.compile(r"(?:\.|\bf(?:32|64)::)(?:hypot|exp|exp2|exp_m1|ln|ln_1p|log|log2|log10|powf"
                     r"|cbrt|sin|cos|tan|sin_cos|asin|acos|atan|atan2|sinh|cosh|tanh|asinh|acosh|atanh"
-                    r"|mul_add)\b(?=\s*[(),])")
+                    r"|mul_add)\b(?=\s*[(),])"
+                    r"|(?:\.|\bf(?:32|64)::)powi\b(?!\(-?\d+\))")
 # Le C de SEP passe par `sepcore.h`, qui remplace celles-ci
 REPLACED = {"atan2", "expf", "log", "pow"}
 C_SYSTEM = re.compile(r"\b((?:hypot|exp|exp2|expm1|log|log2|log10|log1p|pow|cbrt|sin|cos|tan"
@@ -49,6 +51,7 @@ def test_aucune_fonction_du_systeme_en_c():
 @pytest.mark.parametrize("text, seen", [
     ("dx.hypot(dy)", True), ("(a + b).powf(0.5)", True), (".map(f64::ln)", True),
     ("math::hypot(dx, dy)", False), ("math::sin(a)", False), ("x.sqrt()", False),
-    ("x.powi(2)", False), ("v.log(", True)])
+    ("x.powi(2)", False), ("x.powi(-3)", False), ("x.powi(n)", True), ("x.powi(2 * n)", True),
+    ("math::powi(x, n)", False), ("v.log(", True)])
 def test_le_garde_fou_voit_bien(text, seen):
     assert bool(SYSTEM.search(text)) == seen

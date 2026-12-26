@@ -2,6 +2,7 @@
 
 use crate::{Error, Plane, Result};
 use astrocraft_native::decode::{decode, Kind};
+use astrocraft_native::math;
 use memmap2::Mmap;
 use std::fs::File;
 use std::io::Write;
@@ -283,7 +284,7 @@ impl FitsImage {
         let (scale, zero) = (header.number("BSCALE").unwrap_or(1.0), header.number("BZERO").unwrap_or(0.0));
         let flip = bottom_up(&header);
         let mut image = FitsImage { header, channels, height, width, flip, map, start, kind, scale, zero };
-        let mut unit = if bitpix > 0 { 1.0 / (2f64.powi(bitpix) - 1.0) } else { 1.0 };
+        let mut unit = if bitpix > 0 { 1.0 / (math::powi(2.0, bitpix) - 1.0) } else { 1.0 };
         if bitpix < 0 {
             // Décimaux : déjà entre 0 et 1, ou restés dans l'échelle 16 bits ?
             let mut some = image.read_step(0, 16)?.data;
