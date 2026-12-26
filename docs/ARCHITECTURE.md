@@ -6,8 +6,10 @@ AstroCraft exists in two versions:
 - **the old version**, in Python, described first here because the calculations are the same. Its web interface gets no new
   features, but its calculations are kept up to date: the tests compare the Rust engine with them. It is no longer offered to users.
 
-The app uses nothing from `astrocraft/`. Before the old version can be deleted, we must replace the comparisons in
-`tests/test_rust*.py` with saved reference results, and give the Rust engine the Python tests that it has no equivalent for.
+The app uses nothing from `astrocraft/`, and the Rust engine now has its own tests, with saved reference results (see
+[Tests of the Rust engine](#tests-of-the-rust-engine)). Before the old version can be deleted, its own tests must go, along with
+the comparisons in `test_rust.py`, `test_rust_develop.py` and `test_rust_rig.py`; and `tests/conftest.py` and `tests/test_locales.py`
+must stop reading it.
 The old version runs only from the repository: it reads the texts and the icon in `app/`, and the list of targets in `rust/rig/`.
 
 ## Old version: Python
@@ -79,6 +81,20 @@ app/ (Qt Quick) ─► rust/bridge ─► core, develop, archives, rig ─► na
   numbers on both sides: nothing to record in the recipe. Without the native engine, Python draws a different grain: in that
   case, compare the levels, not the pixels.
 
+### Tests of the Rust engine
+
+None of these needs the Python version (except `tests/conftest.py`, for now).
+
+- `tests/rustengine.py` sends requests to the engine, like the app does: `test_rust_pipeline.py`, `test_rust_recipe.py`,
+  `test_rust_catalogue.py`, `test_rust_gallery.py`.
+- `tests/rusttools.py` calls one calculation at a time, through `rust/develop/examples/outils.rs`, a library that is never
+  shipped. Synthetic photos have a known truth: alignment and stacking (`test_rust_engine.py`), stars and sky
+  (`test_rust_stars.py`), satellite trails (`test_rust_trails.py`), FITS files (`test_rust_library.py`), preview and export
+  (`test_rust_look.py`).
+- `test_rust_references.py` compares everything the engine gives for the projects of `witness.py` with `references.json`: exact
+  fingerprints of the images, values, fields of the answers. They were saved while the comparisons with Python passed. After an
+  intended change, raise the version of the calculation, then save them again: `ENREGISTRER=1 uv run pytest tests/test_rust_references.py`.
+
 ## Removing stars with the catalogue
 
 “G18” (HNSKY, derived from Gaia eDR3) contains all stars down to blue magnitude 18, or nearly all. `skymap.locate` starts
@@ -118,4 +134,4 @@ a position in the header, or if the sky is not recognised, `remove_stars` (from 
 - **a telescope**: a class derived from `Driver` (`rig/base.py`). The protections (Sun, horizon,
   meridian) are in `RigManager` and apply to all of them.
 - **a device that does not write its FITS files like the others**: `library.py` (type, exposure) or
-  `fitsio.bottom_up` (row order), with a case in `tests/test_devices.py`.
+  `fitsio.bottom_up` (row order), with a case in `tests/test_devices.py` and `tests/test_rust_library.py`.

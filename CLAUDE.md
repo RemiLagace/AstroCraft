@@ -26,6 +26,7 @@ sh packaging/android/build.sh              # APK arm64 dans dist/ ; x86_64 en ar
 cd rust && cargo test                      # moteur Rust ; -p astrocraft-core, -rig, -archives, -develop
 cd native && cargo test --no-default-features   # à part de rust/ : empreintes des images
 uv run pytest tests/test_rust.py           # moteur Rust comparé à Python (compile au besoin)
+ENREGISTRER=1 uv run pytest tests/test_rust_references.py   # après un calcul changé exprès, sa version augmentée
 ```
 
 Les projets sont dans `~/AstroCraft`, ou dans `$ASTROCRAFT_HOME`. Pour développer, toujours travailler

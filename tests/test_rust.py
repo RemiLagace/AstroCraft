@@ -14,6 +14,7 @@ import fakesky
 import numpy as np
 import pytest
 import synth
+import witness
 from fakesmb import FakeShare, telescope
 from fastapi.testclient import TestClient
 from rustengine import compiled
@@ -96,38 +97,7 @@ def library(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def photos(tmp_path_factory):
-    """Deux filtres, une trace, un nuage, une pose floue, un pixel mort, darks et flats."""
-    folder = tmp_path_factory.mktemp("photos")
-    sky = synth.field(count=200)
-    rng = np.random.default_rng(5)
-    x, y = np.meshgrid(np.arange(synth.W), np.arange(synth.H))
-    flat = np.float32(1 - 0.3 * np.hypot(x / synth.W - 0.5, y / synth.H - 0.5))
-    dark = np.float32(0.01 + 0.004 * (x > 400))
-    for i in range(4):
-        noise = rng.normal(0, 0.002, (2, *flat.shape))
-        synth.write(folder / f"dark_{i}.fit", dark + noise[0], EXPTIME=60.0, IMAGETYP="Dark")
-        synth.write(folder / f"bias_{i}.fit", 0.004 + noise[1], EXPTIME=0.0, IMAGETYP="Bias")
-        for name in ("Ha", "OIII"):
-            synth.write(folder / f"flat_{name}_{i}.fit", 0.5 * flat * (1 + 0.05 * i) + noise[1],
-                        EXPTIME=1.0, IMAGETYP="Flat", FILTER=name)
-    for name, seed in (("Ha", 0), ("OIII", 50)):
-        for i in range(7):
-            matrix = synth.transform(dx=3.2 * i, dy=-2.1 * i, degrees=0.3 * i)
-            fwhm = 7.0 if name == "Ha" and i == 6 else 3.5
-            a = synth.frame(sky, matrix, seed=seed + i, fwhm=fwhm) + synth.nebula(peak=0.03)
-            if name == "Ha" and i == 2:
-                along = np.arange(60, 560)
-                for k in range(-1, 2):
-                    a[np.int32(80 + 0.6 * along) + k, along] += 0.02
-            if name == "OIII" and i == 5:  # le tiers gauche passe sous un nuage
-                part = np.clip((230 - x) / 40, 0, 1)
-                a = synth.SKY + (a - synth.SKY) * (1 - 0.6 * part) + 0.02 * part
-            a = a * flat + dark
-            a[200, 300] = 0.9
-            a[int(rng.integers(50, 450)), int(rng.integers(50, 590))] += 0.5
-            synth.write(folder / f"{name}_{i}.fit", a, FILTER=name, EXPTIME=60.0, IMAGETYP="Light",
-                        **{"DATE-OBS": f"2026-01-01T0{i}:00:00"})
-    return folder
+    return witness.photos(tmp_path_factory.mktemp("photos"))
 
 
 @pytest.fixture(scope="module")

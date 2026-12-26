@@ -12,46 +12,14 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pytest
-import synth
 import tifffile
+import witness
 from conftest import job, rust_example, software
+from witness import MIX, RECIPES, SETS
 
 from astrocraft import develop, recipefile
 from astrocraft.errors import UserError
 from astrocraft.project import ProjectStore
-
-W, H = 1800, 1240  # assez grand pour un aperçu réduit de moitié
-
-
-def stack(folder, name, channels, width, height) -> dict:
-    """Une pile : pente du ciel, bord sombre, nébuleuse, étoiles et bruit, avec et sans étoiles."""
-    rng = np.random.default_rng(len(name) * 100 + ord(name[-1]))
-    planes = {"stack": [], "full": [], "starless": []}
-    count = width * height // 6000
-    stars = synth.field(seed=5, count=count, width=width, height=height, peaks=(0.004, 0.9))
-    yy, xx = np.mgrid[0:height, 0:width]
-    for c in range(channels):
-        k = rng.uniform(0.4, 1.0)
-        sky = 0.01 + 0.004 * k * xx / width + 0.002 * yy / height
-        sky += k * synth.nebula(width, height, 0.05) + 0.01 * k * np.exp(
-            -((xx - width * (0.2 + 0.2 * c)) ** 2 + (yy - height * 0.7) ** 2) / (0.1 * width) ** 2)
-        sky[:, : width // 50] *= 0.6
-        sky = sky + rng.normal(0, 0.0012, sky.shape)
-        mine = stars.copy()
-        mine[:, 2] *= rng.uniform(0.3, 1.0, len(stars))
-        full = synth.add_stars(sky.copy(), mine, 3.2, beta=3)
-        planes["starless"].append(sky)
-        planes["full"].append(full)
-        planes["stack"].append(cv2.GaussianBlur(full, (0, 0), 1.0) + rng.normal(0, 5e-4, sky.shape))
-    out = {"filter": name, "count": 10, "exposure": 600.0, "margin": 7}
-    for kind, images in planes.items():
-        out[kind] = f"{kind}-{name}.fits"
-        data = np.float32(images if channels == 3 else images[0])
-        synth.write(folder / out[kind], data, roworder="BOTTOM-UP", floating=True)
-    return out
-
-
-SETS = {"gaz": ["SII", "Ha", "OIII"], "large": ["L", "R", "G", "B", "Ha"], "couleur": ["RGB"]}
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -64,13 +32,10 @@ def render():
 def projects(tmp_path_factory):
     """Projets déjà empilés : (piles, dossier, Developer en Python)."""
     out = {}
-    for label, filters in SETS.items():
+    for label in (*SETS, "petit"):
         folder = tmp_path_factory.mktemp(label)
-        built = [stack(folder, f, 3 if f == "RGB" else 1, W, H) for f in filters]
+        built = witness.stacks(folder, label)
         out[label] = built, folder, develop.Developer(built, folder)
-    folder = tmp_path_factory.mktemp("petit")  # aperçu à l'échelle 1:1
-    built = [stack(folder, f, 1, 700, 500) for f in ("Ha", "OIII")]
-    out["petit"] = built, folder, develop.Developer(built, folder)
     return out
 
 
@@ -103,37 +68,12 @@ def to8(image) -> np.ndarray:
     return (image * 255 + 0.5).astype(np.uint8)
 
 
-MIX = {"palette": "CUSTOM", "vivid": {"red": 60, "blue": -50, "cyan": 30}}
-RECIPES = {
-    "defaut": {},
-    "sur_mesure": {"gradient": 4, "zones": [[0.55, 0.45, 0.15]]},
-    "tout_protege": {"gradient": 4, "zones": [[0.5, 0.5, 1.0]]},
-    "gradient_3": {"gradient": 3},
-    "auto": {"gradient": 5},
-    "sans_recadrage": {"autocrop": 0},
-    "curseurs": {"brightness": 72, "denoise": 100, "detail": 90, "saturation": 90, "degreen": 15,
-                 "red": 25, "green": -10, "blue": 5, "contrast": 85, "stars": 100,
-                 "starcolour": 90},
-    "zero": dict.fromkeys(
-        ("brightness", "denoise", "detail", "saturation", "contrast", "stars"), 0),
-    "sauts": {"off": ["gradient", "denoise", "detail", "colour", "tone", "stars"]},
-    "cadre": {"mirror": 1, "angle": 90, "crop_left": 12, "crop_top": 5},
-    "demi_tour": {"angle": 180, "crop_right": 30},
-}
-
-
 @pytest.mark.parametrize("label", [*SETS, "petit"])
 def test_apercu_identique(projects, tmp_path, label):
     """Toutes les palettes, toutes les étapes, tous les réglages : même image, même cadre."""
     built, folder, dev = projects[label]
     palettes = develop.available_palettes(dev.filters)
-    first = next(iter(dev.images))
-    cases = [({"palette": p}, None) for p in palettes] + [(r, None) for r in RECIPES.values()]
-    cases += [({}, view) for view in (*develop.HEAVY, *develop.STEPS)]
-    cases += [({"palette": p}, develop.GLOW) for p in palettes]
-    cases += [(RECIPES[k], develop.GLOW) for k in ("sur_mesure", "auto", "sauts", "cadre")]
-    cases += [(MIX, None), ({**MIX, "mix": {n: [0.5, -0.2, 0.7] for n in dev.images}}, None)]
-    cases += [({**MIX, "base": p, "mix": {first: [0.6, 0.4, 0.1]}}, None) for p in palettes]
+    cases = witness.previews(palettes, list(dev.images))
     tasks = [{"kind": "preview", "name": str(i), "recipe": r, "view": v}
              for i, (r, v) in enumerate(cases)]
     for i, answer in enumerate(ask(tmp_path, tasks, built, folder)):
@@ -168,11 +108,7 @@ def test_seul_le_necessaire_est_recalcule(projects, tmp_path):
 def test_loupe_identique(projects, tmp_path, label):
     """Zone 1:1, au centre, dans un coin, tournée, et à chaque étape."""
     built, folder, dev = projects[label]
-    cases = [({}, 0.5, 0.45, None), ({}, 0, 1, None), ({"angle": 33, "mirror": 1}, 0.4, 0.6, None),
-             ({"angle": -90}, 0.9, 0.1, None), (RECIPES["curseurs"], 0.5, 0.5, None),
-             (RECIPES["sauts"], 0.5, 0.5, None)]
-    cases += [({}, 0.5, 0.5, view) for view in (*develop.HEAVY, *develop.STEPS, develop.GLOW)]
-    cases += [({**RECIPES["sur_mesure"], "angle": 33}, 0.4, 0.6, develop.GLOW)]
+    cases = witness.loupes()
     tasks = [{"kind": "loupe", "name": str(i), "recipe": r, "x": x, "y": y, "view": v,
               "width": 400, "height": 300} for i, (r, x, y, v) in enumerate(cases)]
     for i, answer in enumerate(ask(tmp_path, tasks, built, folder)):
@@ -185,7 +121,7 @@ def test_loupe_identique(projects, tmp_path, label):
 def test_export_identique(projects, tmp_path, label):
     """Image finale en 16 bits, droite et tournée."""
     built, folder, dev = projects[label]
-    recipes = [{}, {"angle": 11, "crop_left": 8}, {**RECIPES["curseurs"], "angle": 90, "mirror": 1}]
+    recipes = witness.EXPORTS
     tasks = [{"kind": "full", "name": str(i), "recipe": r} for i, r in enumerate(recipes)]
     for i, answer in enumerate(ask(tmp_path, tasks, built, folder)):
         image = dev.full(recipes[i], lambda p: None)
