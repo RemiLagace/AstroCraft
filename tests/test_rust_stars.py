@@ -152,6 +152,24 @@ def test_des_etoiles_collees_en_rang_partent(remove):
     assert np.abs(remove(image)[290:311, 240:275] - 0.05).max() < 0.006
 
 
+@pytest.mark.parametrize("sky", [0.02, 0.1])
+@pytest.mark.parametrize("fwhm", [3.0, 5.0])
+@pytest.mark.parametrize("core", [
+    lambda r: np.exp(-r / 4), lambda r: np.exp(-(r**2) / 128),
+    lambda r: (1 + (r / 6) ** 2) ** -1.5], ids=["en pointe", "large", "plat"])
+def test_un_coeur_large_n_est_pas_une_etoile_saturee(remove, core, fwhm, sky):
+    """Seul un plateau aux bords raides en est une, quels que soient le ciel et la netteté."""
+    far = np.hypot(np.arange(500) - 250, np.arange(500)[:, None] - 250)
+    light = 0.3 * (0.6 * core(far) + 0.4 * np.exp(-far / 25))
+    light = cv2.GaussianBlur(light, (0, 0), fwhm / 2.355)
+    stars = synth.field(3, 200, 500, 500, peaks=(0.01, 0.6))
+    stars = stars[np.hypot(stars[:, 0] - 250, stars[:, 1] - 250) > 45]
+    noise = np.random.default_rng(1).normal(0, 0.0008, far.shape)
+    image = synth.add_stars(sky + light + noise, stars, fwhm)
+    near = far < 12
+    assert np.abs(remove(image) - image)[near].sum() < 0.05 * light[near].sum()
+
+
 @pytest.mark.parametrize("y", [250, 12], ids=["au milieu", "contre le bord"])
 def test_une_etoile_saturee_part_en_entier(remove, y):
     """Bien plus large que les autres. Contre la marge de la pile, elle se confond avec elle."""

@@ -577,7 +577,7 @@
   "Ha": ["d687e97d81fc1398", "500x640", 0.048288],
   "OIII": ["602ffb6aba057e62", "500x640", 0.046827]
  }},
- "piles, starless": {"version": [13, 7, 10], "results": {
+ "piles, starless": {"version": [13, 7, 11], "results": {
   "Ha": ["5f50483336cda8c2", "500x640", 0.04696],
   "OIII": ["1906ae4ea3bb842c", "500x640", 0.045524]
  }},
