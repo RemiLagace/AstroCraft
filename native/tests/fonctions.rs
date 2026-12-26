@@ -19,3 +19,21 @@ fn memes_valeurs_partout() {
         .fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
     assert_eq!(sum, 0xf7ea133c9deb78c1, "{sum:#x}");
 }
+
+/// Des multiplications, et rien d'autre : jamais le `pow` du système.
+#[test]
+fn puissances_entieres() {
+    for i in -300..300 {
+        let (x, y) = (i as f64 / 211.0, i as f32 / 211.0);
+        let (x2, y2) = (x * x, y * y);
+        let wanted = [1.0, x, x2, x * x2, x2 * x2, x * (x2 * x2), x2 * (x2 * x2), x * x2 * (x2 * x2)];
+        let short = [1.0, y, y2, y * y2, y2 * y2, y * (y2 * y2), y2 * (y2 * y2), y * y2 * (y2 * y2)];
+        for n in 0..8 {
+            assert_eq!(math::powi(x, n as i32).to_bits(), wanted[n].to_bits(), "{x} puissance {n}");
+            assert_eq!(math::powif(y, n as i32).to_bits(), short[n].to_bits(), "{y} puissance {n}");
+        }
+        if i != 0 {
+            assert_eq!(math::powi(x, -3).to_bits(), (1.0 / wanted[3]).to_bits());
+        }
+    }
+}

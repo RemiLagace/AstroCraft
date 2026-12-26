@@ -25,7 +25,7 @@ pub enum Surface {
 }
 
 fn powers(x: f64, degree: usize) -> impl Iterator<Item = f64> {
-    (0..=degree).map(move |i| x.powi(i as i32))
+    (0..=degree).map(move |i| math::powi(x, i as i32))
 }
 
 /// Quatre splines cubiques non nulles en `x` : la première, et leurs valeurs.
@@ -46,7 +46,7 @@ impl Surface {
         match self {
             Surface::Poly { degree, k } => {
                 let columns: Vec<Vec<f32>> =
-                    (0..=*degree).map(|i| u.iter().map(|u| (*u as f32).powi(i as i32)).collect()).collect();
+                    (0..=*degree).map(|i| u.iter().map(|u| math::powif(*u as f32, i as i32)).collect()).collect();
                 a.data.par_chunks_mut(width).zip(v).with_min_len(16).for_each(|(row, v)| {
                     let mut k = k.iter();
                     for (i, column) in columns.iter().enumerate() {
@@ -112,7 +112,7 @@ pub fn fit(a: &Plane, u: &[f64], v: &[f64], degree: usize) -> Surface {
 /// `among` : zones permises.
 fn fit_among(points: &[[f64; 3]], degree: usize, among: &[bool]) -> Vec<f64> {
     let terms: Vec<Vec<f64>> = points.iter().map(|[u, v, _]| {
-        (0..=degree).flat_map(|i| powers(*v, degree - i).map(move |v| u.powi(i as i32) * v)).collect()
+        (0..=degree).flat_map(|i| powers(*v, degree - i).map(move |v| math::powi(*u, i as i32) * v)).collect()
     }).collect();
     let z: Vec<f64> = points.iter().map(|p| p[2]).collect();
     let mut ok = among.to_vec();

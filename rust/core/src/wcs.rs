@@ -90,11 +90,11 @@ fn tpv(k: &[f64], x: f64, y: f64) -> f64 {
     let mut n = 4;
     for degree in 2..=7 {
         for q in 0..=degree {
-            out += k[n] * x.powi(degree - q) * y.powi(q);
+            out += k[n] * math::powi(x, degree - q) * math::powi(y, q);
             n += 1;
         }
         if degree % 2 == 1 {
-            out += k[n] * r.powi(degree);
+            out += k[n] * math::powi(r, degree);
             n += 1;
         }
     }
@@ -230,7 +230,7 @@ impl Wcs {
             self.cdelt = self.cdelt.map(|v| v * n);
         }
         for (p, row) in self.sip.iter_mut().flatten().flat_map(|t| t.iter_mut().enumerate()) {
-            row.iter_mut().enumerate().for_each(|(q, k)| *k *= n.powi((p + q) as i32 - 1));
+            row.iter_mut().enumerate().for_each(|(q, k)| *k *= math::powi(n, (p + q) as i32 - 1));
         }
     }
 }
