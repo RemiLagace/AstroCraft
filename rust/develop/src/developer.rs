@@ -1152,7 +1152,7 @@ mod tests {
                 }
             }
         }
-        let sky = astrocraft_core::stars::remove_stars(&full, "Ha/0", &|_| Ok(())).unwrap();
+        let sky = astrocraft_core::stars::starless(&[(&full, "Ha/0")], &[]).unwrap().remove(0);
         for (kind, plane) in [("starless", &sky), ("full", &full), ("stack", &full)] {
             fits::write(&folder.join(format!("{kind}.fit")), std::slice::from_ref(plane), &[]).unwrap();
         }

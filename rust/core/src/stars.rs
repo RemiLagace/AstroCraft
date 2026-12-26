@@ -2,8 +2,8 @@
 //!
 //! - `sharpen_optics` : déconvolution. Mesure la vraie forme des étoiles dans chaque région de l'image,
 //!   puis annule ce flou (turbulence, mise au point, coins étirés).
-//! - `remove_stars` : retire les étoiles et reconstruit ce qu'il y a derrière. Les reconnaît à leur forme.
-//! - `remove_known_stars` : de même, mais d'après un catalogue (`skymap.rs`).
+//! - `Survey` et `remove_stars` : retirent les étoiles et reconstruisent ce qu'il y a derrière. Un catalogue
+//!   (`skymap.rs`) dit où elles sont ; sans lui, on les reconnaît à leur forme.
 //!
 //! Ce sont des algorithmes classiques, sans réseau de neurones : un résultat explicable, et aucun détail
 //! inventé.
@@ -45,19 +45,25 @@ pub(crate) fn catalogue(a: &Plane, threshold: f32) -> (Vec<Found>, f64) {
     (found.into_iter().map(Found::from).collect(), noise)
 }
 
-/// Écarte les nœuds de nébuleuse : trop étalés ou trop allongés pour leur éclat.
-fn is_star(found: &[Found]) -> Vec<bool> {
+/// Taille usuelle des étoiles vives d'une image, et éclat du milieu.
+fn usual_look(found: &[Found]) -> (f64, f64) {
+    let peaks: Vec<f64> = found.iter().map(|s| s.peak).collect();
+    let order = argsort_down(&peaks);
+    let sizes: Vec<f64> = order.iter().take((found.len() / 5).max(20)).map(|&i| found[i].a).collect();
+    (median64(&sizes), median64(&peaks))
+}
+
+/// Écarte les nœuds de nébuleuse et les galaxies : trop étalés ou trop allongés pour leur éclat.
+fn is_star(s: &Found, (usual, middle): (f64, f64)) -> bool {
+    s.a < (3.0 * usual).max(4.0) * (1.0 + math::log10(1.0 + s.peak / middle)) && s.a / s.b.max(0.3) < 3.0
+}
+
+fn look_like_stars(found: &[Found]) -> Vec<bool> {
     if found.is_empty() {
         return Vec::new();
     }
-    let peaks: Vec<f64> = found.iter().map(|s| s.peak).collect();
-    let order = argsort_down(&peaks);
-    let usual = median64(&order.iter().take((found.len() / 5).max(20)).map(|&i| found[i].a).collect::<Vec<_>>());
-    let middle = median64(&peaks);
-    found.iter().map(|s| {
-        let limit = (3.0 * usual).max(4.0) * (1.0 + math::log10(1.0 + s.peak / middle));
-        s.a < limit && s.a / s.b.max(0.3) < 3.0
-    }).collect()
+    let look = usual_look(found);
+    found.iter().map(|s| is_star(s, look)).collect()
 }
 
 fn keep(found: &[Found], good: &[bool]) -> Vec<Found> {
@@ -72,7 +78,7 @@ pub fn sharpen_optics(a: &Plane, amount: f64, fast: bool, report: Report) -> Res
     }
     let (found, noise) = catalogue(a, 25.0);
     // Pour mesurer la forme : étoiles nettes, isolées, ni saturées ni trop faibles
-    let mut good = keep(&found, &is_star(&found));
+    let mut good = keep(&found, &look_like_stars(&found));
     if good.len() < 40 {
         return Ok(None);
     }
@@ -345,66 +351,7 @@ fn patch(a: &Plane, hole: &Plane<u8>, seed: &mut u64) -> Plane {
     filled
 }
 
-/// `name` choisit le grain : il doit différer d'un filtre et d'une couleur à l'autre.
-pub fn remove_stars(a: &Plane, name: &str, report: Report) -> Result<Plane> {
-    let (w, h) = (a.width, a.height);
-    let noise = pixel_noise(a);
-    let mut seed = seed_of(name);
-    let mut shape: Option<Vec<f64>> = None;
-    let mut result: Option<Plane> = None;
-    // Deuxième passe : attrape les étoiles faibles que cachaient les grosses
-    for turn in 0..2 {
-        let now = result.as_ref().unwrap_or(a);
-        let (every, _) = catalogue(now, 5.0);
-        let good = is_star(&every);
-        let found = keep(&every, &good);
-        report(0.25 + 0.5 * turn as f64)?;
-        if found.is_empty() {
-            break;
-        }
-        let sky = background(now, 64);
-        let shape = shape.get_or_insert_with(|| profile(now, &sky, &found, noise));
-        // Rayon où l'étoile disparaît sous le bruit
-        let mut radius: Vec<i64> = found.iter().map(|s| {
-            let need = 0.35 * noise / s.peak.max(1e-9);
-            let far = shape.partition_point(|v| *v > need) as f64 + 1.0;
-            far.max((2.2 * s.a).ceil()).clamp(2.0, 80.0) as i64
-        }).collect();
-        let mut huge = Vec::new();
-        if turn == 0 {
-            huge = giants(a, &every, &good).iter().map(|s| (s.x, s.y, giant_reach(a, s))).collect();
-            let mut brightest = argsort_down(&found.iter().map(|s| s.peak).collect::<Vec<_>>());
-            brightest.truncate(400);
-            brightest.retain(|&i| found[i].peak > 150.0 * noise);
-            let stars: Vec<[f64; 3]> = brightest.iter().map(|&i| [found[i].x, found[i].y, found[i].peak]).collect();
-            for (&i, r) in brightest.iter().zip(halos(now, &sky, &stars, &huge, noise)) {
-                radius[i] = radius[i].max(r);
-            }
-        }
-        drop(sky);
-        let mut hole = Plane::<u8>::new(w, h);
-        for &(x, y, r) in &huge {
-            cv::disc(&mut hole, x.round_ties_even() as i64, y.round_ties_even() as i64, r, 1);
-        }
-        for (s, r) in found.iter().zip(radius) {
-            cv::disc(&mut hole, s.x.round_ties_even() as i64, s.y.round_ties_even() as i64, r, 1);
-        }
-        if turn == 1 {
-            // Points isolés (résidus d'étoiles, pixels défectueux), clairs ou sombres
-            let calm = cv::median_blur(now, 5);
-            let limit = (4.5 * noise) as f32;
-            let odd = now.zip(&calm, |v, c| ((v - c).abs() > limit) as u8);
-            drop(calm);
-            let odd = cv::dilate(&odd, 1);
-            hole.data.iter_mut().zip(&odd.data).for_each(|(h, o)| *h |= o);
-        }
-        result = Some(patch(now, &hole, &mut seed));
-        report(0.5 + 0.5 * turn as f64)?;
-    }
-    Ok(result.unwrap_or_else(|| a.clone()))
-}
-
-// --------------------------------------------------------------- retrait d'après le catalogue
+// --------------------------------------------------------------- ce qui est une étoile
 
 const DEPTH: f64 = 18.0; // le catalogue est complet jusqu'à cette magnitude
 const BLOCK: usize = 64;
@@ -462,6 +409,43 @@ fn glimpse(a: &Plane, noise: &Plane, x: f64, y: f64, sure: bool) -> Option<f64> 
     (seen > 4.0 * grain || sure && trace > 1.5 * grain).then_some(seen)
 }
 
+/// Vrai au milieu d'une galaxie : bien au-delà d'une étoile (`usual`, sa taille), la lumière descend encore de
+/// tous les côtés. Autour d'une étoile posée sur une nébuleuse, il y a toujours un côté où elle ne descend pas.
+fn heart(a: &Plane, x: f64, y: f64, usual: f64) -> bool {
+    let (near, far) = (2.5 * usual, 7.0 * usual);
+    let reach = (far + usual).ceil();
+    let (x, y) = (x.round_ties_even(), y.round_ties_even());
+    if !(x >= reach && y >= reach && x < a.width as f64 - reach && y < a.height as f64 - reach) {
+        return false;
+    }
+    let (x, y, reach) = (x as usize, y as usize, reach as usize);
+    let mut sides = vec![Vec::new(); 8];
+    for v in y - reach..=y + reach {
+        for u in x - reach..=x + reach {
+            let away = math::hypot(u as f64 - x as f64, v as f64 - y as f64);
+            let ring = [near, far].iter().position(|r| away >= *r && away < r + usual);
+            if let Some(ring) = ring {
+                sides[4 * ring + 2 * (u > x) as usize + (v > y) as usize].push(a.at(u, v));
+            }
+        }
+    }
+    let light: Vec<f64> = sides.iter_mut().map(|v| median_mut(v)).collect();
+    let drop = (0..4).map(|k| light[k] - light[k + 4]).fold(f64::INFINITY, f64::min);
+    drop > 0.2 * (a.at(x, y) as f64 - median64(&light[4..]))
+}
+
+/// Le catalogue compte des noyaux de galaxies pour des étoiles. On les reconnaît au milieu d'un gros objet gardé,
+/// bien plus vifs que leur magnitude ne le dit.
+fn hearts(a: &Plane, kept: &[Found], known: &[[f64; 3]], tree: &Tree, scale: &Scale, map: &Plane) -> Vec<Point> {
+    kept.iter().filter(|s| s.a > 5.0 * scale.usual).flat_map(|s| {
+        tree.near([s.x, s.y], usize::MAX, (0.3 * s.a).clamp(3.0, 15.0)).into_iter().map(|(_, k)| known[k]).filter(|&[x, y, mag]| {
+            let flux = math::pow(10.0, -0.4 * (mag - scale.zero));
+            flux < 0.05 * s.flux && glimpse(a, map, x, y, false).is_some_and(|seen| seen > 2.5 * scale.ratio * flux)
+                && heart(a, x, y, scale.usual)
+        }).map(|[x, y, _]| [x, y]).collect::<Vec<_>>()
+    }).collect()
+}
+
 /// Étoiles du catalogue que la détection a manquées, mais qui se voient.
 fn hidden(a: &Plane, known: &[[f64; 3]], used: &[Point], noise: &Plane, zero: f64, ratio: f64, usual: f64) -> Vec<Spot> {
     let tree = Tree::new(used);
@@ -481,6 +465,8 @@ struct Scale {
     ratio: f64,
     usual: f64,
     long: f64,
+    /// Voir `usual_look`
+    look: (f64, f64),
 }
 
 /// Vrai si cette détection, sans étoile du catalogue à sa place, est quand même une étoile.
@@ -515,12 +501,17 @@ struct Verdict {
 
 /// Ce qu'une image dit de ses étoiles, avant d'en retirer une seule.
 ///
-/// Dans l'ordre : `Survey::new` pour chaque filtre, `agree`, `Survey::measure` pour chaque filtre, `widen`.
+/// Dans l'ordre : `Survey::new` pour chaque filtre, `agree`, `Survey::measure` pour chaque filtre, `widen`, puis
+/// `remove_stars`. `known` : x, y et magnitude des étoiles du champ (`skymap::locate`), ou rien.
 pub struct Survey {
+    /// D'après le catalogue ; sinon, d'après la forme
+    listed: bool,
     found: Vec<Found>,
     verdicts: Vec<Verdict>,
     /// Ce que cette image ou une autre garde : à protéger dans toutes
     kept: Vec<Found>,
+    /// De même, les noyaux de galaxies que le catalogue prend pour des étoiles
+    hearts: Vec<Point>,
     /// Étoiles qu'une autre image a détectées, et pas celle-ci : x, y et magnitude
     missed: Vec<[f64; 3]>,
     /// Étoiles à retirer au premier passage, et rayon à remplir autour de chacune
@@ -536,18 +527,32 @@ pub struct Survey {
 }
 
 impl Survey {
-    /// None : trop peu d'étoiles du catalogue s'y voient pour les mesurer.
+    /// Sans catalogue, ou si trop peu de ses étoiles se voient dans `a`, la forme décide. None : aucune étoile.
     pub fn new(a: &Plane, known: &[[f64; 3]]) -> Option<Survey> {
         let noise = pixel_noise(a);
         let map = noise_map(a, noise);
         let (found, _) = catalogue(a, 5.0);
+        if found.is_empty() {
+            return None;
+        }
+        let look = usual_look(&found);
         let places: Vec<Point> = known.iter().map(|k| [k[0], k[1]]).collect();
         let tree = Tree::new(&places);
         let most = found.iter().map(|s| s.peak).fold(0.0, f64::max);
-        let clear: Vec<(&Found, f64)> = found.iter()
+        let mut clear: Vec<(&Found, f64)> = found.iter()
             .filter(|s| s.a < 5.0 && s.peak > 20.0 * noise && s.peak < 0.5 * most)
             .filter_map(|s| Some((s, tree.nearest([s.x, s.y], 2.5).map(|(_, k)| known[k][2])?))).collect();
-        if clear.len() < 5 {
+        let listed = clear.len() >= 5;
+        if !listed {
+            // Les magnitudes ne servent alors qu'à comparer les étoiles d'ici entre elles
+            let guess = |s: &Found| -2.5 * math::log10(s.flux.max(1e-12));
+            let stars = || found.iter().filter(|s| is_star(s, look));
+            clear = stars().filter(|s| s.peak > 20.0 * noise && s.peak < 0.5 * most).map(|s| (s, guess(s))).collect();
+            if clear.len() < 5 {
+                clear = stars().map(|s| (s, guess(s))).collect();
+            }
+        }
+        if clear.is_empty() {
             return None;
         }
         let middle = |f: &dyn Fn(&Found, f64) -> f64| median64(&clear.iter().map(|(s, m)| f(s, *m)).collect::<Vec<_>>());
@@ -556,11 +561,13 @@ impl Survey {
             ratio: middle(&|s, _| s.peak / s.flux.max(1e-12)),
             usual: middle(&|s, _| s.a),
             long: middle(&|s, _| s.a / s.b.max(0.3)),
+            look,
         };
-        let verdicts = judge(&found, known, &tree, &scale, &map, noise);
-        let kept = found.iter().zip(&verdicts).filter(|(_, v)| v.mag.is_none()).map(|(s, _)| *s).collect();
+        let verdicts = judge(&found, listed.then_some((known, &tree)), &scale, &map, noise);
+        let kept: Vec<Found> = found.iter().zip(&verdicts).filter(|(_, v)| v.mag.is_none()).map(|(s, _)| *s).collect();
+        let hearts = if listed { hearts(a, &kept, known, &tree, &scale, &map) } else { Vec::new() };
         Some(Survey {
-            found, verdicts, kept, missed: Vec::new(), spots: Vec::new(), radius: Vec::new(), huge: Vec::new(),
+            listed, hearts, found, verdicts, kept, missed: Vec::new(), spots: Vec::new(), radius: Vec::new(), huge: Vec::new(),
             shape: Vec::new(), noise, map, scale,
         })
     }
@@ -573,12 +580,14 @@ impl Survey {
         let tree = Tree::new(&places);
         let mut spots: Vec<Spot> = found.iter().zip(verdicts)
             .filter_map(|(s, v)| Some(Spot { x: s.x, y: s.y, peak: s.peak, mag: v.mag?, size: s.a.min(3.0 * usual) })).collect();
-        let huge: Vec<(f64, f64, i64)> = giants(a, found, &is_star(found)).iter()
-            .filter(|s| tree.near([s.x, s.y], usize::MAX, s.a).iter().any(|(_, k)| known[*k][2] < DEPTH - 6.0))
+        let huge: Vec<(f64, f64, i64)> = giants(a, found, &look_like_stars(found)).iter()
+            .filter(|s| !self.listed || tree.near([s.x, s.y], usize::MAX, s.a).iter().any(|(_, k)| known[*k][2] < DEPTH - 6.0))
             .map(|s| (s.x, s.y, giant_reach(a, s))).collect();
         // Même posée sur un morceau de nébuleuse que l'on garde, une étoile connue part, elle seule
-        let used: Vec<Point> = spots.iter().map(|s| [s.x, s.y]).collect();
-        spots.extend(hidden(a, known, &used, map, zero, ratio, usual));
+        let used: Vec<Point> = spots.iter().map(|s| [s.x, s.y]).chain(self.hearts.iter().copied()).collect();
+        if self.listed {
+            spots.extend(hidden(a, known, &used, map, zero, ratio, usual));
+        }
         spots.extend(self.missed.iter().filter_map(|&[x, y, mag]| {
             glimpse(a, map, x, y, true).map(|peak| Spot { x, y, peak, mag, size: usual })
         }));
@@ -597,17 +606,26 @@ impl Survey {
         let stars: Vec<[f64; 3]> = bright.iter().map(|&i| [spots[i].x, spots[i].y, spots[i].peak]).collect();
         let halo = halos(a, &sky, &stars, &huge, noise);
         let calm: Vec<bool> = bright.iter().map(|&i| grain[i] < 1.6 * noise).collect();
-        for (n, &i) in bright.iter().enumerate() {
-            // La lueur d'une nébuleuse passe pour celle de l'étoile. La magnitude dit alors jusqu'où va
-            // vraiment le halo : comme pour les étoiles pareilles sur le ciel calme.
+        // La lueur d'une nébuleuse passe pour celle de l'étoile. La magnitude dit alors jusqu'où va vraiment le
+        // halo : comme pour les étoiles pareilles sur le ciel calme.
+        let most: Vec<i64> = bright.iter().enumerate().map(|(n, &i)| {
             let same: Vec<f64> = (0..bright.len()).filter(|&k| calm[k] && (spots[bright[k]].mag - spots[i].mag).abs() < 1.0)
                 .map(|k| halo[k] as f64).collect();
-            let most = match (same.len() >= 3, calm[n]) {
+            match (same.len() >= 3, calm[n]) {
                 (true, calm) => (median64(&same) * if calm { 1.25 } else { 1.0 }) as i64,
                 (false, true) => halo[n],
                 (false, false) => 0,
-            };
-            radius[i] = radius[i].max(halo[n].min(most));
+            }
+        }).collect();
+        let wide: Vec<usize> = (0..bright.len()).filter(|&n| halo[n] > most[n]).collect();
+        for (n, &i) in bright.iter().enumerate() {
+            // Sans catalogue, un amas serré part avec sa lueur, que plusieurs étoiles vives se partagent. Au cœur
+            // d'une galaxie, il n'y en a qu'une ou deux.
+            let crowd = !self.listed && wide.iter().filter(|&&k| {
+                let other = &spots[bright[k]];
+                math::hypot(other.x - spots[i].x, other.y - spots[i].y) < halo[n] as f64
+            }).count() > 5;
+            radius[i] = radius[i].max(if crowd { halo[n] } else { halo[n].min(most[n]) });
         }
         (self.spots, self.radius, self.huge, self.shape) = (spots, radius, huge, shape);
     }
@@ -622,10 +640,14 @@ fn fading(spots: &[Spot], grain: &[f64], shape: &[f64]) -> Vec<i64> {
     }).collect()
 }
 
-fn judge(found: &[Found], known: &[[f64; 3]], tree: &Tree, scale: &Scale, map: &Plane, noise: f64) -> Vec<Verdict> {
-    let Scale { zero, usual, long, .. } = *scale;
+/// `known` : étoiles du catalogue et leur arbre. Sans elles, la forme décide.
+fn judge(found: &[Found], known: Option<(&[[f64; 3]], &Tree)>, scale: &Scale, map: &Plane, noise: f64) -> Vec<Verdict> {
+    let Scale { zero, usual, long, look, .. } = *scale;
     found.par_iter().map(|s| {
         let guess = zero - 2.5 * math::log10(s.flux.max(1e-12));
+        let Some((known, tree)) = known else {
+            return Verdict { mag: is_star(s, look).then_some(guess), sure: false };
+        };
         // Une grosse étoile saturée a un centre peu précis : on cherche plus loin. Mais un morceau de
         // nébuleuse contient aussi des étoiles : elles doivent expliquer sa lumière.
         let listed = if s.a > 3.0 * usual {
@@ -645,7 +667,7 @@ const SAME: f64 = 3.0; // écart entre deux filtres pour un même objet, en pixe
 /// Accorde les images superposées d'un projet : un même objet part de toutes, ou reste dans toutes.
 ///
 /// Une petite galaxie retirée en bleu et en rouge mais pas en vert deviendrait verte. L'image où l'objet
-/// se détache le mieux décide pour les autres.
+/// se détache le mieux décide pour les autres. Un avis d'après la forme ne change rien à ceux du catalogue.
 pub fn agree(surveys: &mut [Survey]) {
     let clarity = |s: &Survey, i: usize| s.found[i].peak / local(&s.map, s.found[i].x, s.found[i].y);
     let mut order: Vec<(f64, usize, usize)> = surveys.iter().enumerate()
@@ -654,6 +676,7 @@ pub fn agree(surveys: &mut [Survey]) {
     let places: Vec<Vec<Point>> = surveys.iter().map(|s| s.found.iter().map(|s| [s.x, s.y]).collect()).collect();
     let trees: Vec<Tree> = places.iter().map(|p| Tree::new(p)).collect();
     let mut done: Vec<Vec<bool>> = surveys.iter().map(|s| vec![false; s.found.len()]).collect();
+    let listed: Vec<bool> = surveys.iter().map(|s| s.listed).collect();
     let mut kept = Vec::new();
     for (_, n, i) in order {
         if std::mem::replace(&mut done[n][i], true) {
@@ -661,7 +684,7 @@ pub fn agree(surveys: &mut [Survey]) {
         }
         let (own, verdict) = (surveys[n].found[i], surveys[n].verdicts[i]);
         let mut same = Vec::new();
-        for (m, tree) in trees.iter().enumerate().filter(|(m, _)| *m != n) {
+        for (m, tree) in trees.iter().enumerate().filter(|(m, _)| *m != n && listed[*m] == listed[n]) {
             match (tree.nearest([own.x, own.y], SAME), verdict.mag) {
                 (Some((_, k)), _) if !done[m][k] => same.push((m, k)),
                 (None, Some(mag)) => surveys[m].missed.push([own.x, own.y, mag]),
@@ -673,10 +696,14 @@ pub fn agree(surveys: &mut [Survey]) {
             surveys[m].verdicts[k] = verdict;
         }
         if verdict.mag.is_none() {
-            kept.push(own);
+            kept.push((listed[n], own));
         }
     }
-    surveys.iter_mut().for_each(|s| s.kept.clone_from(&kept));
+    let hearts: Vec<Point> = surveys.iter().flat_map(|s| s.hearts.iter().copied()).collect();
+    for s in surveys {
+        s.hearts.clone_from(&hearts);
+        s.kept = kept.iter().filter(|(listed, _)| *listed == s.listed).map(|(_, own)| *own).collect();
+    }
 }
 
 /// Donne à chaque étoile le même rayon dans tous les filtres.
@@ -701,12 +728,12 @@ pub fn widen(surveys: &mut [Survey]) {
     }
 }
 
-/// Comme `remove_stars`, mais c'est le catalogue qui dit où sont les étoiles.
+/// Retire de `a` les étoiles que dit `survey`, une fois les filtres d'accord.
 ///
-/// `known` : x, y et magnitude des étoiles du champ (`skymap::locate`). Dans une nébuleuse, un point assez
-/// brillant pour être au catalogue, mais qui n'y est pas, est un morceau de matière : il reste. Voir
-/// `unlisted` pour les autres. `survey` : ce que `a` dit de ses étoiles, accordé avec les autres filtres.
-pub fn remove_known_stars(a: &Plane, name: &str, known: &[[f64; 3]], survey: &Survey, report: Report) -> Result<Plane> {
+/// Avec un catalogue, un point d'une nébuleuse assez brillant pour y être, mais qui n'y est pas, est un morceau de
+/// matière : il reste. Voir `unlisted` pour les autres. `name` choisit le grain : il doit différer d'un filtre et
+/// d'une couleur à l'autre.
+pub fn remove_stars(a: &Plane, name: &str, known: &[[f64; 3]], survey: &Survey, report: Report) -> Result<Plane> {
     let (w, h) = (a.width, a.height);
     let Survey { kept, noise, map, scale, .. } = survey;
     let (noise, Scale { zero, usual, .. }) = (*noise, *scale);
@@ -726,7 +753,7 @@ pub fn remove_known_stars(a: &Plane, name: &str, known: &[[f64; 3]], survey: &Su
             (&survey.spots, &survey.radius, &survey.huge[..])
         } else {
             let found = catalogue(now, 5.0).0;
-            let verdicts = judge(&found, known, &tree, scale, map, noise);
+            let verdicts = judge(&found, survey.listed.then_some((known, &tree)), scale, map, noise);
             let spots: Vec<Spot> = found.iter().zip(verdicts).filter_map(|(s, v)| {
                 let mut mag = v.mag;
                 if !v.sure {
@@ -749,8 +776,7 @@ pub fn remove_known_stars(a: &Plane, name: &str, known: &[[f64; 3]], survey: &Su
             break;
         }
         let mut hole = Plane::<u8>::new(w, h);
-        let discs = huge.iter().copied().chain(spots.iter().zip(radius).map(|(s, r)| (s.x, s.y, *r)));
-        for (x, y, r) in discs {
+        for (x, y, r) in huge.iter().copied().chain(spots.iter().zip(radius).map(|(s, r)| (s.x, s.y, *r))) {
             cv::disc(&mut hole, x.round_ties_even() as i64, y.round_ties_even() as i64, r, 1);
         }
         if turn == 1 {
@@ -773,6 +799,28 @@ pub fn remove_known_stars(a: &Plane, name: &str, known: &[[f64; 3]], survey: &Su
         report(0.5 + 0.5 * turn as f64)?;
     }
     Ok(result.unwrap_or_else(|| a.clone()))
+}
+
+/// Tout le retrait, pour des images superposées et leur nom. `pipeline` mène les mêmes étapes, une image à la fois
+/// en mémoire.
+pub fn starless(images: &[(&Plane, &str)], known: &[[f64; 3]]) -> Result<Vec<Plane>> {
+    let mut surveys = Vec::new();
+    let mut place = Vec::new();
+    for (a, _) in images {
+        let survey = Survey::new(a, known);
+        place.push(survey.as_ref().map(|_| surveys.len()));
+        surveys.extend(survey);
+    }
+    agree(&mut surveys);
+    for ((a, _), place) in images.iter().zip(&place) {
+        if let Some(n) = place {
+            surveys[*n].measure(a, known);
+        }
+    }
+    widen(&mut surveys);
+    images.iter().zip(place).map(|((a, name), place)| {
+        place.map_or_else(|| Ok((*a).clone()), |n| remove_stars(a, name, known, &surveys[n], &|_| Ok(())))
+    }).collect()
 }
 
 #[cfg(test)]
@@ -799,7 +847,7 @@ mod tests {
     #[test]
     fn les_etoiles_disparaissent_et_le_ciel_reste() {
         let a = field(600, 500);
-        let b = remove_stars(&a, "Ha/0", &|_| Ok(())).unwrap();
+        let b = starless(&[(&a, "Ha/0")], &[]).unwrap().remove(0);
         let noise = pixel_noise(&a);
         assert!((median(&a.data) - median(&b.data)).abs() < 0.5 * noise);
         assert!(percentile(&a.data, 99.9) > 0.055 && percentile(&b.data, 99.99) < 0.05 + 6.0 * noise);
@@ -812,7 +860,7 @@ mod tests {
         let a = field(600, 500);
         let nearly = a.map(|v| v * (1.0 + f32::EPSILON));
         let [one, two, other] = [(&a, "Ha/0"), (&nearly, "Ha/0"), (&a, "OIII/0")]
-            .map(|(a, name)| remove_stars(a, name, &|_| Ok(())).unwrap());
+            .map(|(a, name)| starless(&[(a, name)], &[]).unwrap().remove(0));
         let noise = pixel_noise(&a);
         let gap = |b: &Plane| percentile(&one.zip(b, |x, y| (x - y).abs()).data, 99.9);
         assert!(gap(&two) < 0.01 * noise, "{}", gap(&two) / noise);
@@ -842,7 +890,7 @@ mod tests {
                 small.at(x, y) + light(math::hypot(x as f64 - 300.0, y as f64 - 250.0)) as f32
             });
             let found = catalogue(&a, 5.0).0;
-            giants(&a, &found, &is_star(&found)).iter().map(|s| math::hypot(s.x - 300.0, s.y - 250.0) < 2.0).collect::<Vec<_>>()
+            giants(&a, &found, &look_like_stars(&found)).iter().map(|s| math::hypot(s.x - 300.0, s.y - 250.0) < 2.0).collect::<Vec<_>>()
         };
         let glow = |r: f64| 0.25 * (-r / 45.0).exp();
         assert_eq!(with(&|r| (40.0 * (-r * r / 90.0).exp() + glow(r)).min(0.9)), [true]);

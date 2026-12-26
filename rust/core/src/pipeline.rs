@@ -27,7 +27,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 pub const OPTICS_VERSION: i64 = 7;
-pub const STARLESS_VERSION: i64 = 8; // retrait d'après la forme ; d'après le catalogue : `skymap::VERSION`
+pub const STARLESS_VERSION: i64 = 9; // retrait d'après la forme ; d'après le catalogue : `skymap::VERSION`
 const STEPS: [&str; 3] = ["stack", "optics", "starless"];
 
 /// Photos lues et mesurées, gardées dans photos.json.
@@ -235,13 +235,13 @@ impl Plan {
                 filter, group, calibrations, keys, sharp,
             }
         }).collect();
-        // D'après le catalogue, les filtres s'accordent sur ce qui est une étoile : chacun dépend de tous
+        // Les filtres s'accordent sur ce qui est une étoile : chacun dépend de tous
         let all: Vec<String> = nodes.iter().map(|n| n.sharp.clone()).collect();
         for n in &mut nodes {
             let bare = signature(&if wish.method() == "catalogue" {
                 json!(["sky", skymap::VERSION, STARLESS_VERSION, n.sharp, all])
             } else {
-                json!(["starless", STARLESS_VERSION, n.sharp])
+                json!(["starless", STARLESS_VERSION, n.sharp, all])
             });
             n.starless = cache.join(format!("starless-{bare}.fit"));
         }
@@ -558,10 +558,11 @@ fn build_star_steps(plan: &Plan, nodes: &[&Node], tell: Tell) -> Result<()> {
     let full: Vec<&Node> = nodes.iter().copied().filter(|n| !n.starless.is_file()).collect();
     // Tous les filtres, même déjà faits : ils décident ensemble de ce qui part, et du rayon de chaque trou
     let surveys = Mutex::new(BTreeMap::new());
-    if let Some(sky) = &sky {
+    let listed: &[[f64; 3]] = sky.as_ref().map_or(&[], |s| &s.stars); // vide : d'après la forme
+    if !full.is_empty() {
         let all: Vec<&Node> = plan.nodes.iter().collect();
         every(&all, "stars.remove", 0.4, 0.1, &|n| &n.optics, &|a, n, c, report| {
-            if let Some(survey) = stars::Survey::new(a, &sky.stars) {
+            if let Some(survey) = stars::Survey::new(a, listed) {
                 surveys.lock().unwrap().insert(format!("{}/{c}", n.filter), survey);
             }
             report(1.0)?;
@@ -572,7 +573,7 @@ fn build_star_steps(plan: &Plan, nodes: &[&Node], tell: Tell) -> Result<()> {
             let name = format!("{}/{c}", n.filter);
             let own = surveys.lock().unwrap().remove(&name);
             if let Some(mut survey) = own {
-                survey.measure(a, &sky.stars);
+                survey.measure(a, listed);
                 surveys.lock().unwrap().insert(name, survey);
             }
             report(1.0)?;
@@ -583,11 +584,7 @@ fn build_star_steps(plan: &Plan, nodes: &[&Node], tell: Tell) -> Result<()> {
     let surveys = surveys.into_inner().unwrap();
     every(&full, "stars.remove", 0.6, 0.4, &|n| &n.optics, &|a, n, c, report| {
         let name = format!("{}/{c}", n.filter);
-        match (&sky, surveys.get(&name)) {
-            (Some(sky), Some(survey)) => stars::remove_known_stars(a, &name, &sky.stars, survey, report),
-            // Sans catalogue, ou trop peu de ses étoiles dans ce filtre
-            _ => stars::remove_stars(a, &name, report),
-        }.map(Some)
+        surveys.get(&name).map(|survey| stars::remove_stars(a, &name, listed, survey, report)).transpose()
     }, &|n, planes| {
         if known {
             write_json(&n.starless.with_extension("json"), &sky.as_ref().map_or(json!({"stars": "unsolved"}), |s| {

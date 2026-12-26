@@ -247,7 +247,7 @@ def test_un_autre_ciel_n_est_pas_reconnu(tools, sky):
 @pytest.fixture
 def remove_known(tools):
     return lambda image, known, name="Ha/0": tools.image(
-        "remove_known_stars", image, name=name, known=np.asarray(known))
+        "remove_stars", image, name=name, known=np.asarray(known))
 
 
 def nebula():
@@ -333,8 +333,8 @@ def test_un_objet_part_de_tous_les_filtres_ou_d_aucun(tools, sky, noise):
     faint = synth.add_stars(np.zeros((H, W)), np.column_stack([stars, np.full(len(stars), 0.02)]))
     images = [picture(known, 0.0005, 5, clouds + faint),
               picture(known, noise, 6, 0.3 * clouds + 0.35 * faint)]
-    alone = tools.image("remove_known_stars", images[1], name="B/0", known=listed)
-    both = [a[0] for a in tools.run("remove_known_stars", *images, name="L/0", known=listed)[1]]
+    alone = tools.image("remove_stars", images[1], name="B/0", known=listed)
+    both = [a[0] for a in tools.run("remove_stars", *images, name="L/0", known=listed)[1]]
 
     def left(result, image, spots):
         x, y = np.rint(spots).astype(int).T
@@ -358,7 +358,7 @@ def test_le_meme_trou_dans_tous_les_filtres(tools, sky):
     far = np.hypot(xx - x, yy - y)
     halo = 0.03 * np.exp(-far / 15)
     images = [picture(known, 0.0005, 5, halo), picture(known, 0.0005, 6, 0.15 * halo)]
-    both = [a[0] for a in tools.run("remove_known_stars", *images, name="L/0",
+    both = [a[0] for a in tools.run("remove_stars", *images, name="L/0",
                                     known=known[:, [0, 1, 3]])[1]]
     holes = [cv2.blur((a != b).astype(np.float32), (3, 3)) > 0.5
              for a, b in zip(both, images, strict=True)]
@@ -376,11 +376,39 @@ def test_une_etoile_a_peine_visible_dans_un_filtre_en_part_aussi(tools, sky):
     assert len(places) >= 25
     faint = synth.add_stars(np.zeros((H, W)), np.column_stack([places, np.full(len(places), 0.02)]))
     images = [picture(known, 0.0005, 5, faint), picture(known, 0.0011, 6, 0.17 * faint)]
-    both = [a[0] for a in tools.run("remove_known_stars", *images, name="L/0",
+    both = [a[0] for a in tools.run("remove_stars", *images, name="L/0",
                                     known=known[:, [0, 1, 3]])[1]]
     x, y = np.rint(places).astype(int).T
     gone = [(a != b)[y, x] for a, b in zip(both, images, strict=True)]
     assert gone[0].all() and gone[1].mean() > 0.9
+
+
+def galaxy(x, y, peak=0.3):
+    """Un noyau en pointe, puis une lueur qui s'étale."""
+    far = np.hypot(np.arange(W) - x, (np.arange(H)[:, None] - y) / 0.7)
+    return peak * (0.6 * np.exp(-far / 4) + 0.4 * np.exp(-far / 25))
+
+
+@pytest.mark.parametrize("listed", [False, True])
+def test_le_coeur_d_une_galaxie_reste(tools, sky, listed):
+    """Sans catalogue, il passait pour une étoile une fois les vraies parties.
+
+    Avec, son noyau y figure parfois comme une étoile.
+    """
+    known = fakesky.seen(sky[0], RA, DEC, W, H, SCALE, 20)
+    known = known[np.hypot(known[:, 0] - 450, known[:, 1] - 350) > 25]
+    light = galaxy(450, 350)
+    images = [picture(known, 0.0005, 5, light), picture(known, 0.0008, 6, 0.4 * light)]
+    given = {"known": np.vstack([known[:, [0, 1, 3]], [450, 350, 17]])} if listed else {}
+    after = [a[0] for a in tools.run("remove_stars", *images, name="L/0", **given)[1]]
+    near = np.hypot(np.arange(W) - 450, np.arange(H)[:, None] - 350) < 12
+    for image, result, part in zip(images, after, (1, 0.4), strict=True):
+        assert np.abs(result - image)[near].max() < 0.02 * part * light.max()
+        # Les étoiles, elles, partent
+        x, y = np.rint(known[known[:, 2] > 0.05][:, :2]).astype(int).T
+        inside = (x > 5) & (y > 5) & (x < W - 5) & (y < H - 5)
+        inside &= np.hypot(x - 450, y - 350) > 120
+        assert np.abs(result[y[inside], x[inside]] - synth.SKY).max() < 0.02
 
 
 def test_etoile_vive_oubliee_par_le_catalogue(remove_known, sky):

@@ -67,8 +67,10 @@ def test_deuxieme_passage_sans_calcul(rust, project, cache):
 
 
 def test_ecarter_puis_reprendre_une_pose(rust, project, cache):
-    """Seul OIII est recalculé, sans analyser ses poses de nouveau ; annuler le choix retrouve
-    l'ancien résultat."""
+    """Seul OIII est empilé, sans analyser ses poses de nouveau ; annuler le choix retrouve
+    l'ancien résultat. Les étoiles, elles, partent de nouveau des deux filtres : ils en décident
+    ensemble.
+    """
     before, images, poses = rust.built(project), cache("*.fit"), cache("poses/*")
     pose = next(f["id"] for f in rust.get(f"projects/{project}/frames") if f["filter"] == "OIII")
     rust.post(f"projects/{project}/frames", {"ids": [pose], "keep": False})
@@ -76,10 +78,11 @@ def test_ecarter_puis_reprendre_une_pose(rust, project, cache):
     assert result["reused"] == ["Ha"]
     after = rust.built(project)
     assert [b["count"] for b in after] == [4, 3]
-    assert after[0] == before[0]
+    assert {**after[0], "starless": None} == {**before[0], "starless": None}
     assert cache("poses/*").items() >= poses.items()
     new = {name for name, number in cache("*.fit").items() if images.get(name) != number}
-    assert new == {after[1][k].name for k in ("stack", "full", "starless")}
+    assert new == {after[1][k].name for k in ("stack", "full", "starless")} | {
+        after[0]["starless"].name}
     rust.post(f"projects/{project}/frames", {"ids": [pose], "keep": None})
     images = cache("*.fit")
     assert sorted(rust.run(f"projects/{project}/build")["reused"]) == ["Ha", "OIII"]

@@ -70,13 +70,15 @@ engine from the outside:
   saved when the engine gave the same results as the first version of AstroCraft, in Python (commit `3dda644`). After an
   intended change, raise the version of the calculation, then save them again: `ENREGISTRER=1 uv run pytest tests/test_rust_references.py`.
 
-## Removing stars with the catalogue
+## Removing stars
 
 “G18” (HNSKY, derived from Gaia eDR3) contains all stars down to blue magnitude 18, or nearly all. `skymap::locate` starts
 from the position written in the header (the scale may be missing), compares triangles of stars, then adjusts region by region:
 about 0.1 pixel of error on our five test projects. A single search serves all the filters.
 
-`stars::remove_known_stars` then decides. A detection at the position of a known star is always removed. Otherwise (`unlisted`):
+`stars.rs` then decides. A detection at the position of a known star is removed, except the heart of a galaxy, which the
+catalogue sometimes lists as a star (`hearts`: in the middle of a large object, much brighter than its magnitude says).
+Otherwise (`unlisted`):
 
 - **in a nebula** (`noise_map`: fine material), it stays, unless it is too faint for the catalogue, much brighter than
   the material around it, or explained by known stars very close by;
@@ -85,10 +87,14 @@ about 0.1 pixel of error on our five test projects. A single search serves all t
 The filters decide together (`Survey`, then `agree`): the one where an object stands out best from the noise decides for all of
 them, and tells the others where to look for stars they did not detect. A small galaxy removed from two filters out of four would
 change colour. They also share the radius to refill around each star (`Survey::measure`, then `widen`): the largest one on calm
-sky, the middle one in a nebula, where real material can pass for a halo. So the starless stack of a filter depends on all the filters: they are all in its signature.
+sky, the middle one in a nebula, where real material can pass for a halo. So the starless stack of a filter depends on all the
+filters: they are all in its signature.
 
 The choice is a setting of the application (`star_method`, `catalogue.method`), not of the recipe. Without the catalogue, without
-a position in the header, or if the sky is not recognised, `remove_stars` (from the shape) takes over.
+a position in the header, or if the sky is not recognised, the shape alone says what a star is (`is_star`); everything else is
+the same. The second pass keeps the usual size measured in the first one: once the stars are gone, the core of a galaxy would
+pass for a star. A tight cluster leaves with its shared glow (`Survey::measure`): several bright stars bathe in it, while the
+heart of a galaxy has only one or two.
 `built[].stars` says which one was used.
 
 ## Rules to follow
