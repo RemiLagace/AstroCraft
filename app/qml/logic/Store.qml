@@ -164,6 +164,18 @@ QtObject {
             return p
         })
     }
+    /// À la corbeille, ou effacé là où il n'y en a pas. Si la corbeille refuse, le projet reste : jamais effacé à la place.
+    function removeProject(id) {
+        const gone = Device.hasTrash
+            ? Net.post(path("/close", id)).then(p => Device.moveToTrash(p.path) ? null : Promise.reject({ code: "trash_failed", params: p }))
+            : Net.del(path("", id))
+        return Net.attempt(gone.then(() => {
+            const all = Object.assign({}, lastBuild)
+            delete all[id] // un nouveau projet peut reprendre ce nom
+            lastBuild = all
+            return true
+        }))
+    }
     function loadFrames() {
         const id = project.id
         return Net.get(path("/frames")).then(found => {

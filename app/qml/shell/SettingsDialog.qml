@@ -15,10 +15,10 @@ AppDialog {
         ColumnLayout {
             spacing: 8
             Txt { text: Tr.t("settings.language"); kind: Txt.H3 }
-            Choice {
+            Select {
                 label: Tr.t("settings.language")
                 options: Texts.languages.map(l => ({ value: l.code, label: l.name }))
-                value: Tr.language
+                choice: Tr.language
                 Layout.fillWidth: true
                 onChosen: code => {
                     Texts.choose(code)
@@ -53,6 +53,21 @@ AppDialog {
             }
             Txt { text: Tr.t("speed.help"); kind: Txt.Small; Layout.fillWidth: true }
             Note { visible: speed.fast; text: Tr.t("speed.warning"); Layout.fillWidth: true }
+        }
+        ColumnLayout {
+            spacing: 6
+            Layout.fillWidth: true
+
+            RowLayout {
+                spacing: 12
+                Txt { text: Tr.t("experimental.title"); kind: Txt.H3; Layout.fillWidth: true }
+                Toggle {
+                    text: Tr.t("experimental.title")
+                    on: Store.settings.experimental === true
+                    onFlipped: Store.saveSettings({ experimental: !on })
+                }
+            }
+            Txt { text: Tr.t("experimental.help"); kind: Txt.Small; Layout.fillWidth: true }
         }
         Btn {
             visible: Store.hasProject

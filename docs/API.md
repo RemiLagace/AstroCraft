@@ -14,8 +14,9 @@ Translation key: `err.<code>`, with `{need}` and `{free}` replaced. A rejected f
 
 ## General
 - `GET /api/info` → `{version, commit, locales: [{code, name}], home, quit}`; `commit` = git commit of the app (`-dirty`: modified folder), `null` if unknown; `quit` and `auto_quit` are always `false`; `name` = `language.name` key of the file.
-- `GET /api/settings`, `PUT /api/settings`: `{language, night, latitude, longitude, indi_host, indi_port, auto_quit, star_method, fast}`
-  (`null` = not set). Partial PUT accepted, returns the complete object.
+- `GET /api/settings`, `PUT /api/settings`: `{language, night, latitude, longitude, indi_host, indi_port, auto_quit, star_method, fast, experimental}`
+  (`null` = not set). Partial PUT accepted, returns the complete object. `language` stays `null`, and follows the system, until the user
+  chooses one. `experimental` (off at first) only tells the interface to show the telescope choices on the home screen.
 - `GET /api/browse?path=` → `{path, parent, folders: [{name, path}], fits, shortcuts: [{code, path, name?}], mount_first}`
   (`fits` = number of FITS files directly in the folder; shortcut codes: `home, pictures, downloads, captures`,
   and `drive` for each USB stick or other disk, with its name in `name`; `mount_first`: here, a USB stick must first be opened in the
@@ -30,6 +31,11 @@ Translation key: `err.<code>`, with `{need}` and `{free}` replaced. A rejected f
 
 ## Projects
 - `GET /api/projects` → `[{id, name, created, stacked}]`; `POST /api/projects {name}` → project.
+- `GET /api/projects/{id}/contents` → `{path, bytes, photos, exports, users}`: what would go away with the project. `photos`: the ones AstroCraft
+  took, copied or downloaded, kept in the project folder; `users`: names of the other projects that use them.
+- `POST /api/projects/{id}/close` → `{path}`: closes its files, so that the interface can move this folder to the trash. `busy` during
+  one of its jobs, `rig_busy` during a photo session. `DELETE /api/projects/{id}` → the remaining projects: erases it for good, for
+  systems without a trash (phones). Neither ever touches the folders chosen by the user.
 - `GET /api/projects/{id}` → complete state:
   ```
   {id, name, path, folders, credits: [credits to cite], picky, rejection, recipe, built: [{filter, count, exposure, margin, coverage, trails, stars}],
@@ -101,7 +107,8 @@ The Seestar shares its storage on the local network (SMB, no password). Nothing 
 - `GET /api/projects/{id}/frames/{frame}/image?width=400` → JPEG.
 
 ## Heavy calculation
-- `POST /api/projects/{id}/build`: starts the `build` job; only calculates what is missing.
+- `POST /api/projects/{id}/build`: starts the `build` job; only calculates what is missing. `photos_missing` (`{path}`: folder) if photos
+  it has to read are no longer there.
   Result: `{built, lost: [names], skipped: {filter: n}, reused: [filters], seconds}`.
 
 - `heavy.filters[].calibration` = `{state: done|auto|none, dark, flat, bias, notes}`: `done` = photos already

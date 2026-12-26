@@ -4,11 +4,22 @@ until Store.projects !== null
 shot accueil
 click Réglages
 wait 300
+click Français
+wait 300
+shot langues
+click English
+wait 300
+click English
+wait 300
+click Français
+wait 300
 shot reglages
 click Vitesse d’abord
 wait 300
 shot vitesse
 click Vitesse d’abord
+wait 200
+click Options expérimentales
 wait 200
 click Licences et code source
 wait 300
@@ -26,6 +37,12 @@ shot catalogue
 click Annuler
 wait 200
 key Escape
+wait 200
+shot accueil-experimental
+click Supprimer Essai
+wait 300
+shot supprimer
+click Annuler
 wait 200
 click J’ai déjà des photos
 wait 300

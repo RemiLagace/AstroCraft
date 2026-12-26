@@ -124,6 +124,51 @@ impl Engine {
         }))
     }
 
+    /// Ce qui partirait avec le projet. `photos` : celles prises, copiées ou téléchargées par AstroCraft, qui sont
+    /// peut-être les seules ; `users` : les autres projets qui s'en servent.
+    pub fn contents(&self, p: &Project) -> Value {
+        let (mut bytes, mut photos, mut exports) = (0, 0, 0);
+        let mut todo = vec![p.path.clone()];
+        while let Some(folder) = todo.pop() {
+            for e in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+                let (Ok(kind), name) = (e.file_type(), e.file_name().to_string_lossy().into_owned()) else { continue };
+                if kind.is_dir() {
+                    todo.push(e.path());
+                } else if kind.is_file() {
+                    bytes += e.metadata().map_or(0, |m| m.len());
+                    let inside = |name: &str| folder.starts_with(p.path.join(name));
+                    let own = name.starts_with('.') || name.ends_with(".json") || inside("cache");
+                    photos += usize::from(!own && !inside("exports"));
+                    exports += usize::from(!own && inside("exports"));
+                }
+            }
+        }
+        let others = self.store.list();
+        let users: Vec<Value> = others.iter().filter(|o| o["id"] != p.id.as_str())
+            .filter_map(|o| self.store.get(o["id"].as_str()?).ok())
+            .filter(|o| folders(o).iter().any(|f| Path::new(f).starts_with(&p.path))).map(|o| o.get("name")).collect();
+        json!({"path": p.path, "bytes": bytes, "photos": photos, "exports": exports, "users": users})
+    }
+
+    /// Ferme les fichiers du projet, pour que l'interface puisse mettre son dossier à la corbeille.
+    pub fn close(&self, p: &Project) -> Result<Value> {
+        if self.jobs.current().is_some_and(|j| j.running() && j.project == p.id) {
+            return Err(Error::user("busy"));
+        }
+        if self.rig.status()["session"]["state"] == "running" {
+            return Err(Error::user("rig_busy"));
+        }
+        self.open.close();
+        Ok(json!({"path": p.path}))
+    }
+
+    /// Efface le projet pour de bon : seulement là où il n'y a pas de corbeille.
+    pub fn erase(&self, p: &Project) -> Result<Value> {
+        self.close(p)?;
+        std::fs::remove_dir_all(&p.path)?;
+        Ok(Value::Array(self.store.list()))
+    }
+
     /// Ce que la recette du projet demande aux étapes lourdes.
     fn wish(&self, p: &Project) -> pipeline::Wish {
         let recipe = develop::sanitize(&p.get("recipe"));

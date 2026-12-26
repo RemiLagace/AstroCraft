@@ -171,6 +171,14 @@ def test_vitesse_d_abord(rust, project):
     assert exact(plain) and not exact(marked)
 
 
+def test_options_experimentales(rust):
+    """Éteintes tant que l'utilisateur ne les demande pas."""
+    assert rust.get("settings")["experimental"] is False
+    assert rust.refused("PUT", "settings", {"experimental": "x"}) == "invalid"
+    assert rust.call("PUT", "settings", {"experimental": True})["experimental"] is True
+    rust.call("PUT", "settings", {"experimental": False})
+
+
 def test_refus(rust, project):
     """Un code d'erreur pour chaque demande impossible, jamais un défaut du moteur."""
     route = f"projects/{project}"
@@ -365,3 +373,25 @@ def test_nuage_montre_puis_garde(rust, read, tmp_path):
 def test_choix_absurde(rust, project, what, given, usual):
     """Un choix peut venir d'une recette inconnue : seules les valeurs valides sont gardées."""
     assert rust.call("PATCH", f"projects/{project}", {what: given})[what] == usual
+
+
+# --------------------------------------------------------------- photos disparues
+
+@pytest.mark.parametrize("lost", ["dossier", "une photo"])
+def test_photos_disparues(rust, tmp_path, lost):
+    """Disque débranché ou fichier effacé : le dire, plutôt qu'un détail du système."""
+    raw, away = tmp_path / "photos", tmp_path / "ailleurs"
+    synth.lights(raw, synth.field(seed=22, count=200, **SIZE), 4, "Ha", **SIZE)
+    name = rust.project("Débranché", raw)
+    moved = raw if lost == "dossier" else sorted(raw.glob("*.fit*"))[2]
+    moved.rename(away)
+    rust.post(f"projects/{name}/build")
+    job = rust.wait()
+    assert job["state"] == "error"
+    assert job["error"] == {"code": "photos_missing", "params": {"path": str(raw)}}
+
+    away.rename(moved)  # rebranché
+    assert rust.run(f"projects/{name}/build")["built"][0]["count"] == 4
+    raw.rename(away)  # les piles sont prêtes : les photos ne servent plus
+    done = change(rust, name, recipe={"optics": 30})
+    assert done["reused"] == ["Ha"]

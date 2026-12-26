@@ -21,6 +21,8 @@ public:
 
     /// Langue réglée, sinon celle du système, sinon l'anglais.
     Q_INVOKABLE void choose(const QString &wanted);
+    /// Parmi nos langues. `system` : celles du système. Seule la première compte : c'est la sienne, les autres sont de secours.
+    Q_INVOKABLE QString closest(const QString &wanted, const QStringList &system) const;
 
     Q_INVOKABLE bool has(const QString &key) const;
     Q_INVOKABLE QString text(const QString &key, const QVariantMap &params = {}) const;

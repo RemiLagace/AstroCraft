@@ -98,6 +98,9 @@ impl Engine {
         match (r.method, rest) {
             ("GET", []) => done(self.describe(&p)?),
             ("PATCH", []) => done(self.patch(&p, &r.json()?)?),
+            ("DELETE", []) => done(self.erase(&p)?),
+            ("GET", ["contents"]) => done(self.contents(&p)),
+            ("POST", ["close"]) => done(self.close(&p)?),
             ("POST", ["folders"]) => done(self.add_folder(&p, &r.json()?)?),
             ("DELETE", ["folders"]) => done(self.remove_folder(&p, &r.json()?)?),
             ("POST", ["archives"]) => done(self.download(&p, &r.json()?)?),

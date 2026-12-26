@@ -8,15 +8,16 @@ ScrollPage {
     id: page
     property var projects: null
     readonly property bool wide: Theme.width >= 900
+    readonly property bool experimental: Store.settings.experimental === true // choix du télescope
 
     margin: Theme.compact ? 16 : 48
     spacing: Theme.compact ? 24 : 40
-    Component.onCompleted: Net.attempt(Net.get("projects")).then(found => projects = found ?? [])
+    Component.onCompleted: list()
 
     Txt { text: Tr.t("home.title"); kind: Txt.H1; Layout.fillWidth: true }
 
     GridLayout {
-        columns: Theme.width >= 1100 ? 5 : Theme.width >= 640 ? 2 : 1
+        columns: Theme.width >= 1100 && page.experimental ? 5 : Theme.width >= 640 ? 2 : 1
         columnSpacing: 16
         rowSpacing: Theme.compact ? 10 : 16
         uniformCellWidths: true
@@ -24,9 +25,9 @@ ScrollPage {
         Layout.fillWidth: true
 
         ChoiceCard { glyph: "folder"; topic: "photos"; onClicked: page.fromFolder() }
-        ChoiceCard { glyph: "download"; topic: "gallery"; onClicked: Store.go("gallery", null) }
-        ChoiceCard { glyph: "telescope"; topic: "telescope"; onClicked: Store.go("capture", null) }
-        ChoiceCard { glyph: "simulator"; topic: "simulator"; onClicked: Scope.trySimulator() }
+        ChoiceCard { visible: page.experimental; glyph: "download"; topic: "gallery"; onClicked: Store.go("gallery", null) }
+        ChoiceCard { visible: page.experimental; glyph: "telescope"; topic: "telescope"; onClicked: Store.go("capture", null) }
+        ChoiceCard { visible: page.experimental; glyph: "simulator"; topic: "simulator"; onClicked: Scope.trySimulator() }
         ChoiceCard { glyph: "archive"; topic: "archives"; onClicked: Store.go("archives", null) }
     }
     GridLayout {
@@ -37,6 +38,7 @@ ScrollPage {
 
         RecentProjects {
             projects: page.projects
+            onRemoved: page.list()
             Layout.fillWidth: true
             Layout.preferredWidth: 7
             Layout.alignment: Qt.AlignTop
@@ -59,6 +61,7 @@ ScrollPage {
     }
     Txt { text: Store.version; kind: Txt.Small; Layout.fillWidth: true }
 
+    function list() { return Net.attempt(Net.get("projects")).then(found => projects = found ?? []) }
     function fromFolder() {
         Ui.open(picker, { done: folder => {
             Net.attempt(Store.createProject(Folders.niceName(folder))).then(project => {

@@ -18,8 +18,10 @@ Everything happens on your phone or computer, and your original files are never 
 
 There is no ready-made download yet: each version is made with one command.
 
-There are four ways to begin: a folder of FITS photos, the photos kept in a Seestar, a telescope to
-control, or the simulated telescope to try it without any equipment.
+There are two ways to begin: a folder of FITS photos, or real photos from public archives. The “Experimental options” setting, off by
+default, adds three more: the photos kept in a Seestar, a telescope to control, and a simulated telescope to try it without any equipment.
+
+The app starts in the language of your system, French or English; in English for any other. You can change it in Settings.
 
 ### On an Android phone
 
@@ -73,7 +75,9 @@ kept, in the `AstroCraft` folder of your home folder.
   In “Auto”, it follows the calm parts of the sky, and warns you when the nebula may have been affected.
   You can view the removed glow on its own, to check that no part of the nebula went with it.
 - Searches and downloads public images from real observatories (Las Cumbres, Hubble, James Webb, DSS).
-- Copies the photos kept in a Seestar over Wi-Fi, with no cable and without deleting anything from the telescope. An
+- **Delete a project** from the home screen: it goes to the trash on a computer, and is erased for good on a phone. The app says what will go
+  with it first. The photos in the folders you chose stay where they are.
+- *Experimental option:* copies the photos kept in a Seestar over Wi-Fi, with no cable and without deleting anything from the telescope. An
   interrupted copy picks up where it stopped.
 - Spots clouds that cover only part of a photo, and removes only that part.
 - **Enhance**: optical sharpening, noise reduction and star separation, palettes (Hubble, bicolour,
@@ -88,7 +92,7 @@ kept, in the `AstroCraft` folder of your home folder.
   export the same image; Windows and macOS make the same stacks, sharpening and star removal. The “Speed first” setting, off by
   default, gives that up to sharpen stars faster on a computer.
   The AstroCraft version and commit are there too, in the “Software” field that other programs show.
-- **Control a telescope** through Alpaca (ASCOM) or INDI, with protection against the Sun.
+- *Experimental option:* **control a telescope** through Alpaca (ASCOM) or INDI, with protection against the Sun.
 
 ## What has been tried, and what has not
 

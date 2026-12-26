@@ -175,12 +175,13 @@ impl ProjectStore {
             return Err(missing());
         }
         let mut open = self.open.lock().unwrap();
-        if let Some(p) = open.get(id) {
-            return Ok(p.clone());
-        }
         let path = self.root.join(id);
         if !path.join("project.json").is_file() {
+            open.remove(id); // supprimé : gardé en mémoire, il recréerait son dossier
             return Err(missing());
+        }
+        if let Some(p) = open.get(id) {
+            return Ok(p.clone());
         }
         let project = Arc::new(Project::open(path)?);
         open.insert(id.into(), project.clone());
@@ -207,6 +208,8 @@ mod tests {
         assert_eq!(store.get("Ete").unwrap().text("picky"), "strict");
         assert_eq!(store.list().len(), 1);
         assert!(store.get("../Ete").is_err() && store.get("rien").is_err());
+        std::fs::remove_dir_all(home.join("projets/Ete")).unwrap();
+        assert!(store.get("Ete").is_err() && store.list().is_empty()); // supprimé, même s'il était ouvert
         std::fs::remove_dir_all(home).unwrap();
     }
 }

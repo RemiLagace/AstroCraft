@@ -70,22 +70,22 @@ QVariantList Texts::languages() const
     return out;
 }
 
-void Texts::choose(const QString &wanted)
+QString Texts::closest(const QString &wanted, const QStringList &system) const
 {
-    QStringList tries = QLocale::system().uiLanguages();
-    if (!wanted.isEmpty())
-        tries.prepend(wanted);
-    QString found = FALLBACK;
     const QStringList codes = m_tables.keys();
-    for (const QString &name : std::as_const(tries)) {
+    for (const QString &name : { wanted, system.value(0) }) {
         const auto base = [](const QString &code) { return code.section(u'-', 0, 0).toLower(); };
         const auto exact = std::find_if(codes.begin(), codes.end(), [&](const QString &c) { return !c.compare(name, Qt::CaseInsensitive); });
         const auto close = std::find_if(codes.begin(), codes.end(), [&](const QString &c) { return base(c) == base(name); });
-        if (exact != codes.end() || close != codes.end()) {
-            found = exact != codes.end() ? *exact : *close;
-            break;
-        }
+        if (exact != codes.end() || close != codes.end())
+            return exact != codes.end() ? *exact : *close;
     }
+    return FALLBACK;
+}
+
+void Texts::choose(const QString &wanted)
+{
+    const QString found = closest(wanted, QLocale::system().uiLanguages());
     if (found == m_language)
         return;
     m_language = found;

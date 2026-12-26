@@ -17,6 +17,19 @@ TestCase {
         Texts.choose("en")
         compare(label.text, "Capture")
     }
+    function test_langue_du_depart_data() {
+        return [
+            { tag: "français du Québec", wanted: "", system: ["fr-CA", "fr", "en-CA"], found: "fr" },
+            { tag: "anglais", wanted: "", system: ["en-GB", "fr"], found: "en" },
+            { tag: "écriture précisée", wanted: "", system: ["fr-Latn-CA"], found: "fr" },
+            { tag: "langue absente", wanted: "", system: ["de-DE"], found: "en" },
+            { tag: "langue absente, français ensuite", wanted: "", system: ["de-DE", "fr-FR"], found: "en" },
+            { tag: "système muet", wanted: "", system: [], found: "en" },
+            { tag: "choix de l'utilisateur", wanted: "fr", system: ["en-US"], found: "fr" },
+            { tag: "choix qui n'existe plus", wanted: "xx", system: ["fr-CA"], found: "fr" }
+        ]
+    }
+    function test_langue_du_depart(data) { compare(Texts.closest(data.wanted, data.system), data.found) }
     function test_les_parametres_sont_remplaces() {
         verify(Tr.t("target.point", { inconnu: 1 }).endsWith("{name}"))
         verify(Tr.t("focus.size", { n: 2.25 }).endsWith("2,3\u00a0px"))

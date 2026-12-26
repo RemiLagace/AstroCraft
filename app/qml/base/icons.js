@@ -23,6 +23,7 @@ const PATHS = {
     download: 'M12 4v11M7 10.5l5 5 5-5M4 20h16',
     open: 'M14 4h6v6M20 4l-9 9M10 5H4v15h15v-6',
     file: 'M6 3h8l4 4v14H6zM14 3v4h4',
+    trash: 'M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5',
     pencil: 'M4 20l1-4L16 5l3 3L8 19z',
     warn: 'M12 4 2.5 20h19zM12 10v4.5M12 17.3h.01',
     plus: 'M12 5v14M5 12h14',

@@ -296,14 +296,48 @@ fn write_calibration_view(path: &Path, group: &[Frame]) -> Result<()> {
 /// Annonce l'avancement d'une partie du calcul : (part faite, code, paramètres).
 type Tell<'a> = &'a (dyn Fn(f64, &str, Value) -> Result<()> + Sync);
 
+/// Refuse si des photos ont disparu : disque débranché, dossier déplacé, fichier effacé.
+fn check_photos<'a>(photos: impl Iterator<Item = &'a Photo>) -> Result<()> {
+    // Un partage réseau éteint met longtemps à répondre : une seule question par dossier absent
+    let mut folders: HashMap<&Path, bool> = HashMap::new();
+    for path in photos.map(|p| Path::new(&p.path)) {
+        let folder = path.parent().unwrap_or(path);
+        if !*folders.entry(folder).or_insert_with(|| folder.is_dir()) || !path.is_file() {
+            return Err(Error::with("photos_missing", json!({"path": folder})));
+        }
+    }
+    Ok(())
+}
+
+/// Photos à relire pour les piles qui manquent, celles qui montrent les pixels morts comprises.
+fn needed<'a>(plan: &'a Plan, frames: &'a [Graded]) -> Vec<&'a Photo> {
+    let mut out = Vec::new();
+    for n in plan.nodes.iter().filter(|n| !n.stack.is_file()) {
+        out.push(&plan.reference);
+        out.extend(n.group.iter().map(|f| &f.photo));
+        out.extend(n.calibrations.iter().flat_map(|(_, c)| [&c.dark, &c.flat, &c.bias, &c.flatdark]).flatten().map(|&i| &frames[i].photo));
+        out.extend(stacking::stuck_sample(&Dead::photos(frames, (n.group[0].photo.width, n.group[0].photo.height))));
+    }
+    out
+}
+
 /// Calcule seulement ce qui manque.
 pub fn build(project: &Project, wish: &Wish, job: &Job) -> Result<Value> {
-    let start = Instant::now();
     let frames = graded(project, &load(project));
-    let mut plan = Plan::new(project, &frames, wish)?;
+    build_missing(project, &frames, wish, job).map_err(|e| match &e {
+        // Le disque a pu être débranché en plein calcul
+        Error::Io(io) if io.kind() == std::io::ErrorKind::NotFound => check_photos(frames.iter().map(|f| &f.photo)).err().unwrap_or(e),
+        _ => e,
+    })
+}
+
+fn build_missing(project: &Project, frames: &[Graded], wish: &Wish, job: &Job) -> Result<Value> {
+    let start = Instant::now();
+    let mut plan = Plan::new(project, frames, wish)?;
+    check_photos(needed(&plan, frames).into_iter())?;
     let mut stuck = Stuck::new();
-    if Dead::search(project, &plan, &frames, &mut stuck, job)? {
-        plan = Plan::new(project, &frames, wish)?; // le nom des piles en dépend
+    if Dead::search(project, &plan, frames, &mut stuck, job)? {
+        plan = Plan::new(project, frames, wish)?; // le nom des piles en dépend
     }
     let reused: Vec<&str> = plan.nodes.iter().filter(|n| n.stack.is_file()).map(|n| n.filter.as_str()).collect();
     project.update(json!({"reference": plan.reference.id}))?;
@@ -313,7 +347,7 @@ pub fn build(project: &Project, wish: &Wish, job: &Job) -> Result<Value> {
     let heavy: Vec<&Node> = plan.nodes.iter().filter(|n| !(n.optics.is_file() && n.starless.is_file())).collect();
     let split = if missing.is_empty() { 0.0 } else { 0.75 }; // part de la barre de progression pour l'empilement
     if !missing.is_empty() {
-        build_stacks(project, &plan, &frames, &missing, stuck, job, &|p, code, params| job.report(p * split, code, params))?;
+        build_stacks(project, &plan, frames, &missing, stuck, job, &|p, code, params| job.report(p * split, code, params))?;
     }
     if !heavy.is_empty() {
         build_star_steps(&plan, &heavy, &|p, code, params| job.report(split + p * (1.0 - split), code, params))?;

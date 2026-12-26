@@ -76,7 +76,7 @@ void begin()
 {
     requests = {};
     settings = json(R"({"language": null, "night": false, "latitude": 45.51, "longitude": -73.57,
-        "indi_host": "localhost", "indi_port": 7624, "auto_quit": true, "fast": false})").toObject();
+        "indi_host": "localhost", "indi_port": 7624, "auto_quit": true, "fast": false, "experimental": false})").toObject();
     job = {};
     project = json(R"({"id": "essai", "name": "Essai", "path": "/projets/essai", "folders": ["/photos"], "credits": [],
         "picky": "normal", "rejection": "normal", "pixels": {"dead": true, "isolated": true, "keep": []},
@@ -155,6 +155,10 @@ Answer route(const QString &method, const QString &path, const QUrlQuery &query,
                 project[it.key()] = it.value();
         return rest.isEmpty() || method == "POST"_L1 ? text(project) : text(frames());
     }
+    if (rest == "/contents"_L1)
+        return text(json(R"({"path": "/projets/essai", "bytes": 2100000000, "photos": 12, "exports": 1, "users": ["Voisin"]})"));
+    if (rest == "/close"_L1) // ce dossier n'existe pas : la corbeille le refuse, rien de vrai n'y va jamais
+        return text(json(R"({"path": "/projets/essai"})"));
     if (rest == "/preview"_L1 || rest == "/loupe"_L1) {
         const double brightness = body[u"recipe"_s][u"brightness"_s].toDouble();
         if (brightness < 0)

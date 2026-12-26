@@ -1,5 +1,6 @@
 #include "device.h"
 
+#include <QFile>
 #include <QGuiApplication>
 
 #include <algorithm>
@@ -130,3 +131,14 @@ void Device::setAwake(bool awake)
     keepScreenOn(awake);
     emit awakeChanged();
 }
+
+bool Device::hasTrash() const
+{
+#if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)
+    return false;
+#else
+    return true;
+#endif
+}
+
+bool Device::moveToTrash(const QString &folder) const { return hasTrash() && QFile::moveToTrash(folder); }
