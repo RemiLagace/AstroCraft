@@ -131,6 +131,39 @@ def test_amas_serre_efface_avec_sa_lueur(remove):
     assert remove(image)[r < 60].max() < 0.065
 
 
+def test_un_amas_d_etoiles_fondues_ensemble_part(remove):
+    """Comme M4 : ses étoiles se touchent et sont détectées en gros objets, comme une galaxie."""
+    rng = np.random.default_rng(3)
+    far = np.hypot(np.arange(600) - 300, np.arange(600)[:, None] - 300) < 52
+    cluster = np.column_stack([*rng.normal(300, 35, (2, 5000)), 0.01 / rng.uniform(0.02, 1, 5000)])
+    image = 0.05 + np.random.default_rng(1).normal(0, 0.0005, (600, 600))
+    image = synth.add_stars(image, synth.field(3, 200, 600, 600, peaks=(0.01, 0.5)), 2.1)
+    image = synth.add_stars(image, cluster, 2.1)
+    assert (remove(image)[far].max() - 0.05) < 0.1 * (image[far].max() - 0.05)
+
+
+def test_des_etoiles_collees_en_rang_partent(remove):
+    """Vues comme un seul objet, trop allongé pour une étoile."""
+    stars = synth.field(3, 200, 600, 600, peaks=(0.01, 0.5))
+    stars = stars[np.abs(stars[:, 1] - 300) > 40]
+    row = np.array([[250 + 4 * i, 300, 0.3] for i in range(4)])
+    noise = np.random.default_rng(1).normal(0, 0.0005, (600, 600))
+    image = synth.add_stars(0.05 + noise, np.vstack([stars, row]), 3.0)
+    assert np.abs(remove(image)[290:311, 240:275] - 0.05).max() < 0.006
+
+
+@pytest.mark.parametrize("y", [250, 12], ids=["au milieu", "contre le bord"])
+def test_une_etoile_saturee_part_en_entier(remove, y):
+    """Bien plus large que les autres. Contre la marge de la pile, elle se confond avec elle."""
+    image = 0.05 + np.random.default_rng(1).normal(0, 0.0005, (500, 500))
+    image = synth.add_stars(image, synth.field(3, 200, 500, 500, peaks=(0.01, 0.5)), 2.3)
+    far = np.hypot(np.arange(500) - 250, np.arange(500)[:, None] - y)
+    image = np.minimum(image + 20 * np.exp(-far / 3), 0.9)
+    image[:4] = 0.2  # la marge, où il manque des poses
+    left = remove(image)[6:][far[6:] < 60]
+    assert np.percentile(left, 99) < 0.1
+
+
 # --------------------------------------------------------------- netteté
 
 @pytest.mark.parametrize("beta", [None, 3.0], ids=["gauss", "moffat"])

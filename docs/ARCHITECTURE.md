@@ -94,7 +94,9 @@ The choice is a setting of the application (`star_method`, `catalogue.method`), 
 a position in the header, or if the sky is not recognised, the shape alone says what a star is (`is_star`); everything else is
 the same. The second pass keeps the usual size measured in the first one: once the stars are gone, the core of a galaxy would
 pass for a star. A tight cluster leaves with its shared glow (`Survey::measure`): several bright stars bathe in it, while the
-heart of a galaxy has only one or two.
+heart of a galaxy has only one or two. Stars that touch are detected as one large object: `untangle` separates them, one per
+sharp point (`pointed`), while the core of a galaxy is a smooth bump. A cluster too tight for any star to stand out (M80 in a
+wide field) still looks like a galaxy: only the catalogue removes it.
 `built[].stars` says which one was used.
 
 ## Rules to follow

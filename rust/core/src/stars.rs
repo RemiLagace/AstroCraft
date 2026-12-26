@@ -434,6 +434,90 @@ fn heart(a: &Plane, x: f64, y: f64, usual: f64) -> bool {
     drop > 0.2 * (a.at(x, y) as f64 - median64(&light[4..]))
 }
 
+/// Éclat d'une étoile à ce pixel, si la lumière y retombe en pointe. Un cœur de galaxie est une bosse douce : tout
+/// près de son sommet, il garde la moitié de son éclat.
+fn pointed(a: &Plane, x: usize, y: usize, usual: f64, noise: f64) -> Option<f64> {
+    let starts = [1.3 * usual, 2.5 * usual, 7.0 * usual];
+    let width = usual.max(1.0);
+    let reach = (starts[2] + width).ceil() as usize;
+    if x < reach || y < reach || x + reach >= a.width || y + reach >= a.height {
+        return None;
+    }
+    let mut rings = [Vec::new(), Vec::new(), Vec::new()];
+    for v in y - reach..=y + reach {
+        for u in x - reach..=x + reach {
+            let away = math::hypot(u as f64 - x as f64, v as f64 - y as f64);
+            for (ring, start) in rings.iter_mut().zip(starts) {
+                if away >= start && away < start + width {
+                    ring.push(a.at(u, v));
+                }
+            }
+        }
+    }
+    let [mut shoulder, mut near, mut far] = rings;
+    let (top, ground) = (a.at(x, y) as f64, median_mut(&mut far));
+    // Le quart le plus sombre : dans un amas, les voisines éclairent le reste de l'anneau
+    let peak = top - percentile_mut(&mut near, 25.0);
+    let steep = median_mut(&mut shoulder) - ground < 0.3 * (top - ground);
+    (steep && peak > (0.8 * (top - ground)).max(8.0 * noise)).then_some(peak)
+}
+
+const WIDEST: f64 = 20.0; // plus large que tant d'étoiles usuelles, c'est de la matière
+
+/// Taille d'une étoile d'après sa demi-largeur : là où elle passe sous `level`, du côté le plus proche.
+fn half_width(a: &Plane, x: usize, y: usize, level: f64) -> f64 {
+    let under = |u: Option<usize>| u.is_none_or(|u| u >= a.width || (a.at(u, y) as f64) < level);
+    (1..60).find(|&k| under(x.checked_sub(k)) || under(Some(x + k))).unwrap_or(60) as f64 / 1.18
+}
+
+/// Vrai sur le plateau d'une étoile saturée : très vif et plat, ce qu'une galaxie n'est jamais. `most` : le plus vif
+/// de l'image.
+fn saturated(a: &Plane, x: usize, y: usize, most: f64) -> bool {
+    let top = a.at(x, y);
+    top as f64 > 0.2 * most && (y - 2..=y + 2).all(|v| (x - 2..=x + 2).all(|u| (a.at(u, v) / top - 1.0).abs() < 0.15))
+}
+
+/// Étoiles qui se touchent, détectées comme un seul gros objet : une par pointe.
+fn untangle(a: &Plane, s: &Found, scale: &Scale, map: &Plane, most: f64) -> Vec<Found> {
+    let reach = (2.0 * s.a + 3.0).min(100.0);
+    let start = |c: f64| (c - reach).max(2.0) as usize;
+    let end = |c: f64, n: usize| ((c + reach).max(0.0) as usize).min(n.saturating_sub(3));
+    let mut out = Vec::new();
+    let mut flat: Vec<Vec<(usize, usize)>> = Vec::new(); // plateaux, pixel par pixel
+    for y in start(s.y)..=end(s.y, a.height) {
+        for x in start(s.x)..=end(s.x, a.width) {
+            let top = a.at(x, y);
+            if saturated(a, x, y, most) {
+                match flat.iter_mut().find(|f| f.iter().any(|(u, v)| u.abs_diff(x) < 4 && v.abs_diff(y) < 4)) {
+                    Some(f) => f.push((x, y)),
+                    None => flat.push(vec![(x, y)]),
+                }
+                continue;
+            }
+            let summit = (y - 2..=y + 2).all(|v| (x - 2..=x + 2).all(|u| {
+                if (v, u) < (y, x) { a.at(u, v) < top } else { a.at(u, v) <= top }
+            }));
+            if !summit || math::hypot(x as f64 - s.x, y as f64 - s.y) > reach {
+                continue;
+            }
+            if let Some(peak) = pointed(a, x, y, scale.usual, local(map, x as f64, y as f64)) {
+                let (x, y, size) = (x as f64, y as f64, scale.usual);
+                out.push(Found { x, y, peak, a: size, b: size / scale.long, flux: peak / scale.ratio, flag: 0.0 });
+            }
+        }
+    }
+    out.extend(flat.iter().filter_map(|f| {
+        let middle = |sum: usize| (sum as f64 / f.len() as f64).round_ties_even() as usize;
+        let (x, y) = (middle(f.iter().map(|p| p.0).sum()), middle(f.iter().map(|p| p.1).sum()));
+        let peak = a.at(x, y) as f64;
+        let half = half_width(a, x, y, 0.5 * peak);
+        let size = 2.0 * half; // le halo compris
+        let star = Found { x: x as f64, y: y as f64, peak, a: size, b: size, flux: 6.0 * peak * size * size, flag: 0.0 };
+        (half <= WIDEST * scale.usual).then_some(star)
+    }));
+    out
+}
+
 /// Le catalogue compte des noyaux de galaxies pour des étoiles. On les reconnaît au milieu d'un gros objet gardé,
 /// bien plus vifs que leur magnitude ne le dit.
 fn hearts(a: &Plane, kept: &[Found], known: &[[f64; 3]], tree: &Tree, scale: &Scale, map: &Plane) -> Vec<Point> {
@@ -467,6 +551,18 @@ struct Scale {
     long: f64,
     /// Voir `usual_look`
     look: (f64, f64),
+}
+
+/// Taille d'une étoile à retirer de `a`. Au-delà de trois fois la taille usuelle, c'est une étoile saturée, ou bien
+/// une étoile posée sur un gros morceau de matière : sa propre largeur le dit.
+fn star_size(a: &Plane, s: &Found, usual: f64) -> f64 {
+    if s.a <= 3.0 * usual {
+        return s.a;
+    }
+    let cell = |v: f64, n: usize| (v.round_ties_even().max(0.0) as usize).min(n - 1);
+    let (x, y) = (cell(s.x, a.width), cell(s.y, a.height));
+    let half = half_width(a, x, y, a.at(x, y) as f64 - 0.5 * s.peak);
+    if half > WIDEST * usual { 3.0 * usual } else { s.a.min(4.0 * half).max(3.0 * usual) }
 }
 
 /// Vrai si cette détection, sans étoile du catalogue à sa place, est quand même une étoile.
@@ -531,7 +627,7 @@ impl Survey {
     pub fn new(a: &Plane, known: &[[f64; 3]]) -> Option<Survey> {
         let noise = pixel_noise(a);
         let map = noise_map(a, noise);
-        let (found, _) = catalogue(a, 5.0);
+        let (mut found, _) = catalogue(a, 5.0);
         if found.is_empty() {
             return None;
         }
@@ -563,7 +659,22 @@ impl Survey {
             long: middle(&|s, _| s.a / s.b.max(0.3)),
             look,
         };
-        let verdicts = judge(&found, listed.then_some((known, &tree)), &scale, &map, noise);
+        let mut verdicts = judge(&found, listed.then_some((known, &tree)), &scale, &map, noise);
+        if !listed {
+            let stars: Vec<Point> = found.iter().zip(&verdicts).filter(|(_, v)| v.mag.is_some()).map(|(s, _)| [s.x, s.y]).collect();
+            let seen = Tree::new(&stars);
+            let tangled: Vec<Vec<Found>> = found.par_iter().zip(&verdicts)
+                .map(|(s, v)| if v.mag.is_some() { Vec::new() } else { untangle(a, s, &scale, &map, most) }).collect();
+            // Le sommet du paquet est une étoile : il n'y a rien d'autre à garder
+            let whole: Vec<bool> = tangled.iter().zip(&found).map(|(some, s)| !some.iter().any(|t| t.peak > 0.7 * s.peak)).collect();
+            let (mut one, mut two) = (whole.iter(), whole.iter());
+            verdicts.retain(|_| *one.next().unwrap());
+            found.retain(|_| *two.next().unwrap());
+            for s in tangled.into_iter().flatten().filter(|s| seen.nearest([s.x, s.y], 2.5).is_none()) {
+                verdicts.push(Verdict { mag: Some(scale.zero - 2.5 * math::log10(s.flux.max(1e-12))), sure: false });
+                found.push(s);
+            }
+        }
         let kept: Vec<Found> = found.iter().zip(&verdicts).filter(|(_, v)| v.mag.is_none()).map(|(s, _)| *s).collect();
         let hearts = if listed { hearts(a, &kept, known, &tree, &scale, &map) } else { Vec::new() };
         Some(Survey {
@@ -579,7 +690,7 @@ impl Survey {
         let places: Vec<Point> = known.iter().map(|k| [k[0], k[1]]).collect();
         let tree = Tree::new(&places);
         let mut spots: Vec<Spot> = found.iter().zip(verdicts)
-            .filter_map(|(s, v)| Some(Spot { x: s.x, y: s.y, peak: s.peak, mag: v.mag?, size: s.a.min(3.0 * usual) })).collect();
+            .filter_map(|(s, v)| Some(Spot { x: s.x, y: s.y, peak: s.peak, mag: v.mag?, size: if self.listed { s.a.min(3.0 * usual) } else { star_size(a, s, usual) } })).collect();
         let huge: Vec<(f64, f64, i64)> = giants(a, found, &look_like_stars(found)).iter()
             .filter(|s| !self.listed || tree.near([s.x, s.y], usize::MAX, s.a).iter().any(|(_, k)| known[*k][2] < DEPTH - 6.0))
             .map(|s| (s.x, s.y, giant_reach(a, s))).collect();
