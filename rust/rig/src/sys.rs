@@ -174,3 +174,27 @@ mod windows {
         unsafe { setsockopt(link.as_raw_socket() as usize, 0xFFFF, 8, &on, 4) };
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Un dossier qui sera créé plus tard : la place est celle de son disque.
+    #[test]
+    fn place_libre_d_un_dossier_absent() {
+        let here = std::env::temp_dir();
+        let (now, later) = (free_space(&here).unwrap(), free_space(&here.join("absent/plus/loin")).unwrap());
+        assert!(now > 0 && now.abs_diff(later) < 1 << 30, "{now} {later}"); // d'autres programmes écrivent aussi
+        assert!(free_space(Path::new("dossier-absent")).unwrap() > 0); // chemin relatif : le dossier courant
+    }
+
+    /// L'heure de l'ordinateur suit celle de Londres à un nombre entier de quarts d'heure près.
+    #[test]
+    fn heure_locale() {
+        for t in [1_767_225_600.0, 1_782_864_000.5, now()] {
+            let offset = utc_offset(t);
+            assert!((-12.0..=14.0).contains(&offset) && offset * 4.0 % 1.0 == 0.0, "{offset}");
+            assert_eq!(local(t), civil(t + offset * 3600.0));
+        }
+    }
+}

@@ -86,6 +86,16 @@ pub fn expand(path: &str) -> PathBuf {
     }
 }
 
+/// Dossiers utiles qui existent, puis les disques.
+fn shortcuts(home: &Path, projects: &Path, disks: Vec<Value>) -> Vec<Value> {
+    let own = |name: &str| home.join(name);
+    let folders = [("home", home.to_path_buf()), ("pictures", own("Pictures")), ("pictures", own("Images")),
+                   ("downloads", own("Downloads")), ("downloads", own("Download")), ("downloads", own("Téléchargements")),
+                   ("captures", projects.to_path_buf())];
+    folders.into_iter().filter(|s| s.1.is_dir()).map(|(code, path)| json!({"code": code, "path": path}))
+        .chain(disks.into_iter().map(|d| json!({"code": "drive", "name": d["name"], "path": d["path"]}))).collect()
+}
+
 impl Engine {
     pub fn info(&self) -> Value {
         let mut files: Vec<PathBuf> = std::fs::read_dir(&self.locales).into_iter().flatten().flatten().map(|e| e.path())
@@ -127,14 +137,24 @@ impl Engine {
             }
         }
         folders.sort_by(|a, b| a.0.cmp(&b.0));
-        let home = drives::home();
-        let mut shortcuts: Vec<Value> = [
-            ("home", home.clone()), ("pictures", home.join("Pictures")), ("pictures", home.join("Images")),
-            ("downloads", home.join("Downloads")), ("downloads", home.join("Download")),
-            ("downloads", home.join("Téléchargements")), ("captures", self.home.join("projets")),
-        ].into_iter().filter(|s| s.1.is_dir()).map(|(code, path)| json!({"code": code, "path": path})).collect();
-        shortcuts.extend(drives::drives().into_iter().map(|d| json!({"code": "drive", "name": d["name"], "path": d["path"]})));
+        let shortcuts = shortcuts(&drives::home(), &self.home.join("projets"), drives::drives());
         Ok(json!({"path": here, "parent": here.parent(), "folders": folders.into_iter().map(|f| f.1).collect::<Vec<_>>(),
                   "fits": count, "shortcuts": shortcuts, "mount_first": cfg!(all(unix, not(any(target_vendor = "apple", target_os = "android"))))}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn les_disques_viennent_apres_les_dossiers_qui_existent() {
+        let home = std::env::temp_dir().join(format!("astrocraft-raccourcis-{}", std::process::id()));
+        std::fs::create_dir_all(home.join("Images")).unwrap();
+        let disk = json!({"name": "Clé", "path": "/Volumes/Clé"});
+        let found = shortcuts(&home, &home.join("projets"), vec![disk]);
+        std::fs::remove_dir_all(&home).unwrap();
+        assert_eq!(found, [json!({"code": "home", "path": home}), json!({"code": "pictures", "path": home.join("Images")}),
+                           json!({"code": "drive", "name": "Clé", "path": "/Volumes/Clé"})]);
     }
 }
