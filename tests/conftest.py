@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 import tifffile
 from rustengine import RustEngine
+from rusttools import Tools
 
 from astrocraft import develop, library, quality
 from astrocraft.jobs import Job
@@ -38,6 +39,12 @@ def rust(shared_engine):
     yield shared_engine
     shared_engine.wait() if shared_engine.get("job") else None
     shared_engine.reset()
+
+
+@pytest.fixture(scope="session")
+def tools(tmp_path_factory):
+    """Les calculs du moteur Rust, appelés un par un."""
+    return Tools(tmp_path_factory.mktemp("outils"))
 
 
 def make_project(folder, name="p"):

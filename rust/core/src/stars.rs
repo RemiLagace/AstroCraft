@@ -692,4 +692,19 @@ mod tests {
         assert!((sum(&a) / sum(&b) - 1.0).abs() < 0.01);
         assert!(percentile(&b.data, 99.99) > percentile(&a.data, 99.99));
     }
+    /// La saturation fait un plateau ; le cœur d'une galaxie, lui, est en pointe.
+    #[test]
+    fn un_noyau_de_galaxie_n_est_pas_une_geante() {
+        let small = field(600, 500);
+        let with = |light: &dyn Fn(f64) -> f64| {
+            let a = Plane::from_fn(600, 500, |x, y| {
+                small.at(x, y) + light(math::hypot(x as f64 - 300.0, y as f64 - 250.0)) as f32
+            });
+            let found = catalogue(&a, 5.0).0;
+            giants(&a, &found, &is_star(&found)).iter().map(|s| math::hypot(s.x - 300.0, s.y - 250.0) < 2.0).collect::<Vec<_>>()
+        };
+        let glow = |r: f64| 0.25 * (-r / 45.0).exp();
+        assert_eq!(with(&|r| (40.0 * (-r * r / 90.0).exp() + glow(r)).min(0.9)), [true]);
+        assert!(with(&|r| 0.8 * (-r / 14.0).exp()).is_empty());
+    }
 }

@@ -22,17 +22,20 @@ class Reply(ctypes.Structure):
                 ("headers", ctypes.c_char_p), ("own", ctypes.c_void_p)]
 
 
-def compiled() -> Path:
-    """Bibliothèque du moteur, jamais une vieille. Sans `cargo`, l'essai est ignoré."""
+def compiled(*what: str) -> Path:
+    """Bibliothèque du moteur, ou d'un exemple, jamais une vieille. Sans `cargo`, l'essai est
+    ignoré."""
     if not shutil.which("cargo"):
         pytest.skip("cargo absent")
-    subprocess.run(["cargo", "build", "--quiet", "-p", "astrocraft-bridge"], cwd=ROOT / "rust",
-                   check=True)
-    name = {"win32": "astrocraft_engine.dll", "darwin": "libastrocraft_engine.dylib"}.get(
-        sys.platform, "libastrocraft_engine.so")
-    about = subprocess.run(["cargo", "metadata", "--format-version", "1", "--no-deps"], check=True,
-                           cwd=ROOT / "rust", capture_output=True, text=True, encoding="utf-8")
-    return Path(json.loads(about.stdout)["target_directory"]) / "debug" / name
+    done = subprocess.run(["cargo", "build", "--quiet", "--message-format", "json",
+                           *(what or ("-p", "astrocraft-bridge"))], cwd=ROOT / "rust",
+                          capture_output=True, text=True, encoding="utf-8")
+    assert done.returncode == 0, done.stderr
+    # Une ligne par pièce fabriquée ; la dernière est celle qu'on a demandée
+    built = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
+    end = {"win32": ".dll", "darwin": ".dylib"}.get(sys.platform, ".so")
+    return next(Path(f) for b in reversed(built) if "cdylib" in b.get("target", {}).get(
+        "crate_types", ()) for f in b.get("filenames", ()) if f.endswith(end))
 
 
 class RustEngine:

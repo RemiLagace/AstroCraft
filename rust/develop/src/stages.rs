@@ -1056,6 +1056,7 @@ pub fn stars(mut x: Colour, amount: f64, colour: f64, step: usize) -> Colour {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use astrocraft_core::json;
 
     #[test]
     fn les_paquets_couvrent_tout_le_bloc() {
@@ -1075,5 +1076,188 @@ mod tests {
         assert_eq!(by_hue(&hues, 1.0, 0.0, 0.0), 2.0);
         assert!(by_hue(&hues, 1.0, 0.0, 0.2) > 1.0); // un peu vers le magenta
         assert_eq!(by_hue(&hues, 0.0, 1.0, 0.0), 1.0);
+    }
+    /// D'une teinte à la suivante, même autour du rouge, la saturation varie en douceur.
+    #[test]
+    fn les_teintes_n_ont_pas_de_marche() {
+        let circle = std::array::from_fn(|i| if i < 7 { HUES[i].1 as f32 } else { 360.0 });
+        let mut gains = [1.0; 8];
+        (gains[0], gains[6], gains[7]) = (2.5, 0.0, 2.5); // rouge à +100, magenta à -100
+        let gain: Vec<f32> = (0..360).map(|turn| {
+            let [r, g, b] = [0.0, 120.0, 240.0].map(|k| (0.5 + 0.2 * math::cos((turn as f64 - k).to_radians())) as f32);
+            by_hue(&(circle, gains), r, g, b)
+        }).collect();
+        assert!((gain[0] - 2.5).abs() < 0.01 && gain[300].abs() < 0.01);
+        assert!((0..360).all(|i| (gain[i] - gain[(i + 1) % 360]).abs() < 0.06));
+    }
+
+    fn recipe(raw: astrocraft_core::Value) -> Recipe {
+        Recipe::read(&raw)
+    }
+
+    fn owned_names(names: &[&str]) -> Vec<String> {
+        names.iter().map(|n| n.to_string()).collect()
+    }
+
+    /// Couleur d'un pixel d'après l'éclat étiré de chaque pile.
+    fn mixed(r: &Recipe, names: &[&str], levels: &[f32]) -> [f32; 3] {
+        let lanes: Vec<Lane> = levels.iter().map(|v| [*v; LANES]).collect();
+        let mut out = [[0.0; LANES]; 3];
+        Composer::new(r.model(), r, &owned_names(names), r.is("CUSTOM")).compose(&lanes, &mut [0.0; LANES], false, &mut out);
+        out.map(|c| c[0])
+    }
+
+    /// Ha égal partout : le soufre donne l'orangé, l'oxygène le bleu, et le ciel reste neutre.
+    #[test]
+    fn bleu_et_orange() {
+        let r = recipe(json!({"palette": "BLUEGOLD"}));
+        let sky = sky_target(&r) as f32;
+        let colour = |s: f32, h: f32, o: f32| mixed(&r, &["SII", "Ha", "OIII"], &[sky + s, sky + h, sky + o]);
+        let [r0, g0, b0] = colour(0.0, 0.0, 0.0);
+        assert!((r0 - g0).abs() < 1e-6 && (g0 - b0).abs() < 1e-6);
+        let [red, green, blue] = colour(0.25, 0.3, 0.1);
+        assert!(red > green && green > blue);
+        let [red, green, blue] = colour(0.1, 0.3, 0.3);
+        assert!(blue > green && green > red);
+    }
+
+    /// Une part négative retire ; elle est bornée à -4.
+    #[test]
+    fn une_part_negative_retire() {
+        let r = recipe(json!({"palette": "CUSTOM", "mix": {"Ha": [1, 0, -9], "OIII": [-0.5, 0, 1]}}));
+        let [red, green, blue] = mixed(&r, &["Ha", "OIII"], &[0.6, 0.4]);
+        assert!((red - 0.4).abs() < 1e-6 && green.abs() < 1e-6 && (blue + 2.0).abs() < 1e-6);
+    }
+
+    fn plane_of(rgb: &[[f32; 3]]) -> Colour {
+        let sky = std::array::from_fn(|c| Plane::from_vec(rgb.len(), 1, rgb.iter().map(|p| p[c]).collect()));
+        Colour { sky: Arc::new(sky), stars: Arc::default() }
+    }
+
+    /// Chaque curseur de couleur n'agit que sur la sienne ; à zéro, rien ne change.
+    #[test]
+    fn la_saturation_se_regle_couleur_par_couleur() {
+        let spread = |vivid: astrocraft_core::Value| {
+            let r = recipe(json!({"palette": "CUSTOM", "degreen": 0, "vivid": vivid}));
+            let out = colour(plane_of(&[[0.6, 0.45, 0.3], [0.2, 0.3, 0.7]]), &r);
+            [0, 1].map(|i| {
+                let v = [0, 1, 2].map(|c| out.sky[c].data[i]);
+                v.iter().copied().fold(f32::MIN, f32::max) - v.iter().copied().fold(f32::MAX, f32::min)
+            })
+        };
+        let same = |a: f32, b: f32| (a - b).abs() < 1e-6;
+        let plain = spread(json!({}));
+        assert_eq!(spread(json!({"blue": 0, "orange": 0})), plain);
+        let less = spread(json!({"orange": -100}));
+        assert!(less[0] < 0.02 && same(less[1], plain[1]));
+        let more = spread(json!({"blue": 30, "cyan": 30}));
+        assert!(more[1] > 1.1 * plain[1] && same(more[0], plain[0]));
+    }
+
+    fn noise(seed: u64, w: usize, h: usize, force: f32) -> Plane {
+        let mut a = Plane::new(w, h);
+        astrocraft_native::grain::grain(seed, w, &[(0.0, force)], &mut a.data);
+        a
+    }
+
+    fn stack(name: &str, sky: Plane, light: Option<Plane>) -> Stack {
+        Stack { name: name.into(), sky: Arc::new(sky), lights: Arc::new(light.into_iter().collect()), unit: 1.0 }
+    }
+
+    /// Bruité ou non, un ciel garde la même couleur moyenne : l'export ressemble à l'aperçu.
+    #[test]
+    fn le_grain_ne_teinte_pas_le_ciel() {
+        let gases = ["SII", "Ha", "OIII"];
+        let curves: Vec<Curve> = gases.iter().map(|n| Curve { name: n.to_string(), black: -0.1, white: 2.4, m: 0.2 }).collect();
+        for (palette, _) in PALETTES.iter().filter(|(_, need)| need.iter().all(|n| gases.contains(n))) {
+            let r = recipe(json!({"palette": palette}));
+            let colour = |force: f32| {
+                let stacks = gases.iter().enumerate()
+                    .map(|(i, n)| stack(n, noise(i as u64 + 1, 300, 300, force).map(|v| 0.02 + v), None)).collect();
+                let out = light(Linear::whole(stacks), &r, &curves, 1);
+                [0, 1, 2].map(|c| out.sky[c].data.iter().map(|v| *v as f64).sum::<f64>() / 90000.0)
+            };
+            let (clean, grainy) = (colour(0.0), colour(0.06));
+            assert!((0..3).all(|c| (clean[c] - grainy[c]).abs() < 0.012), "{palette} {clean:?} {grainy:?}");
+        }
+    }
+
+    /// Le continuum est soustrait : seule la nébuleuse gagne du rouge, ni les étoiles ni le noyau.
+    #[test]
+    fn l_hydrogene_ne_rougit_que_la_nebuleuse() {
+        let (w, h) = (600, 400);
+        let spot = |cx: f64, cy: f64, s: f64, height: f64| {
+            Plane::from_fn(w, h, |x, y| {
+                (height * math::exp(-((x as f64 - cx).powi(2) + (y as f64 - cy).powi(2)) / 2.0 / s / s)) as f32
+            })
+        };
+        let (core, cloud) = (spot(150.0, 200.0, 30.0, 0.03), spot(430.0, 200.0, 40.0, 1.0));
+        let mut stars = Plane::new(w, h);
+        for i in 0..120usize {
+            let (x, y) = (20 + i * 197 % 560, 20 + i * 131 % 360);
+            let one = 0.05 + 0.55 * (i as f32 / 120.0);
+            for v in y - 8..y + 9 {
+                for u in x - 8..x + 9 {
+                    let far = ((u as f64 - x as f64).powi(2) + (v as f64 - y as f64).powi(2)) / 2.0 / 2.25;
+                    stars.data[v * w + u] += one * math::exp(-far) as f32;
+                }
+            }
+        }
+        let names = owned_names(&["R", "G", "B", "Ha"]);
+        let stacks: Vec<Stack> = [(1.2, 0.0036, 1.0), (1.0, 0.0, 1.0), (0.7, 0.0, 1.0), (0.072, 0.004, 0.06)].iter().enumerate()
+            .map(|(i, &(k, gas, shine))| {
+                let mut sky = noise(i as u64 + 1, w, h, 2e-4);
+                zip_rows(&mut sky, &core, |a, b| *a += k * b);
+                zip_rows(&mut sky, &cloud, |a, b| *a += gas * b);
+                stack(&names[i], sky, Some(stars.map(|v| v * shine)))
+            }).collect();
+        // Éclat moyen, dans le rouge, de l'endroit où `place` dépasse `least`
+        let mean = |a: &[f32], place: &Plane, least: f32| {
+            let kept: Vec<f64> = a.iter().zip(&place.data).filter(|(_, p)| **p > least).map(|(v, _)| *v as f64).collect();
+            kept.iter().sum::<f64>() / kept.len() as f64
+        };
+        let red = |name: &str| {
+            let r = recipe(json!({"palette": name}));
+            let x = Linear::whole(stacks.clone());
+            let units = measure_palette(&x, &r, &names);
+            let out = palette(x, &r, &units, &names);
+            let red = out.get("R").expect("le rouge").clone();
+            [mean(&red.sky.data, &cloud, 0.6), mean(&red.sky.data, &core, 0.02), mean(&out.light(&red), &stars, 0.05)]
+        };
+        let (plain, rich) = (red("RGB3"), red("HARGB"));
+        assert!(rich[0] > 4.0 * plain[0], "{plain:?} {rich:?}");
+        assert!((rich[1] / plain[1] - 1.0).abs() < 0.02, "{plain:?} {rich:?}");
+        assert!((rich[2] / plain[2] - 1.0).abs() < 0.01, "{plain:?} {rich:?}");
+    }
+
+    /// La couche d'étoiles garde l'éclat du halo, pas son grain.
+    #[test]
+    fn un_halo_sans_grain() {
+        let (size, force) = (400, 0.003f32);
+        let far = |x: usize, y: usize| math::hypot(x as f64 - 200.0, y as f64 - 200.0);
+        // Grain légèrement flou, comme après l'alignement
+        let mut sky = Plane::new(size, size);
+        astrocraft_native::grain::grain(1, size, &[(0.7, force)], &mut sky.data);
+        let halo = |r: f64| 0.06 * math::exp(-r / 14.0);
+        let mut other = Plane::new(size, size); // le grain du ciel reconstruit n'est pas celui de l'image
+        astrocraft_native::grain::grain(2, size, &[(0.7, force)], &mut other.data);
+        let full = Plane::from_fn(size, size, |x, y| {
+            let r = far(x, y);
+            sky.at(x, y) + (3.0 * math::exp(-r * r / 60.0) + halo(r)) as f32
+        });
+        let light = star_light(&other, full, force as f64);
+        let smooth = gaussian(&light, 2.0);
+        let (mut grain, mut gap) = (Vec::new(), Vec::new());
+        for y in 0..size {
+            for x in 0..size {
+                let r = far(x, y);
+                if r > 28.0 && r < 45.0 {
+                    grain.push(light.at(x, y) - smooth.at(x, y));
+                    gap.push(light.at(x, y) - halo(r) as f32);
+                }
+            }
+        }
+        assert!(stats::mad(&grain) < 0.25 * force as f64, "{}", stats::mad(&grain) / force as f64);
+        assert!(stats::median(&gap).abs() < 0.6 * force as f64, "{}", stats::median(&gap) / force as f64);
     }
 }

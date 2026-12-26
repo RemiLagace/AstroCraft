@@ -103,4 +103,17 @@ mod tests {
         let flat = Plane::from_fn(200, 160, |x, y| 0.1 + 1e-4 * ((x * 7 + y * 13) % 5) as f32);
         assert_eq!(auto_border(&[Arc::new(sky), Arc::new(flat)], 1), [0; 4], "un seul filtre touché");
     }
+    /// Un dégradé du ciel, même marqué, se garde ; un bord qui perd d'un coup sa lumière, non.
+    #[test]
+    fn un_degrade_n_est_pas_un_bord_sombre() {
+        let mut grain = vec![0.0f32; 300];
+        astrocraft_native::grain::grain(1, 300, &[(0.0, 0.0005)], &mut grain);
+        let smooth: Vec<f64> = grain.iter().enumerate()
+            .map(|(i, g)| 0.1 + 0.03 * astrocraft_native::math::sin(i as f64 / 100.0) + *g as f64).collect();
+        assert_eq!(dark_border(&smooth, 0.1), [0, 0]);
+        let dark: Vec<f64> = grain.iter().enumerate()
+            .map(|(i, g)| (0.1 + *g as f64) * if i < 20 { 0.4 + 0.4 * i as f64 / 19.0 } else { 1.0 }).collect();
+        let [low, high] = dark_border(&dark, 0.1);
+        assert!((18..=24).contains(&low) && high == 0, "{low} {high}");
+    }
 }

@@ -1,0 +1,345 @@
+"""Retrait et netteté des étoiles, et repérage dans le ciel, par le moteur Rust."""
+
+import cv2
+import fakesky
+import numpy as np
+import pytest
+import synth
+from scipy.spatial import cKDTree
+
+CROWD = synth.field(seed=11, count=300, peaks=(0.02, 0.7), margin=20)
+FEW = synth.field(seed=11, count=60, peaks=(0.02, 0.7), margin=20)
+
+
+@pytest.fixture
+def remove(tools):
+    return lambda image, name="L/0": tools.image("remove_stars", image, name=name)
+
+
+def scene(sky, neb, beta=None):
+    """(image avec étoiles, fond vrai sans étoiles)."""
+    truth = (synth.SKY + synth.nebula(peak=neb)).astype(np.float32)
+    image = truth + synth.frame(sky, sky=0, noise=synth.NOISE, fwhm=4.0, beta=beta, seed=4)
+    return image.astype(np.float32), truth
+
+
+def star_flux(image, sky, catalogue=CROWD, minimum=0.03):
+    return np.array([synth.aperture(image - sky, x, y)
+                     for x, y, p in catalogue if p > minimum])
+
+
+def smooth(image, sigma) -> np.ndarray:
+    return cv2.GaussianBlur(image.astype(np.float32), (0, 0), sigma)
+
+
+# --------------------------------------------------------------- retrait d'après la forme
+
+@pytest.mark.parametrize(("sky", "neb", "beta"), [
+    (CROWD, 0.0, None), (CROWD, 0.0, 3.0), (FEW, 0.05, None), (FEW, 0.05, 3.0),
+    (CROWD, 0.15, None)],
+    ids=["dense-gauss", "dense-moffat", "faible-gauss", "faible-moffat", "nebuleuse_brillante"])
+def test_retrait_des_etoiles(remove, sky, neb, beta):
+    """Plus de 95 % du flux des étoiles disparaît ; le fond reste."""
+    image, truth = scene(sky, neb, beta)
+    result = remove(image)
+    before, after = star_flux(image, truth, sky), star_flux(result, truth, sky)
+    assert np.abs(after).sum() / before.sum() < 0.05
+    blocks = [np.median((result - truth)[y : y + 40, x : x + 40])
+              for y in range(20, 460, 40) for x in range(20, 600, 40)]
+    assert np.max(np.abs(blocks)) < 0.03 * max(neb, synth.SKY)  # 3 % de la nébuleuse
+    core = np.s_[200:250, 320:390]
+    assert result[core].mean() == pytest.approx(truth[core].mean(), rel=0.02)
+
+
+def soft_sky(seed):
+    """Ciel au grain légèrement flou, comme après l'alignement, avec une étoile éblouissante."""
+    a = np.random.default_rng(seed).normal(0, 1, (700, 700)).astype(np.float32)
+    a = cv2.GaussianBlur(a, (0, 0), 0.7)
+    a = 0.05 + a * synth.NOISE / a.std()
+    yy, xx = np.mgrid[:700, :700]
+    r = np.hypot(xx - 350, yy - 350)
+    star = 3.0 * np.exp(-r**2 / 60) + 0.06 * np.exp(-r / 14)
+    small = synth.add_stars(np.zeros((700, 700)), synth.field(3, 150, 700, 700))
+    return (a + star + small).astype(np.float32), r
+
+
+def test_un_arrondi_ne_change_pas_le_grain(remove):
+    """La mémoire et le processeur changent les derniers chiffres : l'image doit rester la même."""
+    image, _ = soft_sky(1)
+    nearly = image * np.float32(1 + np.finfo(np.float32).eps)
+    assert np.any(nearly != image)
+    one, two, other = remove(image, "Ha/0"), remove(nearly, "Ha/0"), remove(image, "OIII/0")
+    assert np.percentile(np.abs(one - two), 99.9) < 0.01 * synth.NOISE
+    assert np.percentile(np.abs(one - other), 99.9) > synth.NOISE  # chaque filtre a le sien
+
+
+def grain(a, where) -> np.ndarray:
+    """Force du grain pour des détails de 1 et 2 pixels."""
+    out = []
+    for step in (1, 2):
+        kernel = np.zeros(4 * step + 1, np.float32)
+        kernel[::step] = np.array([1, 4, 6, 4, 1]) / 16
+        soft = cv2.sepFilter2D(a, -1, kernel, kernel)
+        layer, a = (a - soft)[where], soft
+        out.append(1.4826 * np.median(np.abs(layer - np.median(layer))))
+    return np.array(out)
+
+
+def test_grain_sous_une_etoile_eblouissante(remove):
+    """Le ciel reconstruit a le grain du vrai, et chaque filtre a le sien."""
+    first, r = soft_sky(1)
+    second, _ = soft_sky(2)
+    skies = [remove(first, "Ha/0"), remove(second, "OIII/0")]
+    np.testing.assert_array_equal(skies[0], remove(first, "Ha/0"))  # reproductible
+    under, around = r < 25, (r > 150) & (r < 300)
+    for sky in skies:
+        ratio = grain(sky, under) / grain(sky, around)
+        assert ratio[0] == pytest.approx(1, abs=0.12)
+        assert ratio[1] == pytest.approx(1, abs=0.2)
+    detail = [(s - smooth(s, 3))[under] for s in skies]
+    assert abs(np.corrcoef(*detail)[0, 1]) < 0.1
+
+
+def test_voisines_d_une_etoile_geante(remove):
+    """La lueur d'une géante saturée n'est pas prise pour le halo de ses petites voisines."""
+    rng = np.random.default_rng(4)
+    yy, xx = np.mgrid[:900, :900]
+    r = np.hypot(xx - 450, yy - 450)
+    glow = 0.25 * np.exp(-r / 45)
+    giant = np.minimum(40 * np.exp(-r**2 / 90) + glow, 0.9)
+    small = synth.field(3, 260, 900, 900, peaks=(0.05, 0.9))
+    image = 0.05 + giant + rng.normal(0, 0.001, r.shape)
+    sky = remove(synth.add_stars(image, small))
+    assert sky[r < 20].max() < 0.3  # la géante est partie
+    # Autour, aucun disque : le ciel garde la lueur, régulière d'un côté à l'autre
+    ring = (r > 170) & (r < 230)  # au-delà de la zone remplie
+    assert np.abs(smooth(sky - 0.05 - glow, 4)[ring]).max() < 0.008
+
+
+def test_amas_serre_efface_avec_sa_lueur(remove):
+    """Un amas globulaire part en entier : pas de tache de lueur à sa place."""
+    rng = np.random.default_rng(8)
+    yy, xx = np.mgrid[:800, :800]
+    r = np.hypot(xx - 400, yy - 400)
+    image = 0.05 + 0.15 * np.exp(-r / 25) + rng.normal(0, 0.0005, r.shape)
+    away = np.abs(rng.normal(0, 50, 300))
+    turn = rng.uniform(0, 2 * np.pi, 300)
+    cluster = np.column_stack([400 + away * np.cos(turn), 400 + away * np.sin(turn),
+                               0.05 / rng.uniform(0.03, 1, 300)])
+    image = synth.add_stars(image, cluster)
+    image = synth.add_stars(image, synth.field(3, 200, 800, 800, peaks=(0.05, 2.0)))
+    assert remove(image)[r < 60].max() < 0.065
+
+
+# --------------------------------------------------------------- netteté
+
+@pytest.mark.parametrize("beta", [None, 3.0], ids=["gauss", "moffat"])
+@pytest.mark.parametrize("amount", [50, 100])
+def test_nettete(tools, beta, amount):
+    """Étoiles plus fines, sans anneaux noirs ni NaN, et de même éclat."""
+    image, truth = scene(CROWD, 0.15, beta)
+    result = tools.image("sharpen_optics", image, amount=amount)
+    bright = CROWD[CROWD[:, 2] > 0.1]
+    # Part de la lumière dans un petit disque : plus grande si l'étoile est plus fine
+    inside = [np.median([synth.aperture(a - truth, x, y, 2) / synth.aperture(a - truth, x, y)
+                         for x, y, _ in bright]) for a in (image, result)]
+    assert inside[1] > 1.1 * inside[0]
+    assert np.isfinite(result).all()
+    assert (result - truth).min() > -6 * synth.NOISE
+    ratio = (star_flux(result, truth, minimum=0.08).sum()
+             / star_flux(image, truth, minimum=0.08).sum())
+    assert ratio == pytest.approx(1, abs=0.05)
+
+
+def test_nettete_nulle(tools):
+    """À zéro, l'image est intacte."""
+    done, made = tools.run("sharpen_optics", scene(CROWD, 0.0)[0], amount=0)
+    assert not done and not made
+
+
+# --------------------------------------------------------------- lecture du catalogue
+
+W, H, SCALE = 900, 700, 2.0
+RA, DEC = 83.8, -5.4
+
+
+@pytest.fixture(scope="module")
+def sky(tmp_path_factory):
+    some = fakesky.stars(RA, DEC, 1.6, 9000)
+    return some, fakesky.catalogue(some, tmp_path_factory.mktemp("ciel") / "g18.zip")
+
+
+def picture(known, noise=synth.NOISE, seed=5, extra=0.0):
+    image = np.full((H, W), synth.SKY)
+    synth.add_stars(image, known[:, :3])
+    image += extra + np.random.default_rng(seed).normal(0, noise, image.shape)
+    return np.minimum(image, 1).astype(np.float32)
+
+
+@pytest.mark.parametrize(("ra", "dec"), [(83.8, -5.4), (0.05, 40), (359.9, -30), (120, 89.6),
+                                         (10, -89.9), (200, 12.8), (45, 0)])
+def test_un_cercle_du_ciel_est_complet(tools, tmp_path, ra, dec):
+    """Même à cheval sur plusieurs régions, sur un pôle ou à l'heure zéro."""
+    some = fakesky.stars(ra, dec, 6, 4000, seed=3)
+    path = fakesky.catalogue(some, tmp_path / "g18.zip")
+    found = np.array(tools.value("around", path=str(path), ra=ra, dec=dec, radius=3))
+
+    def vectors(s):
+        a, d = np.radians(s[:, 0]), np.radians(s[:, 1])
+        return np.column_stack([np.cos(d) * np.cos(a), np.cos(d) * np.sin(a), np.sin(d)])
+
+    near = vectors(some) @ vectors(np.array([[ra, dec, 0]]))[0] > np.cos(np.radians(3))
+    assert near.sum() > 500
+    assert abs(len(found) - near.sum()) <= 1  # arrondi au bord du cercle
+    gap = cKDTree(vectors(some)).query(vectors(found))[0]
+    assert np.degrees(gap.max()) * 3600 < 0.1
+    assert (np.diff(found[:, 2]) >= 0).all()
+
+
+@pytest.mark.parametrize(("header", "wanted"), [
+    ({"RA": 57.35, "DEC": 68.18, "FOCALLEN": 250.0, "XPIXSZ": 2.9}, (57.35, 68.18, 2.393)),
+    ({"OBJCTRA": "13 19 50.02", "OBJCTDEC": "-27 24 37.08"}, (199.9584, -27.4103, None)),
+    ({"RA": "00:42:46.6972", "DEC": "-00:16:31.6", "PIXSCALE": 0.74}, (10.6946, -0.2754, 0.74)),
+    ({"CTYPE1": "RA---TAN", "CRVAL1": 83.8, "CRVAL2": -5.4}, (83.8, -5.4, None)),
+    ({"CTYPE1": "LINEAR", "CRVAL1": 83.8, "CRVAL2": -5.4}, None),
+    ({"RA": "", "DEC": "", "OBJECT": "M 42"}, (83.82, -5.39, None)),
+    ({"RA": 12.0, "DEC": 99.0}, None),
+    ({}, None),
+])
+def test_ce_que_dit_l_en_tete(tools, header, wanted):
+    found = tools.value("place", header=header)
+    if wanted is None:
+        assert found is None
+        return
+    assert (found["ra"], found["dec"]) == pytest.approx(wanted[:2], abs=0.02)
+    assert found["scale"] == (pytest.approx(wanted[2], abs=0.001) if wanted[2] else None)
+
+
+# --------------------------------------------------------------- repérage
+
+@pytest.mark.parametrize(("angle", "mirror", "scale", "off"), [
+    (0, False, SCALE, 0), (131, True, SCALE * 1.08, 0.1), (-75, False, None, 0),
+    (200, True, SCALE, 0.4),
+])
+def test_ciel_reconnu(tools, sky, angle, mirror, scale, off):
+    """Tourné, en miroir, échelle inconnue, ou télescope qui vise à côté."""
+    some, path = sky
+    known = fakesky.seen(some, RA, DEC, W, H, SCALE, angle, mirror)
+    found = tools.value("locate", picture(known), path=str(path), ra=RA, dec=DEC + off,
+                        scale=scale)
+    assert found and found["error"] < 0.3 and found["scale"] == pytest.approx(SCALE, rel=0.01)
+    bright = known[(known[:, 3] < 16) & (known[:, 0] > 0) & (known[:, 1] > 0)
+                   & (known[:, 0] < W) & (known[:, 1] < H)]
+    gap = cKDTree(np.array(found["stars"])[:, :2]).query(bright[:, :2])[0]
+    assert np.percentile(gap, 95) < 0.3 and gap.max() < 1  # coins compris
+
+
+def test_un_autre_ciel_n_est_pas_reconnu(tools, sky):
+    """Mieux vaut l'ancienne méthode que des étoiles inventées."""
+    other = fakesky.seen(fakesky.stars(RA, DEC, 1.6, 9000, seed=77), RA, DEC, W, H, SCALE)
+    for seen in (other, other[:4]):
+        assert tools.value("locate", picture(seen), path=str(sky[1]), ra=RA, dec=DEC,
+                           scale=SCALE) is None
+
+
+# --------------------------------------------------------------- retrait d'après le catalogue
+
+@pytest.fixture
+def remove_known(tools):
+    return lambda image, known, name="Ha/0": tools.image(
+        "remove_known_stars", image, name=name, known=np.asarray(known))
+
+
+def nebula():
+    """Matière fine et petits nœuds, à peine plus larges que des étoiles."""
+    rng = np.random.default_rng(8)
+    spots = np.column_stack([rng.uniform(250, 650, 30), rng.uniform(200, 500, 30),
+                             rng.uniform(0.1, 0.3, 30)])
+    cloth = cv2.GaussianBlur(rng.standard_normal((H, W)), (0, 0), 2)
+    cloth *= 0.02 / cloth.std()
+    cloth[:, :200] = cloth[:, 700:] = cloth[:150] = cloth[550:] = 0
+    return spots, cloth, synth.add_stars(cloth.copy(), spots, fwhm=5.5)
+
+
+def kept(image, result, spots, known):
+    """Part de l'éclat encore là, loin des vraies étoiles."""
+    apart = cKDTree(known[:, :2]).query(spots[:, :2])[0] > 14
+    x, y = np.rint(spots[apart, :2]).astype(int).T
+    return np.median((result[y, x] - synth.SKY) / (image[y, x] - synth.SKY))
+
+
+def test_les_noeuds_de_nebuleuse_restent(remove, remove_known, sky):
+    known = fakesky.seen(sky[0], RA, DEC, W, H, SCALE, 20)
+    spots, cloth, extra = nebula()
+    image = picture(known, extra=extra)
+    old, result = remove(image, "Ha/0"), remove_known(image, known[:, [0, 1, 3]])
+    assert kept(image, old, spots, known) < 0.3  # d'après leur forme, ils partiraient
+    assert kept(image, result, spots, known) > 0.95
+    inside = known[(known[:, 0] > 5) & (known[:, 1] > 5) & (known[:, 0] < W - 5)
+                   & (known[:, 1] < H - 5) & (known[:, 2] > 0.05)]
+    x, y = np.rint(inside[:, :2]).astype(int).T
+    calm = cloth[y, x] == 0
+    left = np.abs(result[y[calm], x[calm]] - synth.SKY)  # les étoiles, elles, partent
+    assert calm.sum() >= 10 and left.max() < 6 * synth.NOISE
+
+
+def test_un_morceau_etale_contenant_une_etoile_reste(remove_known, sky):
+    """Dans la Voie lactée, il y a toujours une étoile connue dans un morceau de nébuleuse."""
+    known = fakesky.seen(sky[0], RA, DEC, W, H, SCALE, 20)
+    near = np.hypot(known[:, 0] - 450, known[:, 1] - 350) < 150
+    faint = known[near & (known[:, 3] > 14) & (known[:, 3] < 15.5)][0]
+    yy, xx = np.mgrid[0:H, 0:W]
+    far = np.hypot(xx - faint[0] - 1, yy - faint[1])
+    extra = 0.1 * np.exp(-0.5 * (far / 9) ** 2)
+    result = remove_known(picture(known, extra=extra), known[:, [0, 1, 3]])
+    ring = (far > 6) & (far < 9)
+    for x, y, *_ in known[known[:, 2] > 0.003]:
+        ring &= np.hypot(xx - x, yy - y) > 6
+    assert ring.sum() > 20
+    assert np.median((result - synth.SKY)[ring] / extra[ring]) > 0.9
+    x, y = np.rint(faint[:2]).astype(int)  # l'étoile, elle, est partie
+    assert result[y, x] - synth.SKY - extra[y, x] < 0.3 * faint[2]
+
+
+def test_petites_galaxies_intactes(remove, remove_known, sky):
+    """Plus étalées qu'une étoile et absentes du catalogue : même leur cœur reste intact."""
+    known = fakesky.seen(sky[0], RA, DEC, W, H, SCALE, 20)
+    tries = np.random.default_rng(2).uniform((60, 60), (W - 60, H - 60), (400, 2))
+    places = tries[cKDTree(known[:, :2]).query(tries)[0] > 16][:6]
+    assert len(places) == 6
+    yy, xx = np.mgrid[0:H, 0:W]
+    extra = sum(0.024 * np.exp(-np.hypot((xx - x) / 5, (yy - y) / 3)) for x, y in places)
+    image = picture(known, 0.0005, extra=extra)
+    result = remove_known(image, known[:, [0, 1, 3]])
+    assert kept(image, result, places, known) == pytest.approx(1, abs=0.05)
+    assert kept(image, remove(image, "Ha/0"), places, known) < 0.5
+
+
+def test_etoile_vive_oubliee_par_le_catalogue(remove_known, sky):
+    """Il en manque quelques-unes, même brillantes : sur le ciel calme, la forme suffit."""
+    known = fakesky.seen(sky[0], RA, DEC, W, H, SCALE)
+    inside = np.flatnonzero((known[:, 0] > 40) & (known[:, 1] > 40) & (known[:, 0] < W - 40)
+                            & (known[:, 1] < H - 40) & (known[:, 2] > 0.1))
+    lost = inside[::3]
+    result = remove_known(picture(known), np.delete(known, lost, axis=0)[:, [0, 1, 3]])
+    x, y = np.rint(known[lost, :2]).astype(int).T
+    assert len(lost) > 3 and np.abs(result[y, x] - synth.SKY).max() < 6 * synth.NOISE
+
+
+def test_etoiles_plus_faibles_que_le_catalogue(remove_known):
+    """Absentes du catalogue parce que trop faibles, elles partent aussi."""
+    depth = 18.0  # le catalogue est complet jusqu'à cette magnitude
+    known = synth.field(seed=4, count=150, width=W, height=H, peaks=(0.03, 0.6))
+    mag = depth - 2.5 * np.log10(known[:, 2] / 0.1)
+    listed, beyond = mag < depth, mag > depth
+    assert min(listed.sum(), beyond.sum()) > 40
+    result = remove_known(picture(known), np.column_stack([known[listed, :2], mag[listed]]))
+    x, y = np.rint(known[beyond, :2]).astype(int).T
+    assert np.abs(result[y, x] - synth.SKY).max() < 6 * synth.NOISE
+
+
+def test_chaque_filtre_a_son_grain(remove_known, sky):
+    known = fakesky.seen(sky[0], RA, DEC, W, H, SCALE)
+    image, listed = picture(known), known[:, [0, 1, 3]]
+    one, again, other = (remove_known(image, listed, name) for name in ("Ha/0", "Ha/0", "OIII/0"))
+    assert np.array_equal(one, again) and np.abs(one - other).max() > synth.NOISE

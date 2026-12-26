@@ -914,3 +914,24 @@ fn recall(f: &mut Frame, bytes: &[u8]) -> Option<()> {
     f.odd = (places.iter().map(|v| *v as i64).collect(), values.iter().map(|v| *v as f32).collect());
     Some(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Une droite revue au même endroit du ciel est gardée, un vrai passage est masqué.
+    #[test]
+    fn une_aigrette_n_est_pas_un_satellite() {
+        let (spike, pass) = ([100.0, 0.0, 110.0, 400.0, 12.0], [0.0, 50.0, 600.0, 300.0, 12.0]);
+        let mut group: Vec<Frame> = [0.0, 30.0, 60.0].into_iter().map(|shift| {
+            let mut f = Frame::new(Photo::default(), Arc::default(), Arc::default());
+            f.place = Some([1.0, 0.0, shift, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
+            f.trails = vec![[spike[0] - shift, spike[1], spike[2] - shift, spike[3], spike[4]]];
+            f
+        }).collect();
+        group[1].trails.push(pass);
+        keep_moving_trails(&mut group);
+        assert_eq!(group.iter().map(|f| f.trails.len()).collect::<Vec<_>>(), [0, 1, 0]);
+        assert_eq!(group[1].trails[0], pass);
+    }
+}

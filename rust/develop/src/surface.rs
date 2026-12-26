@@ -326,4 +326,130 @@ mod tests {
             assert!((k.iter().sum::<f64>() - 1.0).abs() < 1e-12);
         }
     }
+    /// Bruit de force un, le même partout.
+    fn noise(seed: u64, w: usize, h: usize) -> Plane {
+        let mut a = Plane::new(w, h);
+        astrocraft_native::grain::grain(seed, w, &[(0.0, 1.0)], &mut a.data);
+        a
+    }
+
+    fn value(surface: &Surface, u: &[f64], v: &[f64]) -> Vec<f64> {
+        let mut a = Plane::new(u.len(), v.len());
+        surface.subtract(&mut a, u, v);
+        a.data.iter().map(|v| -*v as f64).collect()
+    }
+
+    fn deviation(v: &[f64]) -> f64 {
+        let mean = v.iter().sum::<f64>() / v.len() as f64;
+        (v.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / v.len() as f64).sqrt()
+    }
+
+    /// Lueur, nébuleuse au milieu, et l'image qu'elles donnent.
+    fn uneven(w: usize, h: usize) -> (Plane, Plane, Plane) {
+        let (u, v) = axes(w, h);
+        let bump = |x: f64, y: f64, wide: f64| (-(x * x + y * y) / wide).exp();
+        let ratio = w as f64 / h as f64;
+        let light = Plane::from_fn(w, h, |i, j| {
+            let (x, y) = (u[i], v[j]);
+            (0.03 * bump(x - 0.9, y + 0.8, 0.5) + 0.02 * bump(x + 0.8, y - 0.6, 0.4) + 0.006 * x) as f32
+        });
+        let nebula = Plane::from_fn(w, h, |i, j| (0.03 * bump((u[i] - 0.1) * ratio, v[j] + 0.1, 0.12)) as f32);
+        let mut image = light.zip(&nebula, |a, b| 0.05 + a + b);
+        image.data.iter_mut().zip(noise(1, w, h).data).for_each(|(v, n)| *v += 0.003 * n);
+        (light, nebula, image)
+    }
+
+    /// Le cercle garde l'essentiel de la nébuleuse, et la lueur s'efface même dessous.
+    #[test]
+    fn une_lueur_irreguliere_s_efface() {
+        let (light, nebula, image) = uneven(600, 400);
+        for turned in [false, true] {
+            let turn = |a: &Plane| if turned { a.turned() } else { a.clone() };
+            let (light, nebula, image) = (turn(&light), turn(&nebula), turn(&image));
+            let (u, v) = axes(image.width, image.height);
+            let zone = if turned { [0.45, 0.55, 0.39] } else { [0.55, 0.45, 0.26] };
+            // Part de la lueur qui reste, et part de la nébuleuse gardée
+            let result = |surface: Surface| {
+                let mut left = image.clone();
+                surface.subtract(&mut left, &u, &v);
+                let mut calm: Vec<f32> = left.data.iter().zip(&nebula.data).filter(|(_, n)| **n < 1e-4).map(|(v, _)| *v).collect();
+                let level = stats::median_mut(&mut calm);
+                let kept: f64 = left.data.iter().zip(&nebula.data).map(|(v, n)| (*v as f64 - level) * *n as f64).sum();
+                let all: f64 = nebula.data.iter().map(|n| (*n as f64).powi(2)).sum();
+                let error = gaussian(&left.zip(&nebula, |a, b| a - b), 8.0);
+                let spread = |a: &Plane| deviation(&a.data.iter().map(|v| *v as f64).collect::<Vec<_>>());
+                (spread(&error) / spread(&light), kept / all)
+            };
+            let (rest, kept) = result(fit_glow(&image, &u, &v, &[zone]));
+            assert!(rest < 0.25 && (0.85..1.05).contains(&kept), "{rest} {kept}");
+            // Mieux que « Forte », sur les deux plans
+            let (old_rest, old_kept) = result(fit(&image, &u, &v, 3));
+            assert!(rest < 0.75 * old_rest && kept > old_kept + 0.08, "{old_rest} {old_kept}");
+        }
+    }
+
+    #[test]
+    fn des_cercles_extremes_donnent_un_fond_sense() {
+        let (_, _, image) = uneven(300, 200);
+        let (u, v) = axes(300, 200);
+        for zones in [&[][..], &[[0.5, 0.5, 1.0]], &[[0.0, 0.0, 0.5], [1.0, 1.0, 0.7]]] {
+            let sky = value(&fit_glow(&image, &u, &v, zones), &u, &v);
+            assert!(sky.iter().all(|v| *v > 0.0 && *v < 0.15), "{zones:?}");
+        }
+    }
+
+    /// Lueur connue, et ciel où une nébuleuse pleine de filaments couvre `cover` de l'image.
+    fn cloudy(cover: f64, w: usize, h: usize) -> (Vec<f64>, Plane) {
+        let (u, v) = axes(w, h);
+        let mut threads = vec![0.0f32; w * h];
+        for (seed, size) in [(3, 6.0), (4, 12.0), (5, 40.0)] {
+            let soft = gaussian(&noise(seed, w, h), size);
+            threads.iter_mut().zip(soft.data).for_each(|(t, v)| *t += v * size as f32);
+        }
+        let grain = noise(6, w, h);
+        let (mut light, mut image) = (Vec::new(), Plane::new(w, h));
+        for i in 0..w * h {
+            let (x, y) = (u[i % w], v[i / w]);
+            // À la portée d'une surface de degré 3
+            light.push(0.01 * (x - y + 0.8 * x * x - 0.6 * x * y + 0.7 * x.powi(3)));
+            let far = math::hypot(x + 0.3, (y - 0.2) * h as f64 / w as f64) / cover;
+            let nebula = 0.02 / (1.0 + far.powi(6)) * (1.0 + 1.5 * threads[i] as f64).max(0.0);
+            image.data[i] = (0.05 + light[i] + nebula) as f32 + 0.002 * grain.data[i];
+        }
+        (light, image)
+    }
+
+    /// « Auto » suit la vraie lueur mieux que toutes les forces, et trouve l'objet.
+    #[test]
+    fn auto_fait_mieux_que_les_forces() {
+        let (w, h) = (720, 480);
+        let (light, image) = cloudy(0.3, w, h);
+        let (u, v) = axes(w, h);
+        let error = |s: &Surface| deviation(&value(s, &u, &v).iter().zip(&light).map(|(a, b)| a - b).collect::<Vec<_>>());
+        let least = (1..=3).map(|n| error(&fit(&image, &u, &v, n))).fold(f64::MAX, f64::min);
+        let (surface, found) = fit_auto(&image, &u, &v);
+        assert!(error(&surface) < 0.8 * least, "{} {least}", error(&surface));
+        let (doubt, [x, y, r]) = advise(&[&found], &u, &v);
+        assert!(!doubt && math::hypot(x - 0.35, (y - 0.6) * h as f64 / w as f64) < 0.08, "{x} {y}");
+        assert!((0.1..0.25).contains(&r), "{r}");
+    }
+
+    /// Une nébuleuse partout : plus de ciel calme auquel se fier.
+    #[test]
+    fn auto_doute_quand_la_nebuleuse_est_partout() {
+        let (u, v) = axes(720, 480);
+        let found = fit_auto(&cloudy(3.0, 720, 480).1, &u, &v).1;
+        assert!(advise(&[&found], &u, &v).0);
+    }
+
+    #[test]
+    fn auto_sur_une_image_unie() {
+        let (u, v) = axes(90, 60);
+        for level in [0.0, 0.2] {
+            let (surface, found) = fit_auto(&Plane::filled(90, 60, level), &u, &v);
+            assert!(value(&surface, &u, &v).iter().all(|v| (v - level as f64).abs() < 1e-6));
+            let (doubt, circle) = advise(&[&found], &u, &v);
+            assert!(!doubt && circle.iter().all(|v| v.is_finite()));
+        }
+    }
 }
