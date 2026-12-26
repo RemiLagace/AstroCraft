@@ -1,4 +1,4 @@
-// Accès au moteur d'AstroCraft, selon le contrat de docs/API.md. Deux moyens : HTTP ou bibliothèque.
+// Accès au moteur d'AstroCraft, selon le contrat de docs/API.md.
 #pragma once
 
 #include <QByteArray>
@@ -42,5 +42,5 @@ protected:
 /// Décode une image hors du fil de l'interface. `night` : tout en rouge.
 void decodeImage(const QByteArray &data, bool night, QObject *owner, std::function<void(const QImage &)> done);
 
-/// La luminosité passe dans le seul canal rouge, assombrie : voir #night dans web/js/app.js.
+/// La luminosité passe dans le seul canal rouge, assombrie.
 QImage redOnly(const QImage &image);

@@ -2,7 +2,7 @@
 cmake_minimum_required(VERSION 3.22)
 project(AstroCraft VERSION 0.1.0 LANGUAGES C CXX)
 
-option(ASTROCRAFT_ENGINE "Intégrer le moteur Rust au lieu de parler au serveur Python" OFF)
+option(ASTROCRAFT_ENGINE "Fabriquer l'application, avec son moteur ; sinon, seulement les tests" OFF)
 option(ASTROCRAFT_ENGINE_FAKE "Remplacer le moteur Rust par le petit moteur factice des tests" OFF)
 
 set(ASTROCRAFT_SANITIZE "" CACHE STRING "Vérificateur du compilateur pour les tests : address ou thread")
@@ -15,7 +15,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-find_package(Qt6 6.9 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 QuickDialogs2 QuickShapes Svg)
+find_package(Qt6 6.9 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 QuickDialogs2 QuickShapes Svg)
 qt_standard_project_setup(REQUIRES 6.8)
 
 set(ENGINE_HEADERS ${CMAKE_CURRENT_SOURCE_DIR}/../rust/bridge/include)
@@ -50,14 +50,13 @@ qt_add_qml_module(astrocraftui
         src/courier.cpp src/courier.h
         src/device.cpp src/device.h
         src/glyph.cpp src/glyph.h
-        src/httpbackend.cpp src/httpbackend.h
         src/latestimage.cpp src/latestimage.h
         src/picture.cpp src/picture.h
         src/texts.cpp src/texts.h
         src/truewheel.cpp src/truewheel.h
 )
 target_include_directories(astrocraftui PUBLIC src)
-target_link_libraries(astrocraftui PUBLIC Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
+target_link_libraries(astrocraftui PUBLIC Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
 astrocraft_warnings(astrocraftui)
 
 file(GLOB LOCALES CONFIGURE_DEPENDS locales/*.json)
@@ -77,15 +76,12 @@ include(cmake/Engine.cmake)
 
 # ---------------------------------------------------------------- programme
 
+if(ASTROCRAFT_ENGINE)
 qt_add_executable(astrocraft WIN32 MACOSX_BUNDLE src/main.cpp)
-target_link_libraries(astrocraft PRIVATE astrocraftui astrocraftuiplugin)
+target_link_libraries(astrocraft PRIVATE astrocraftui astrocraftuiplugin enginebackend)
 astrocraft_warnings(astrocraft)
 if(WIN32) # icône du fichier .exe ; celle de la fenêtre vient de main.cpp
     target_sources(astrocraft PRIVATE windows/astrocraft.rc)
-endif()
-if(ASTROCRAFT_ENGINE)
-    target_link_libraries(astrocraft PRIVATE enginebackend)
-    target_compile_definitions(astrocraft PRIVATE ASTROCRAFT_ENGINE)
 endif()
 
 set_target_properties(astrocraft PROPERTIES
@@ -115,6 +111,7 @@ if(NOT ANDROID AND NOT IOS)
     install(SCRIPT ${deploy})
 endif()
 endif()
+endif() # ASTROCRAFT_ENGINE
 
 # ---------------------------------------------------------------- tests
 

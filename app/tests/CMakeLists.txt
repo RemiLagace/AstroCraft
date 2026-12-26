@@ -10,7 +10,7 @@ else()
     set(fake enginebackend)
 endif()
 
-set(settings "QT_QPA_PLATFORM=offscreen;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/config;XDG_CACHE_HOME=${CMAKE_CURRENT_BINARY_DIR}/cache;ASTROCRAFT_HOME=${CMAKE_CURRENT_BINARY_DIR}/home;ASTROCRAFT_URL=")
+set(settings "QT_QPA_PLATFORM=offscreen;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/config;XDG_CACHE_HOME=${CMAKE_CURRENT_BINARY_DIR}/cache;ASTROCRAFT_HOME=${CMAKE_CURRENT_BINARY_DIR}/home")
 if(WIN32) # sans fenêtre, Qt ne cherche pas les polices de Windows : le texte devient des carrés
     file(TO_CMAKE_PATH "$ENV{SystemRoot}/Fonts" fonts)
     string(APPEND settings ";QT_QPA_FONTDIR=${fonts}")
@@ -31,7 +31,6 @@ add_test(NAME threads COMMAND tst_threads)
 # Avec le vrai moteur, `shots` s'en sert : lui donner un ASTROCRAFT_HOME à part
 qt_add_executable(shots shots/main.cpp)
 target_link_libraries(shots PRIVATE $<IF:$<TARGET_EXISTS:enginebackend>,enginebackend,${fake}> astrocraftuiplugin Qt6::Test)
-target_compile_definitions(shots PRIVATE ASTROCRAFT_ENGINE)
 astrocraft_warnings(shots)
 if(NOT TARGET enginebackend OR ASTROCRAFT_ENGINE_FAKE)
     add_test(NAME screens COMMAND shots ${CMAKE_CURRENT_SOURCE_DIR}/shots/all.txt ${CMAKE_CURRENT_BINARY_DIR})

@@ -1,4 +1,4 @@
-// Textes de l'interface, lus dans les fichiers de langue de la page web. Même résultat que js/i18n.js.
+// Textes de l'interface, lus dans les fichiers de langue (app/locales/).
 #pragma once
 
 #include <QHash>

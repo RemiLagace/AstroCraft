@@ -2,13 +2,13 @@
 
 Qt Quick (6.9 or later), for Linux, Windows, macOS, Android and iOS. LGPL modules only.
 
-- `src/`: the small amount of C++. `Backend` carries the contract of `docs/API.md`, in two versions: `HttpBackend` (Python
-  server) and `EngineBackend` (Rust engine in the same process, `rust/bridge`). `Courier` runs the calculations outside the
+- `src/`: the small amount of C++. `Backend` carries the contract of `docs/API.md`; `EngineBackend` sends the requests to
+  the Rust engine, in the same process (`rust/bridge`). `Courier` runs the calculations outside the
   interface thread: a JavaScript function must never leave that thread.
 - `qml/base/`: components (buttons, texts, dialogs, zoomable image). `qml/logic/`: state and rules, no drawing.
 - `qml/shell/`: window, bars, settings. Then one folder per screen: `home`, `capture`, `archives`, `gallery`, `sort`,
   `stack`, `develop`, `share`.
-- `formats/formats.json`: units, dates and plurals for each language. `locales/`: the texts, one file per language, also used by the Python server.
+- `formats/formats.json`: units, dates and plurals for each language. `locales/`: the texts, one file per language.
 - `licenses/`: licences shown in the Settings, gathered by `packaging/notices.py`. Run it again when `rust/Cargo.lock` or the
   Qt version changes.
 - `android/`: manifest, icon, and `Album.java`, which copies exported images to the Gallery.
@@ -41,11 +41,11 @@ your projects.
 qt-cmake -S app -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
 ninja -C build && ctest --test-dir build --output-on-failure
 ninja -C build all_qmllint
-ASTROCRAFT_URL=http://127.0.0.1:8655 build/astrocraft     # with the Python server
 ```
 
-With the Rust engine, without a server: `-DASTROCRAFT_ENGINE=ON` (`cargo` is needed). `ASTROCRAFT_URL` must stay empty.
-Adding `-DASTROCRAFT_ENGINE_FAKE=ON`: small fake engine, to try a new system.
+This builds only the interface and its tests, with a small fake engine. For the app itself, add `-DASTROCRAFT_ENGINE=ON` (`cargo` is
+needed), then `ASTROCRAFT_HOME=$PWD/.devdata build/astrocraft`: never try things out in your real projects.
+Adding `-DASTROCRAFT_ENGINE_FAKE=ON`: the app with the fake engine, to try a new system.
 `-DASTROCRAFT_SANITIZE=address` checks memory during the tests.
 
 Android: the same `qt-cmake`, the one from the `android_…` kit, with `-DQT_HOST_PATH=…/gcc_64`, `JAVA_HOME`,
@@ -54,7 +54,7 @@ Android: the same `qt-cmake`, the one from the `android_…` kit, with `-DQT_HOS
 ## Screenshots
 
 ```
-QT_QPA_PLATFORM=offscreen ASTROCRAFT_URL=http://127.0.0.1:8655 build/tests/shots app/tests/shots/all.txt folder
+QT_QPA_PLATFORM=offscreen ASTROCRAFT_HOME=$PWD/.devdata build/tests/shots app/tests/shots/all.txt folder
 ```
 
 This scenario expects the texts of the fake engine; the commands are listed at the top of `tests/shots/main.cpp`. The tool

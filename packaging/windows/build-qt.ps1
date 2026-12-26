@@ -93,7 +93,7 @@ try {
     }
 
     # Un module oublié ne se voit qu'au lancement : on démarre vraiment, comme sur un ordinateur sans Qt, puis on quitte
-    foreach ($name in 'ASTROCRAFT_URL', 'QT_PLUGIN_PATH', 'QML_IMPORT_PATH', 'QML2_IMPORT_PATH') {
+    foreach ($name in 'QT_PLUGIN_PATH', 'QML_IMPORT_PATH', 'QML2_IMPORT_PATH') {
         [Environment]::SetEnvironmentVariable($name, $null)
     }
     $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"

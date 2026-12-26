@@ -2,10 +2,7 @@
 //   shots scenario.txt dossier
 // Une commande par ligne : size L H, shot nom, wait ms, eval js, until js, click texte, press x y,
 // zoom x y l h nom (détail agrandi), drag x0 y0 x1 y1, key Ctrl+Z, hold texte / release. # : commentaire.
-#include "httpbackend.h"
-#ifdef ASTROCRAFT_ENGINE
 #include "enginebackend.h"
-#endif
 
 #include <QDir>
 #include <QElapsedTimer>
@@ -20,16 +17,16 @@
 namespace {
 
 /// Les captures n'ont droit qu'au télescope simulé : jamais une recherche ni un vrai appareil.
-template <class Base> class Safe : public Base {
+class Safe : public EngineBackend {
 public:
-    using Base::Base;
+    using EngineBackend::EngineBackend;
     void send(const Request &request, QObject *owner, Backend::Done done) override
     {
         const bool real = request.path.endsWith(QLatin1String("rig/connect")) && !request.body.contains("simulator");
         const bool search = request.path == QLatin1String("gallery") && !request.body.contains("127.0.0.1");
         if (real || search || request.path.contains(QLatin1String("discover")))
             qFatal("vrai télescope interdit dans les captures : %s", qPrintable(request.path));
-        Base::send(request, owner, std::move(done));
+        EngineBackend::send(request, owner, std::move(done));
     }
 };
 
@@ -102,17 +99,11 @@ int main(int argc, char *argv[])
     QQuickStyle::setStyle(QStringLiteral("Basic"));
     previous = qInstallMessageHandler(count);
 
-    const QString url = qEnvironmentVariable("ASTROCRAFT_URL");
     QFile script(QString::fromLocal8Bit(argc > 1 ? argv[1] : ""));
     const QDir out(QString::fromLocal8Bit(argc > 2 ? argv[2] : "."));
     if (!script.open(QIODevice::ReadOnly))
         qFatal("scénario introuvable");
-#ifdef ASTROCRAFT_ENGINE
-    if (url.isEmpty())
-        new Safe<EngineBackend>(&app);
-    else
-#endif
-        new Safe<HttpBackend>(QUrl(url), &app);
+    new Safe(&app);
 
     QQmlApplicationEngine engine;
     engine.loadFromModule("AstroCraft", "Main");
