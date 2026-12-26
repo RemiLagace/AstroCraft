@@ -1,7 +1,6 @@
 """Les changements d'époque du télescope (`rust/rig`) sont ceux d'astropy.
 
 Les règles de sécurité et les pilotes ont leurs propres essais : `cargo test -p astrocraft-rig`.
-Ignoré sans `cargo`.
 """
 
 import json

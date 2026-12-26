@@ -22,17 +22,22 @@ class Reply(ctypes.Structure):
                 ("headers", ctypes.c_char_p), ("own", ctypes.c_void_p)]
 
 
-def compiled(*what: str) -> Path:
-    """Bibliothèque du moteur, ou d'un exemple, jamais une vieille. Sans `cargo`, l'essai est
-    ignoré."""
+def cargo(*what: str) -> list[dict]:
+    """Ce que `cargo` a fabriqué, une pièce par ligne ; la dernière est celle qu'on a demandée.
+
+    Sans `cargo`, l'essai échoue : ignoré, il laisserait croire que le moteur a été vérifié.
+    """
     if not shutil.which("cargo"):
-        pytest.skip("cargo absent")
-    done = subprocess.run(["cargo", "build", "--quiet", "--message-format", "json",
-                           *(what or ("-p", "astrocraft-bridge"))], cwd=ROOT / "rust",
-                          capture_output=True, text=True, encoding="utf-8")
+        pytest.fail("cargo est introuvable : voir app/README.md")
+    done = subprocess.run(["cargo", "build", "--quiet", "--message-format", "json", *what],
+                          cwd=ROOT / "rust", capture_output=True, text=True, encoding="utf-8")
     assert done.returncode == 0, done.stderr
-    # Une ligne par pièce fabriquée ; la dernière est celle qu'on a demandée
-    built = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
+    return [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
+
+
+def compiled(*what: str) -> Path:
+    """Bibliothèque du moteur, ou d'un exemple, jamais une vieille."""
+    built = cargo(*(what or ("-p", "astrocraft-bridge")))
     end = {"win32": ".dll", "darwin": ".dylib"}.get(sys.platform, ".so")
     return next(Path(f) for b in reversed(built) if "cdylib" in b.get("target", {}).get(
         "crate_types", ()) for f in b.get("filenames", ()) if f.endswith(end))

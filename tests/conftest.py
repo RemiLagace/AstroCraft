@@ -1,12 +1,7 @@
 """Outils communs : le moteur Rust, appelé par ses routes ou un calcul à la fois."""
 
-import json
-import shutil
-import subprocess
-from pathlib import Path
-
 import pytest
-from rustengine import RustEngine
+from rustengine import RustEngine, cargo
 from rusttools import Tools
 
 
@@ -31,16 +26,7 @@ def tools(tmp_path_factory):
     return Tools(tmp_path_factory.mktemp("outils"))
 
 
-def rust_example(package: str, name: str, *options: str) -> str:
-    """Compile un programme d'essai en Rust et donne son chemin : jamais un vieux programme.
-
-    Les tests qui s'en servent sont ignorés sans `cargo`.
-    """
-    if not shutil.which("cargo"):
-        pytest.skip("cargo absent")
-    done = subprocess.run(["cargo", "build", "-q", "-p", package, "--example", name, *options,
-                           "--message-format", "json"], cwd=Path(__file__).parents[1] / "rust",
-                          capture_output=True, text=True, encoding="utf-8")
-    assert done.returncode == 0, done.stderr
-    built = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
+def rust_example(package: str, name: str) -> str:
+    """Compile un programme d'essai en Rust et donne son chemin : jamais un vieux programme."""
+    built = cargo("-p", package, "--example", name)
     return next(b["executable"] for b in reversed(built) if b.get("executable"))
