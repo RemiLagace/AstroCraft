@@ -20,7 +20,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 /// Repérage et retrait des étoiles d'après le catalogue
-pub const VERSION: i64 = 5;
+pub const VERSION: i64 = 6;
 const MAX_RADIUS: f64 = 20.0; // degrés
 const ARCSEC: f64 = 180.0 * 3600.0 / std::f64::consts::PI;
 /// Parts de chaque anneau du ciel, du pôle Sud au pôle Nord

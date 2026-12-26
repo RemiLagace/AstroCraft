@@ -463,9 +463,14 @@ fn pointed(a: &Plane, x: usize, y: usize, usual: f64, noise: f64) -> Option<f64>
     // Le quart le plus sombre : dans un amas, les voisines éclairent le reste de l'anneau
     let peak = top - percentile_mut(&mut near, 25.0);
     let steep = median_mut(&mut shoulder) - ground < 0.3 * (top - ground);
+    // Le trait d'un capteur saturé, ou l'aigrette d'une étoile vive : la lumière continue, sans creux. Une
+    // voisine, elle, laisse un creux entre deux
+    let line = [(1i64, 0i64), (-1, 0), (0, 1), (0, -1)].iter().any(|(dx, dy)| {
+        (1..=reach as i64).all(|k| a.at((x as i64 + k * dx) as usize, (y as i64 + k * dy) as usize) as f64 - ground > 0.4 * (top - ground))
+    });
     // De tous les côtés : contre une bande de poussière, le bord d'un cœur de galaxie ne retombe que d'un seul
     let around = sides.iter_mut().all(|side| percentile_mut(side, 25.0) - ground < 0.4 * (top - ground));
-    (steep && around && peak > (0.8 * (top - ground)).max(8.0 * noise)).then_some(peak)
+    (steep && around && !line && peak > (0.8 * (top - ground)).max(8.0 * noise)).then_some(peak)
 }
 
 const WIDEST: f64 = 20.0; // plus large que tant d'étoiles usuelles, c'est de la matière
@@ -475,8 +480,13 @@ const WIDEST: f64 = 20.0; // plus large que tant d'étoiles usuelles, c'est de l
 /// La saturation fait un plateau rond aux bords raides : il occupe presque toute la largeur, et rien n'y est plus
 /// vif. Une galaxie, même au cœur large, a perdu bien avant sa mi-hauteur les premiers 15 % de son éclat.
 fn plateau(a: &Plane, x: usize, y: usize, usual: f64, most: f64) -> Option<f64> {
+    [WIDEST, 4.0 * WIDEST].iter().find_map(|far| plateau_within(a, x, y, usual, most, far * usual))
+}
+
+/// De même, avec le ciel pris à cette distance.
+fn plateau_within(a: &Plane, x: usize, y: usize, usual: f64, most: f64, far: f64) -> Option<f64> {
     // Le ciel d'ici : le quart le plus sombre d'un anneau hors de portée
-    let far = (WIDEST * usual).ceil() as usize;
+    let far = far.ceil() as usize;
     let mut ring = Vec::new();
     for v in (y.saturating_sub(far + 2)..(y + far + 3).min(a.height)).step_by(2) {
         for u in (x.saturating_sub(far + 2)..(x + far + 3).min(a.width)).step_by(2) {
@@ -512,8 +522,9 @@ fn plateau(a: &Plane, x: usize, y: usize, usual: f64, most: f64) -> Option<f64> 
     let (flat, mut sides) = (reach(0.85), reach(0.5));
     let steep = flat.iter().zip(&sides).filter(|(f, s)| **f > 0.6 * **s).count() >= 3;
     sides.sort_by(f64::total_cmp);
-    let half = 0.5 * (sides[1] + sides[2]);
-    if !steep || half <= 1.5 * usual || sides[3] >= (far as f64).min(1.7 * sides[0]) {
+    let half = 0.5 * (sides[0] + sides[2]);
+    // Le quatrième côté peut traverser une voisine, saturée elle aussi
+    if !steep || half <= 1.5 * usual || sides[2] >= (far as f64).min(1.7 * sides[0]) {
         return None;
     }
     let around = half.ceil() as usize;
@@ -523,22 +534,65 @@ fn plateau(a: &Plane, x: usize, y: usize, usual: f64, most: f64) -> Option<f64> 
     (!brighter).then_some(half)
 }
 
+/// Centres des disques qui remplissent des plateaux, du plus grand au plus petit : deux étoiles saturées qui se
+/// touchent en donnent deux. `flat` : non nul sur les plateaux.
+fn discs(mut flat: Plane<u16>) -> Vec<(usize, usize)> {
+    if flat.data.iter().all(|v| *v == 0) {
+        return Vec::new();
+    }
+    // Distance au bord, en tiers de pixel : un aller, un retour
+    let (w, h) = (flat.width as i64, flat.height as i64);
+    let steps = [(-1i64, -1i64, 4u16), (0, -1, 3), (1, -1, 4), (-1, 0, 3)];
+    for back in [false, true] {
+        for k in 0..w * h {
+            let k = if back { w * h - 1 - k } else { k };
+            let (x, y) = (k % w, k / w);
+            let near = steps.iter().map(|&(dx, dy, far)| {
+                let (u, v) = if back { (x - dx, y - dy) } else { (x + dx, y + dy) };
+                let inside = u >= 0 && v >= 0 && u < w && v < h;
+                far + if inside { flat.at(u as usize, v as usize).min(u16::MAX - 4) } else { 0 }
+            }).min().unwrap_or(0);
+            let now = flat.at(x as usize, y as usize);
+            flat.set(x as usize, y as usize, now.min(near));
+        }
+    }
+    let mut out = Vec::new();
+    while out.len() < 50 {
+        let (k, most) = flat.data.iter().enumerate().fold((0, 0), |best, (k, v)| if *v > best.1 { (k, *v) } else { best });
+        if most == 0 {
+            break;
+        }
+        let (x, y) = (k as i64 % w, k as i64 / w);
+        out.push((x as usize, y as usize));
+        // Ce disque et son bord
+        let reach = 1.3 * most as f64 / 3.0 + 3.0;
+        let around = reach.ceil() as i64;
+        for v in (y - around).max(0)..(y + around + 1).min(h) {
+            for u in (x - around).max(0)..(x + around + 1).min(w) {
+                if math::hypot((u - x) as f64, (v - y) as f64) <= reach {
+                    flat.set(u as usize, v as usize, 0);
+                }
+            }
+        }
+    }
+    out
+}
+
 /// Étoiles qui se touchent, détectées comme un seul gros objet : une par pointe.
 fn untangle(a: &Plane, s: &Found, scale: &Scale, map: &Plane, most: f64) -> Vec<Found> {
     let reach = (2.0 * s.a + 3.0).min(100.0);
     let start = |c: f64| (c - reach).max(2.0) as usize;
     let end = |c: f64, n: usize| ((c + reach).max(0.0) as usize).min(n.saturating_sub(3));
     let mut out = Vec::new();
-    let mut flat: Vec<Vec<(usize, usize)>> = Vec::new(); // plateaux, pixel par pixel
+    let (left, high) = (start(s.x), start(s.y));
+    // Distance au bord des plateaux ; zéro ailleurs
+    let mut flat = Plane::<u16>::new((end(s.x, a.width) + 1).saturating_sub(left).max(1), (end(s.y, a.height) + 1).saturating_sub(high).max(1));
     for y in start(s.y)..=end(s.y, a.height) {
         for x in start(s.x)..=end(s.x, a.width) {
             let top = a.at(x, y);
             let flat_here = top as f64 > 0.2 * most && (y - 2..=y + 2).all(|v| (x - 2..=x + 2).all(|u| (a.at(u, v) / top - 1.0).abs() < 0.15));
             if flat_here {
-                match flat.iter_mut().find(|f| f.iter().any(|(u, v)| u.abs_diff(x) < 4 && v.abs_diff(y) < 4)) {
-                    Some(f) => f.push((x, y)),
-                    None => flat.push(vec![(x, y)]),
-                }
+                flat.set(x - left, y - high, u16::MAX);
                 continue;
             }
             let summit = (y - 2..=y + 2).all(|v| (x - 2..=x + 2).all(|u| {
@@ -553,9 +607,8 @@ fn untangle(a: &Plane, s: &Found, scale: &Scale, map: &Plane, most: f64) -> Vec<
             }
         }
     }
-    out.extend(flat.iter().filter_map(|f| {
-        let middle = |sum: usize| (sum as f64 / f.len() as f64).round_ties_even() as usize;
-        let (x, y) = (middle(f.iter().map(|p| p.0).sum()), middle(f.iter().map(|p| p.1).sum()));
+    out.extend(discs(flat).into_iter().filter_map(|(x, y)| {
+        let (x, y) = (x + left, y + high);
         let peak = a.at(x, y) as f64;
         let size = 2.0 * plateau(a, x, y, scale.usual, most)?; // le halo compris
         Some(Found { x: x as f64, y: y as f64, peak, a: size, b: size, flux: 6.0 * peak * size * size, flag: 0.0 })
@@ -870,14 +923,21 @@ pub fn agree(surveys: &mut [Survey]) {
 pub fn widen(surveys: &mut [Survey]) {
     let places: Vec<Vec<Point>> = surveys.iter().map(|s| s.spots.iter().map(|s| [s.x, s.y]).collect()).collect();
     let trees: Vec<Tree> = places.iter().map(|p| Tree::new(p)).collect();
+    let calm = |x: f64, y: f64| 2 * surveys.iter().filter(|s| local(&s.map, x, y) < 1.6 * s.noise).count() >= surveys.len();
     let common: Vec<Vec<i64>> = places.iter().map(|own| own.iter().map(|p| {
         let mut all: Vec<i64> = trees.iter().zip(surveys.iter())
             .filter_map(|(t, s)| t.nearest(*p, SAME).map(|(_, k)| s.radius[k])).collect();
         all.sort_unstable();
-        let calm = surveys.iter().filter(|s| local(&s.map, p[0], p[1]) < 1.6 * s.noise).count();
-        all[if 2 * calm >= surveys.len() { all.len() - 1 } else { all.len() / 2 }]
+        all[if calm(p[0], p[1]) { all.len() - 1 } else { all.len() / 2 }]
     }).collect()).collect();
-    let huge: Vec<(f64, f64, i64)> = surveys.iter().flat_map(|s| s.huge.iter().copied()).collect();
+    let huge: Vec<(f64, f64, i64)> = surveys.iter().flat_map(|s| &s.huge).map(|&(x, y, _)| {
+        // Zéro là où ce n'est pas une géante : elle y a déjà son trou d'étoile
+        let mut all: Vec<i64> = surveys.iter().map(|s| {
+            s.huge.iter().filter(|h| math::hypot(h.0 - x, h.1 - y) < 10.0).map(|h| h.2).max().unwrap_or(0)
+        }).collect();
+        all.sort_unstable();
+        (x, y, all[if calm(x, y) { all.len() - 1 } else { (all.len() - 1) / 2 }])
+    }).filter(|h| h.2 > 0).collect();
     for (s, common) in surveys.iter_mut().zip(common) {
         s.radius = common;
         s.huge.clone_from(&huge);

@@ -152,6 +152,56 @@ def test_des_etoiles_collees_en_rang_partent(remove):
     assert np.abs(remove(image)[290:311, 240:275] - 0.05).max() < 0.006
 
 
+@pytest.mark.parametrize(("gap", "angle", "ratio", "light", "fwhm"), [
+    (14, 20, 0.6, 5, 4), (18, 45, 1, 5, 4), (22, 0, 1, 5, 5), (30, 0, 0.6, 40, 4)])
+def test_deux_etoiles_saturees_qui_se_touchent_partent(remove, gap, angle, ratio, light, fwhm):
+    """À elles deux, elles ne font pas un plateau rond."""
+    yy, xx = np.mgrid[:500, :500] - 250.0
+    stars = synth.field(3, 200, 500, 500, peaks=(0.01, 0.6))
+    stars = stars[np.hypot(stars[:, 0] - 250, stars[:, 1] - 250) > 110]
+    image = 0.05 + np.random.default_rng(1).normal(0, 0.0005, xx.shape)
+    image = synth.add_stars(image, stars, 3.0)
+    dx, dy = np.cos(np.radians(angle)) * gap / 2, np.sin(np.radians(angle)) * gap / 2
+    for k, side in ((1, 1), (ratio, -1)):
+        far = np.hypot(xx - side * dx, yy - side * dy)
+        image += k * light * np.exp(-far / (fwhm / 1.2)) + 0.02 * k * np.exp(-far / 15)
+    left = remove(np.minimum(image, 0.9))[np.hypot(xx, yy) < 30]
+    assert np.percentile(left, 98) < 0.15
+
+
+def test_le_trait_d_un_capteur_sature_n_est_pas_un_chapelet_d_etoiles(remove):
+    """Comme dans NGC 7023 : chaque trou creusé dessus se remplissait de sa lumière."""
+    yy, xx = np.mgrid[:500, :500] - 250.0
+    stars = synth.field(3, 200, 500, 500, peaks=(0.01, 0.6))
+    stars = stars[np.abs(stars[:, 0] - 250) > 60]
+    image = 0.05 + np.random.default_rng(1).normal(0, 0.0005, xx.shape)
+    image = synth.add_stars(image, stars, 3.0)
+    ripple = 1 + 0.2 * np.sin(np.arange(500)[:, None] / 5)
+    image += 0.7 * ripple * np.exp(-((xx / 1.3) ** 2)) * (np.abs(yy) < 150)
+    beside = (np.abs(xx) > 2) & (np.abs(xx) < 6) & (np.abs(yy) < 140)
+    result = remove(image)
+    assert np.mean(result[beside] != image[beside].astype(np.float32)) < 0.2
+
+
+def test_une_geante_d_un_seul_filtre_ne_creuse_pas_la_nebuleuse(tools):
+    """Comme dans M8 : son grand trou allait aussi dans les filtres où elle est une étoile."""
+    yy, xx = np.mgrid[:700, :700] - 350.0
+    cloth = cv2.GaussianBlur(np.random.default_rng(8).normal(0, 1, xx.shape), (0, 0), 2)
+    far = np.hypot(xx, yy)
+    cloud = 0.1 + (0.1 + 0.012 * cloth / cloth.std()) * np.exp(-((far / 170) ** 4))
+    stars = synth.field(3, 200, 700, 700, peaks=(0.01, 0.6))
+    stars = stars[np.hypot(stars[:, 0] - 350, stars[:, 1] - 350) > 160]
+    images = []
+    for n, light in enumerate((3000, 3, 3)):
+        image = cloud + np.random.default_rng(n).normal(0, 0.0005, xx.shape)
+        image = synth.add_stars(image, stars, 3.0) + light * np.exp(-far / 3)
+        images.append(np.minimum(image, 0.9).astype(np.float32))
+    after = [a[0] for a in tools.run("remove_stars", *images, name="L/0")[1]]
+    ring = (far > 70) & (far < 100)
+    # Quelques nœuds du nuage partent aussi, d'après leur forme
+    assert np.mean(after[1][ring] != images[1][ring]) < 0.75
+
+
 @pytest.mark.parametrize("sky", [0.02, 0.1])
 @pytest.mark.parametrize("fwhm", [3.0, 5.0])
 @pytest.mark.parametrize("core", [

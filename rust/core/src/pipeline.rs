@@ -27,7 +27,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 pub const OPTICS_VERSION: i64 = 7;
-pub const STARLESS_VERSION: i64 = 12; // retrait d'après la forme ; d'après le catalogue : `skymap::VERSION`
+pub const STARLESS_VERSION: i64 = 13; // retrait d'après la forme ; d'après le catalogue : `skymap::VERSION`
 const STEPS: [&str; 3] = ["stack", "optics", "starless"];
 
 /// Photos lues et mesurées, gardées dans photos.json.
