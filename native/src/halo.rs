@@ -1,5 +1,6 @@
 //! Distance où le halo d'une étoile très brillante se fond dans son entourage.
 
+use crate::math;
 use rayon::prelude::*;
 
 const REACH: isize = 180;
@@ -24,7 +25,7 @@ fn radius(a: &[f32], sky: &[f32], width: usize, star: &[f64; 3], noise: f64, rin
     rings.iter_mut().for_each(Vec::clear);
     for r in ((yi - REACH).max(0)..(yi + REACH).min(height)).step_by(2) {
         for c in ((xi - REACH).max(0)..(xi + REACH).min(width as isize)).step_by(2) {
-            let ring = ((c as f64 - x).hypot(r as f64 - y) / 6.0) as usize;
+            let ring = (math::hypot(c as f64 - x, r as f64 - y) / 6.0) as usize;
             if ring < RINGS {
                 // Moins le fond local : la pente d'une nébuleuse n'est pas un halo
                 let at = r as usize * width + c as usize;

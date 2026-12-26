@@ -10,6 +10,7 @@ use crate::fits::FitsImage;
 use crate::stats::{argsort_down, median};
 use crate::tree::{Point, Tree};
 use crate::{aperture, geometry, Plane};
+use astrocraft_native::math;
 use rayon::prelude::*;
 use std::collections::{BTreeSet, HashSet};
 
@@ -169,7 +170,7 @@ pub(crate) fn triangles(p: &[Point]) -> (Vec<Point>, Vec<[usize; 3]>) {
             }
         }
     }
-    let gap = |a: usize, b: usize| (p[a][0] - p[b][0]).hypot(p[a][1] - p[b][1]);
+    let gap = |a: usize, b: usize| math::hypot(p[a][0] - p[b][0], p[a][1] - p[b][1]);
     seen.into_iter()
         .filter_map(|t| {
             let mut sides = [(gap(t[1], t[2]), t[0]), (gap(t[0], t[2]), t[1]), (gap(t[0], t[1]), t[2])];
@@ -240,7 +241,7 @@ pub fn find_match(stars: &[[f64; 3]], reference: &[[f64; 3]]) -> Option<Match> {
         let mut best: Option<(usize, Matrix)> = None;
         for &(_, s, d) in candidates.iter().take(1500) {
             let m = similarity(&tri_s[s].map(|i| src[i]), &tri_d[d].map(|i| dst[i]));
-            let scale = m[0].hypot(m[3]);
+            let scale = math::hypot(m[0], m[3]);
             if !(scale > 0.8 && scale < 1.25) {
                 continue; // même instrument : l'échelle ne change presque pas
             }

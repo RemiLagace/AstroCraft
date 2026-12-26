@@ -5,6 +5,7 @@
 use crate::blur::{blur, lowest, mirror};
 use crate::dispatch;
 use crate::exact::Line;
+use crate::math;
 use rayon::prelude::*;
 use realfft::num_complex::Complex32;
 use realfft::{ComplexToReal, RealFftPlanner, RealToComplex};
@@ -81,7 +82,7 @@ fn local_psf(a: &[f32], width: usize, stars: &[[f64; 2]], cx: f64, cy: f64) -> O
     // aux étoiles. On prend la médiane de chaque anneau, moins le niveau du bord.
     let distance = |i: usize| {
         let (y, x) = ((i / PSF) as f64 - HALF as f64, (i % PSF) as f64 - HALF as f64);
-        y.hypot(x)
+        math::hypot(y, x)
     };
     let mut halo: Vec<f64> = (0..=HALF)
         .map(|k| {

@@ -2,6 +2,7 @@
 //! définitions que SEP (`sum_circle`, `winpos`, `flux_radius`).
 
 use crate::Plane;
+use astrocraft_native::math;
 
 /// Rayon où un pixel n'est que partiellement dans le cercle.
 const CORNER: f64 = 0.7072;
@@ -53,7 +54,7 @@ pub fn centre(a: &Plane, mut x: f64, mut y: f64, sigma: f64) -> (f64, f64) {
     for _ in 0..16 {
         let (mut sum, mut mx, mut my) = (0.0, 0.0, 0.0);
         inside(a, x, y, 4.0 * sigma, 11, |dx, dy, v, part| {
-            let v = v * part * (-(dx * dx + dy * dy) * k).exp();
+            let v = v * part * math::exp(-(dx * dx + dy * dy) * k);
             sum += v;
             mx += v * dx;
             my += v * dy;
@@ -85,7 +86,7 @@ pub fn half_radius(a: &Plane, x: f64, y: f64, most: f64, total: f64) -> f64 {
             for k in 0..PARTS * PARTS {
                 let dx = ix as f64 - x + first + (k % PARTS) as f64 * size;
                 let dy = iy as f64 - y + first + (k / PARTS) as f64 * size;
-                let ring = (dx.hypot(dy) / step) as usize;
+                let ring = (math::hypot(dx, dy) / step) as usize;
                 if ring < RINGS {
                     rings[ring] += v;
                 }

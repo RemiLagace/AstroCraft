@@ -32,7 +32,7 @@ from .fitsio import FitsImage
 from .project import Project
 from .stars import pixel_noise
 
-VERSION = 9
+VERSION = 10
 PREVIEW = 1600  # plus grand côté de l'aperçu
 OVERLAP = 96  # recouvrement des tuiles : plus que la portée du plus grand filtre
 REACH = 24  # portée de `star_light`

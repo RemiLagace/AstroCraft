@@ -10,13 +10,14 @@ use crate::register::{find_stars, pairs, triangles};
 use crate::stats::{argsort_down, least_squares, median64};
 use crate::tree::{Point, Tree};
 use crate::{cv, stars, Error, Plane, Result};
+use astrocraft_native::math;
 use rayon::prelude::*;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 /// Repérage et retrait des étoiles d'après le catalogue
-pub const VERSION: i64 = 1;
+pub const VERSION: i64 = 2;
 const MAX_RADIUS: f64 = 20.0; // degrés
 const ARCSEC: f64 = 180.0 * 3600.0 / std::f64::consts::PI;
 /// Parts de chaque anneau du ciel, du pôle Sud au pôle Nord
@@ -31,7 +32,7 @@ fn edge(k: usize) -> f64 {
     match k {
         0 => -90.0,
         18 => 90.0,
-        k if k <= 9 => (((2 * k - 1) as f64).powi(2) / 289.0 - 1.0).asin().to_degrees(),
+        k if k <= 9 => math::asin(((2 * k - 1) as f64).powi(2) / 289.0 - 1.0).to_degrees(),
         k => -edge(18 - k),
     }
 }
@@ -52,7 +53,7 @@ fn areas(ra: f64, dec: f64, radius: f64) -> Vec<(usize, usize)> {
     let half = if low <= -90.0 || high >= 90.0 {
         180.0
     } else {
-        (radius.to_radians().sin() / dec.to_radians().cos()).min(1.0).asin().to_degrees()
+        math::asin((math::sin(radius.to_radians()) / math::cos(dec.to_radians())).min(1.0)).to_degrees()
     };
     let mut out = Vec::new();
     for (ring, &count) in RINGS.iter().enumerate() {
@@ -179,14 +180,14 @@ impl Catalogue {
                 self.read.push(((ring, part), stars));
             }
         }
-        let limit = radius.to_radians().cos();
-        let (sin0, cos0) = dec.to_radians().sin_cos();
+        let limit = math::cos(radius.to_radians());
+        let (sin0, cos0) = math::sin_cos(dec.to_radians());
         let mut out = Vec::new();
         for key in &wanted {
             let Some((_, stars)) = self.read.iter().find(|(k, _)| k == key) else { continue };
             out.par_extend(stars.par_iter().map(|s| s.open()).filter(|s| {
-                let (sin, cos) = s.dec.to_radians().sin_cos();
-                sin * sin0 + cos * cos0 * (s.ra - ra).to_radians().cos() > limit
+                let (sin, cos) = math::sin_cos(s.dec.to_radians());
+                sin * sin0 + cos * cos0 * math::cos((s.ra - ra).to_radians()) > limit
             }));
         }
         out.sort_by(|a: &Known, b| a.mag.total_cmp(&b.mag));
@@ -196,9 +197,9 @@ impl Catalogue {
 
 /// Projection sur le plan tangent en (ra, dec), en secondes d'arc.
 fn project(stars: &[Known], (ra, dec): (f64, f64)) -> Vec<Point> {
-    let (sin0, cos0) = dec.to_radians().sin_cos();
+    let (sin0, cos0) = math::sin_cos(dec.to_radians());
     stars.par_iter().map(|s| {
-        let ((sa, ca), (sd, cd)) = ((s.ra - ra).to_radians().sin_cos(), s.dec.to_radians().sin_cos());
+        let ((sa, ca), (sd, cd)) = (math::sin_cos((s.ra - ra).to_radians()), math::sin_cos(s.dec.to_radians()));
         let far = sin0 * sd + cos0 * cd * ca;
         [ARCSEC * cd * sa / far, ARCSEC * (cos0 * sd - sin0 * cd * ca) / far]
     }).collect()
@@ -207,9 +208,9 @@ fn project(stars: &[Known], (ra, dec): (f64, f64)) -> Vec<Point> {
 /// Inverse de `project`, pour un point.
 fn unproject(p: Point, (ra, dec): (f64, f64)) -> (f64, f64) {
     let (x, y) = (p[0] / ARCSEC, p[1] / ARCSEC);
-    let (sin0, cos0) = dec.to_radians().sin_cos();
+    let (sin0, cos0) = math::sin_cos(dec.to_radians());
     let far = cos0 - y * sin0;
-    ((ra + x.atan2(far).to_degrees()).rem_euclid(360.0), (sin0 + y * cos0).atan2(x.hypot(far)).to_degrees())
+    ((ra + math::atan2(x, far).to_degrees()).rem_euclid(360.0), math::atan2(sin0 + y * cos0, math::hypot(x, far)).to_degrees())
 }
 
 // --------------------------------------------------------------- ce que dit l'en-tête
@@ -320,7 +321,7 @@ fn recognise(sky: &[Point], seen: &[Point], area: f64, low: f64, high: f64) -> O
             let near = shapes.near(*s, usize::MAX, 0.004);
             near.into_iter().map(|(gap, j)| (gap, Start::between(from, tri_s[j].map(|k| seen[k])))).collect::<Vec<_>>()
         }).filter(|(_, s)| {
-            let scale = s.turn[0].hypot(s.turn[1]);
+            let scale = math::hypot(s.turn[0], s.turn[1]);
             scale > low && scale < high
         }).collect();
         tries.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -448,7 +449,7 @@ fn vote(p: &[Point], seen: &[Point], tree: &Tree) -> Option<Point> {
         return None;
     }
     let middle = |i: usize| i as f64 / 2.0 - REACH - 0.25;
-    let close: Vec<&Point> = gaps.iter().filter(|g| (g[0] - middle(best.1)).hypot(g[1] - middle(best.2)) < 1.0).collect();
+    let close: Vec<&Point> = gaps.iter().filter(|g| math::hypot(g[0] - middle(best.1), g[1] - middle(best.2)) < 1.0).collect();
     let part = |k: usize| median64(&close.iter().map(|g| g[k]).collect::<Vec<_>>());
     (!close.is_empty()).then(|| [part(0), part(1)])
 }
@@ -492,7 +493,7 @@ fn refine(mut p: Vec<Point>, seen: &[Point], f: &Frame) -> Option<(Vec<Point>, u
             let new = Fit::new(&from, &to, degree)?;
             let gaps: Vec<f64> = found.par_iter().map(|m| {
                 let (a, b) = (new.at(q[m.0]), f.centred(seen[m.1]));
-                (a[0] - b[0]).hypot(a[1] - b[1])
+                math::hypot(a[0] - b[0], a[1] - b[1])
             }).collect();
             let usual = |good: &[bool]| median64(&gaps.iter().zip(good).filter(|(_, g)| **g).map(|(v, _)| *v).collect::<Vec<_>>());
             let limit = (4.0 * usual(&good)).max(0.5);
@@ -525,7 +526,7 @@ pub fn locate(image: &Plane, hint: &Hint, catalogue: &mut Catalogue) -> Result<O
     if bright.len() < 10 {
         return Ok(None);
     }
-    let half = w.hypot(h) / 2.0 / 3600.0;
+    let half = math::hypot(w, h) / 2.0 / 3600.0;
     let guesses: Vec<(f64, f64)> = match hint.scale {
         Some(s) => vec![(s, 1.2)],
         None => [2.0, 1.3, 3.1, 0.85, 0.55, 4.8, 0.36, 7.5].map(|s| (s, 1.25)).to_vec(),
@@ -537,12 +538,12 @@ pub fn locate(image: &Plane, hint: &Hint, catalogue: &mut Catalogue) -> Result<O
         }
         // Le télescope ne vise pas toujours là où il le dit : on cherche aussi tout autour
         for step in 0..if hint.scale.is_some() { 7 } else { 1 } {
-            let (north, east) = if step == 0 { (0.0, 0.0) } else { ((step - 1) as f64 * std::f64::consts::FRAC_PI_3).sin_cos() };
+            let (north, east) = if step == 0 { (0.0, 0.0) } else { math::sin_cos((step - 1) as f64 * std::f64::consts::FRAC_PI_3) };
             let dec = hint.dec + 0.8 * radius * north;
             if dec.abs() > 90.0 {
                 continue;
             }
-            let ra = (hint.ra + 0.8 * radius * east / dec.to_radians().cos().max(0.02)).rem_euclid(360.0);
+            let ra = (hint.ra + 0.8 * radius * east / math::cos(dec.to_radians()).max(0.02)).rem_euclid(360.0);
             let sky = project(&catalogue.around(ra, dec, radius)?, (ra, dec));
             let Some(start) = recognise(&sky, &bright, w * h, 1.0 / scale / slack, slack / scale) else { continue };
             if let Some(found) = finish(image, catalogue, (ra, dec), start, &bright)? {
@@ -557,8 +558,8 @@ fn finish(image: &Plane, catalogue: &mut Catalogue, centre: (f64, f64), start: S
     let f = Frame { w: image.width as f64, h: image.height as f64 };
     // Vrai centre de l'image, pour lire tout le champ, coins compris
     let (ra, dec) = unproject(start.back([f.w / 2.0, f.h / 2.0]), centre);
-    let scale = 1.0 / start.turn[0].hypot(start.turn[1]);
-    let radius = (1.05 * f.w.hypot(f.h) / 2.0 * scale / 3600.0 + 0.02).min(MAX_RADIUS);
+    let scale = 1.0 / math::hypot(start.turn[0], start.turn[1]);
+    let radius = (1.05 * math::hypot(f.w, f.h) / 2.0 * scale / 3600.0 + 0.02).min(MAX_RADIUS);
     let known = catalogue.around(ra, dec, radius)?;
     let first: Vec<Point> = project(&known, centre).into_iter().map(|p| start.apply(p)).collect();
     let Some(p) = settle(first, bright, &f) else { return Ok(None) };

@@ -102,6 +102,18 @@ int get_array_subtractor(int dtype, array_writer * f, int64_t * size);
 #endif
 
 #ifndef rand_r  // this header is included more than once
+/* AstroCraft: every system rounds these functions its own way, which is enough to find other
+ * stars. The ones of src/math.rs are the same everywhere. */
+#include <math.h>
+double astrocraft_atan2(double y, double x);
+float astrocraft_expf(float x);
+double astrocraft_log(double x);
+double astrocraft_pow(double x, double y);
+#define atan2(Y, X) astrocraft_atan2(Y, X)
+#define expf(X) astrocraft_expf(X)
+#define log(X) astrocraft_log(X)
+#define pow(X, Y) astrocraft_pow(X, Y)
+
 /* AstroCraft: blended sources are shared out with rand_r, which differs from one system to the
  * next (glibc, Android, macOS; MSVC has none): the same photo gave other stars. Same generator
  * as glibc's rand_r, everywhere. */

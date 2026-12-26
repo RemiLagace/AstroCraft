@@ -21,9 +21,10 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from . import TARGETS, register
+from .exact import hypot
 from .project import home, slugify
 
-VERSION = 1  # repérage et retrait des étoiles d'après le catalogue
+VERSION = 2  # repérage et retrait des étoiles d'après le catalogue
 DEPTH = 18.0  # magnitude jusqu'où le catalogue est complet
 MAX_RADIUS = 20.0  # degrés : au-delà, la projection plane n'a plus de sens
 ARCSEC = 180 * 3600 / math.pi
@@ -119,7 +120,7 @@ def unproject(x: float, y: float, ra: float, dec: float) -> tuple[float, float]:
     sin0, cos0 = math.sin(math.radians(dec)), math.cos(math.radians(dec))
     far = cos0 - y * sin0
     return ((ra + math.degrees(math.atan2(x, far))) % 360,
-            math.degrees(math.atan2(sin0 + y * cos0, math.hypot(x, far))))
+            math.degrees(math.atan2(sin0 + y * cos0, hypot(x, far))))
 
 
 # --------------------------------------------------------------- ce que dit l'en-tête
@@ -238,7 +239,7 @@ def _recognise(plane: np.ndarray, seen: np.ndarray, area: float, limits: tuple[f
         dk, ds = zk - mk[:, None], zs - ms[:, None]
         turned = (dk.conj() * ds).sum(1) / (np.abs(dk) ** 2).sum(1)
         ok = np.flatnonzero((np.abs(turned) > limits[0]) & (np.abs(turned) < limits[1]))
-        gap = np.hypot(*(shape_k[i] - shape_s[j]).T)
+        gap = hypot(*(shape_k[i] - shape_s[j]).T)
         ok = ok[np.argsort(gap[ok], kind="stable")][:20000]
         z = some @ (1, 1j)
         chance = known * min(1.0, bright * math.pi * 16 / area)
@@ -289,7 +290,7 @@ def _vote(p: np.ndarray, tree: cKDTree, reach=8.0) -> np.ndarray | None:
     y, x = np.unravel_index(votes.argmax(), votes.shape)
     if votes[y, x] < max(6, 0.3 * len(p)):
         return None
-    close = np.hypot(d[:, 0] - bins[y] - 0.25, d[:, 1] - bins[x] - 0.25) < 1.0
+    close = hypot(d[:, 0] - bins[y] - 0.25, d[:, 1] - bins[x] - 0.25) < 1.0
     return np.median(d[close], axis=0) if close.any() else None
 
 
@@ -324,7 +325,7 @@ def _refine(p: np.ndarray, seen: np.ndarray, w: int, h: int):
         good = np.ones(len(i), bool)
         for _ in range(3):
             fit = _fit(q[i[good]], seen[k[good]] - middle, degree)
-            gap = np.hypot(*(powers(q[i], degree) @ fit + middle - seen[k]).T)
+            gap = hypot(*(powers(q[i], degree) @ fit + middle - seen[k]).T)
             good = gap < max(4 * np.median(gap[good]), 0.5)
         p = powers(q, degree) @ fit + middle
         pairs, error = int(good.sum()), float(np.median(gap[good]))
@@ -345,7 +346,7 @@ def locate(image: np.ndarray, hint: dict | None, archive: Path | None = None) ->
     bright = register.find_stars(image)[:, :2]
     if len(bright) < 10:
         return None
-    half = math.hypot(w, h) / 2 / 3600
+    half = hypot(w, h) / 2 / 3600
     given = hint["scale"]
     usual = (2, 1.3, 3.1, 0.85, 0.55, 4.8, 0.36, 7.5)
     guesses = [(given, 1.2)] if given else [(s, 1.25) for s in usual]
@@ -379,7 +380,7 @@ def _finish(image, archive, centre, start, bright, tools) -> dict | None:
     z = -z.conjugate() if flip else z
     ra, dec = unproject(z.real, z.imag, *centre)
     scale = 1 / abs(turned)
-    radius = min(1.05 * math.hypot(w, h) / 2 * scale / 3600 + 0.02, MAX_RADIUS)
+    radius = min(1.05 * hypot(w, h) / 2 * scale / 3600 + 0.02, MAX_RADIUS)
     known = around(archive, ra, dec, radius)
     z = project(known, *centre) @ (1, 1j)
     z = (-z.conj() if flip else z) * turned + shift

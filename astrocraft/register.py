@@ -14,6 +14,7 @@ import sep
 from scipy.spatial import cKDTree
 
 from .engine import native
+from .exact import hypot
 
 MAX_STARS = 600
 MIN_MATCHES = 8
@@ -200,7 +201,7 @@ def match(stars: np.ndarray, reference: np.ndarray):
         best, best_count = None, 0
         for c in candidates:
             m = _similarity(src[tri_s[c]], dst[tri_d[nearest[c]]])
-            scale = np.hypot(m[0, 0], m[1, 0])
+            scale = hypot(m[0, 0], m[1, 0])
             if not 0.8 < scale < 1.25:  # même instrument : l'échelle ne change presque pas
                 continue
             d, _ = dst_tree.query(apply(m, src[:bright]), distance_upper_bound=4.0)

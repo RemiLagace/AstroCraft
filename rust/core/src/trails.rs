@@ -7,6 +7,7 @@
 use crate::cv::{self, box_blur, dilate, resize_area, resize_linear, Border, Inter};
 use crate::stats::{linspace, mad, median, median64};
 use crate::Plane;
+use astrocraft_native::math;
 use ndarray::ArrayView2;
 
 /// Extrémités puis demi-largeur : x0, y0, x1, y1, demi-largeur, en pixels de l'image d'origine.
@@ -70,7 +71,7 @@ pub fn mark(trails: &[Trail], mask: &mut Plane<u8>, y0: usize, x0: usize) -> boo
     let mut any = false;
     let (left, right) = (x0 as f64, (x0 + mask.width) as f64);
     for &[ax, ay, bx, by, half] in trails {
-        let length = (bx - ax).hypot(by - ay).max(1e-6);
+        let length = math::hypot(bx - ax, by - ay).max(1e-6);
         let (ux, uy) = (((bx - ax) / length) as f32, ((by - ay) / length) as f32);
         // Bande de lignes touchées seulement : une région loin de la traînée ne coûte rien
         let top = (ay.min(by) - half).floor().max(y0 as f64) as usize - y0;
@@ -233,7 +234,7 @@ fn cross(line: &Line, w: usize, h: usize) -> Option<(Line, f64, f64)> {
 /// Image redressée : une ligne par pas le long de la droite, REACH pixels de chaque côté.
 fn corridor(a: &Plane, ends: &Line) -> Plane {
     let [x0, y0, x1, y1] = *ends;
-    let length = (x1 - x0).hypot(y1 - y0);
+    let length = math::hypot(x1 - x0, y1 - y0);
     let (ux, uy) = ((x1 - x0) / length, (y1 - y0) / length);
     let r = REACH as f64;
     let back = [-uy, ux, x0 + r * uy, ux, uy, y0 - r * ux, 0.0, 0.0, 1.0];
@@ -288,7 +289,7 @@ fn refine(z: &Plane, flat: &Flat, guess: Line, score: f64) -> (Line, f64, bool) 
         }
         let (_, d0, d1) = best;
         let [x0, y0, x1, y1] = ends;
-        let length = (x1 - x0).hypot(y1 - y0);
+        let length = math::hypot(x1 - x0, y1 - y0);
         let (nx, ny) = (-(y1 - y0) / length, (x1 - x0) / length);
         let (pa, pb) = (a as f64 / n, (a + rows * chunk) as f64 / n);
         line = [x0 + (x1 - x0) * pa + d0 * nx, y0 + (y1 - y0) * pa + d0 * ny,
@@ -370,7 +371,7 @@ fn refine(z: &Plane, flat: &Flat, guess: Line, score: f64) -> (Line, f64, bool) 
 /// Aigrette : trait court centré sur une étoile brillante et qui pâlit en s'en éloignant.
 fn is_spike(ends: &Line, p: f64, q: f64, glow: &[f64], bright: &[[f64; 3]]) -> bool {
     let (dx, dy) = (ends[2] - ends[0], ends[3] - ends[1]);
-    let length = dx.hypot(dy);
+    let length = math::hypot(dx, dy);
     let (ux, uy) = (dx / length, dy / length);
     bright.iter().any(|[x, y, radius]| {
         let (x, y) = (x - ends[0], y - ends[1]);

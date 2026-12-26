@@ -5,6 +5,7 @@
 //! l'ordre du fichier.
 
 use crate::fits::Header;
+use astrocraft_native::math;
 
 type Matrix = [[f64; 2]; 2];
 
@@ -84,7 +85,7 @@ fn sip_table(h: &Header, name: &str) -> Option<Table> {
 
 /// Polynôme TPV ; `x` est l'axe corrigé, `y` l'autre.
 fn tpv(k: &[f64], x: f64, y: f64) -> f64 {
-    let r = x.hypot(y);
+    let r = math::hypot(x, y);
     let mut out = k[0] + k[1] * x + k[2] * y + k[3] * r;
     let mut n = 4;
     for degree in 2..=7 {
@@ -125,7 +126,7 @@ impl Wcs {
             cdelt = [1.0, 1.0];
             matrix = [0, 1].map(|i| [0, 1].map(|j| cd[i][j].unwrap_or(0.0) * unit[i]));
         } else if let Some(turn) = h.number(&format!("CROTA{}", 2 - lon)).filter(|v| *v != 0.0) {
-            let (s, c) = turn.to_radians().sin_cos();
+            let (s, c) = math::sin_cos(turn.to_radians());
             let sign = if lon == 0 { 1.0 } else { -1.0 };
             matrix = [[c, -sign * s * cdelt[1] / cdelt[0]], [sign * s * cdelt[0] / cdelt[1], c]];
         }
@@ -184,25 +185,25 @@ impl Wcs {
         let line = |i: usize| self.cdelt[i] * (self.pc[i][0] * p[0] + self.pc[i][1] * p[1]);
         let flat = self.tpv([line(0), line(1)]);
         let (x, y) = (flat[self.lon].to_radians(), flat[1 - self.lon].to_radians());
-        let (s, c) = (self.lonpole - 180.0).to_radians().sin_cos();
+        let (s, c) = math::sin_cos((self.lonpole - 180.0).to_radians());
         let (x, y) = (x * c + y * s, y * c - x * s);
-        let (sin0, cos0) = self.crval[1 - self.lon].to_radians().sin_cos();
+        let (sin0, cos0) = math::sin_cos(self.crval[1 - self.lon].to_radians());
         let far = cos0 - y * sin0;
-        let ra = self.crval[self.lon] + x.atan2(far).to_degrees();
-        (ra.rem_euclid(360.0), (sin0 + y * cos0).atan2(x.hypot(far)).to_degrees())
+        let ra = self.crval[self.lon] + math::atan2(x, far).to_degrees();
+        (ra.rem_euclid(360.0), math::atan2(sin0 + y * cos0, math::hypot(x, far)).to_degrees())
     }
 
     /// Pixel qui montre ce point du ciel ; NaN s'il est derrière nous.
     pub fn to_pixel(&self, lon: f64, lat: f64) -> (f64, f64) {
-        let (sin0, cos0) = self.crval[1 - self.lon].to_radians().sin_cos();
-        let (sin, cos) = lat.to_radians().sin_cos();
-        let (s, c) = (lon - self.crval[self.lon]).to_radians().sin_cos();
+        let (sin0, cos0) = math::sin_cos(self.crval[1 - self.lon].to_radians());
+        let (sin, cos) = math::sin_cos(lat.to_radians());
+        let (s, c) = math::sin_cos((lon - self.crval[self.lon]).to_radians());
         let depth = sin0 * sin + cos0 * cos * c;
         if !(depth > 0.0) {
             return (f64::NAN, f64::NAN);
         }
         let (x, y) = (cos * s / depth, (cos0 * sin - sin0 * cos * c) / depth);
-        let (s, c) = (self.lonpole - 180.0).to_radians().sin_cos();
+        let (s, c) = math::sin_cos((self.lonpole - 180.0).to_radians());
         let (x, y) = ((x * c - y * s).to_degrees(), (x * s + y * c).to_degrees());
         let mut flat = [0.0; 2];
         (flat[self.lon], flat[1 - self.lon]) = (x, y);

@@ -4,6 +4,7 @@
 //! noir entoure les étoiles vives. Le fond de ciel et la transparence sont corrigés au passage.
 
 use crate::dispatch;
+use crate::math;
 use std::sync::OnceLock;
 
 /// Positions possibles entre deux pixels. OpenCV en a 32 ; ici l'arrondi reste sous 1/500 de pixel.
@@ -15,7 +16,7 @@ fn table() -> &'static [[f32; TAPS]] {
     TABLE.get_or_init(|| {
         let sinc = |x: f64| {
             let a = std::f64::consts::PI * x;
-            if a.abs() < 1e-9 { 1.0 } else { a.sin() / a }
+            if a.abs() < 1e-9 { 1.0 } else { math::sin(a) / a }
         };
         (0..STEPS)
             .map(|s| {

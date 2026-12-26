@@ -3,6 +3,7 @@
 
 use crate::Plane;
 use astrocraft_native::blur::{kernel, mirror};
+use astrocraft_native::math;
 use rayon::prelude::*;
 
 /// Matrice 3 x 3, ligne par ligne.
@@ -55,7 +56,7 @@ fn lanczos_weights(t: f32) -> [f32; 8] {
     let t = t as f64;
     let sinc = |x: f64| {
         let a = std::f64::consts::PI * x;
-        if a.abs() < 1e-9 { 1.0 } else { a.sin() / a }
+        if a.abs() < 1e-9 { 1.0 } else { math::sin(a) / a }
     };
     let w: [f64; 8] = std::array::from_fn(|i| {
         let x = i as f64 - 3.0 - t;

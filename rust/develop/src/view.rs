@@ -2,6 +2,7 @@
 
 use crate::filters::Affine;
 use crate::settings::Recipe;
+use astrocraft_native::math;
 
 /// Haut, bas, gauche, droite (y0, y1, x0, x1).
 pub type Region = [usize; 4];
@@ -48,7 +49,7 @@ impl View {
         let angle = r.get("angle");
         let quarter = (angle / 90.0).round_ties_even();
         let tilt = (angle - 90.0 * quarter).to_radians(); // -45..45 degrés
-        let (c, s) = (tilt.cos(), tilt.sin().abs());
+        let (c, s) = (math::cos(tilt), math::sin(tilt).abs());
         // Plus grand rectangle de même format sans coin vide
         let k = (w / (w * c + h * s)).min(h / (w * s + h * c));
         let (mut w, mut h) = (w * k, h * k);
@@ -74,7 +75,7 @@ impl View {
     pub fn matrix(&self) -> Affine {
         let a = self.angle.to_radians();
         let exact = |v: f64| (v * 1e12).round() / 1e12; // un quart de tour tombe juste
-        let (c, s) = (exact(a.cos()), exact(a.sin()));
+        let (c, s) = (exact(math::cos(a)), exact(math::sin(a)));
         let flip = if self.mirror { -1.0 } else { 1.0 };
         let line = |a: f64, b: f64, centre: f64| [a, b, a * self.left + b * self.top + centre];
         [line(flip * c, flip * s, self.centre.0), line(-s, c, self.centre.1)]

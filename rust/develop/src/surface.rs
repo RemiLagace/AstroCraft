@@ -8,6 +8,7 @@ use crate::filters::gaussian;
 use crate::measure::percentile;
 use crate::settings::rounded;
 use astrocraft_core::{stats, Plane};
+use astrocraft_native::math;
 use rayon::prelude::*;
 
 const PIECES: (usize, usize) = (6, 8); // morceaux de la surface, petit et grand côté
@@ -199,7 +200,7 @@ pub fn advise(found: &[&Found], u: &[f64], v: &[f64]) -> (bool, [f64; 3]) {
         let r = (0.06 + 0.02 * n as f64) * ratio.max(1.0);
         let scores: Vec<f64> = points.par_iter().map(|[x, y]| {
             // Une zone sans détails coûte : le cercle s'arrête au bord de l'objet
-            let sum: f64 = points.iter().zip(&rich).filter(|([pu, pv], _)| (x - pu).hypot((y - pv) * ratio) <= 2.0 * r)
+            let sum: f64 = points.iter().zip(&rich).filter(|([pu, pv], _)| math::hypot(x - pu, (y - pv) * ratio) <= 2.0 * r)
                 .map(|(_, rich)| rich - 0.2).sum();
             rounded(sum, 9)
         }).collect();
@@ -249,7 +250,7 @@ pub fn fit_glow(a: &Plane, u: &[f64], v: &[f64], zones: &[[f64; 3]]) -> Surface 
     let points = boxes(a, u, v, turn(BOXES));
     let z: Vec<f64> = points.iter().map(|p| p[2]).collect();
     let free: Vec<bool> = points.iter().map(|[pu, pv, _]| {
-        zones.iter().all(|[x, y, r]| (pu - (2.0 * x - 1.0)).hypot((pv - (2.0 * y - 1.0)) * ratio) > 2.0 * r)
+        zones.iter().all(|[x, y, r]| math::hypot(pu - (2.0 * x - 1.0), (pv - (2.0 * y - 1.0)) * ratio) > 2.0 * r)
     }).collect();
     let count = |v: &[bool]| v.iter().filter(|v| **v).count();
     let spans = [(v[0], v[v.len() - 1]), (u[0], u[u.len() - 1])];

@@ -12,6 +12,7 @@ pub mod fill;
 pub mod grain;
 pub mod halo;
 pub mod lines;
+pub mod math;
 pub mod odd;
 pub mod sharpen;
 pub mod simd;

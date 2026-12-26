@@ -5,6 +5,7 @@
 
 use crate::blur::{extend, kernel, mirror};
 use crate::dispatch;
+use crate::math;
 use rayon::prelude::*;
 use std::sync::OnceLock;
 
@@ -24,7 +25,7 @@ fn quantile(p: f64) -> f64 {
     if p > 0.5 {
         -quantile(1.0 - p)
     } else if p < 0.02425 {
-        let q = (-2.0 * p.ln()).sqrt();
+        let q = (-2.0 * math::ln(p)).sqrt();
         poly(&C, q) / (poly(&D, q) * q + 1.0)
     } else {
         let q = p - 0.5;

@@ -3,6 +3,7 @@
 //! `realfft` laisse `rustfft` choisir une version AVX, SSE ou NEON, qui arrondissent chacune à leur façon. Ici, le même
 //! calcul que dans `realfft` 3.5.1 (Henrik Enquist et contributeurs, licence MIT), avec la version commune de `rustfft`.
 
+use crate::math;
 use realfft::num_complex::Complex32;
 use realfft::{ComplexToReal, FftError, RealToComplex};
 use rustfft::{Fft, FftPlannerScalar};
@@ -25,11 +26,11 @@ impl Line {
     }
 
     pub fn forward(n: usize, planner: &mut FftPlannerScalar<f32>) -> Line {
-        Line::new(n, planner.plan_fft_forward(n / 2), |a| Complex32::new(a.cos() as f32, a.sin() as f32) * 0.5)
+        Line::new(n, planner.plan_fft_forward(n / 2), |a| Complex32::new(math::cos(a) as f32, math::sin(a) as f32) * 0.5)
     }
 
     pub fn backward(n: usize, planner: &mut FftPlannerScalar<f32>) -> Line {
-        Line::new(n, planner.plan_fft_inverse(n / 2), |a| Complex32::new(a.cos() as f32, -(a.sin() as f32)))
+        Line::new(n, planner.plan_fft_inverse(n / 2), |a| Complex32::new(math::cos(a) as f32, -(math::sin(a) as f32)))
     }
 
     fn check(&self, real: usize, complex: usize, scratch: usize) -> Outcome {

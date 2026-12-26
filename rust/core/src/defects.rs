@@ -11,6 +11,7 @@ use crate::project::Project;
 use crate::stacking::{self, Frame};
 use crate::stats::{argsort_down, linspace, mad, median, percentile};
 use crate::{calibration, pictures, Error, Job, Plane, Result};
+use astrocraft_native::math;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 
@@ -214,7 +215,7 @@ pub fn trail_zoom(project: &Project, id: &str, line: [i64; 4]) -> Result<Vec<u8>
         }).ok_or_else(missing)?;
     let [x0, y0, x1, y1] = line.map(|v| v as f64);
     let half = t[4].as_f64().unwrap_or(2.0);
-    let length = (x1 - x0).hypot(y1 - y0).max(1.0);
+    let length = math::hypot(x1 - x0, y1 - y0).max(1.0);
     let (ux, uy) = ((x1 - x0) / length, (y1 - y0) / length);
     let along = linspace(0.0, length, length.clamp(600.0, 6000.0) as usize);
     let across = linspace(-4.0 * half, 4.0 * half, ((8.0 * half) as usize).max(90));

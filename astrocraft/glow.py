@@ -11,6 +11,8 @@ import cv2
 import numpy as np
 from scipy.interpolate import BSpline
 
+from .exact import hypot
+
 PIECES = (6, 8)  # morceaux de la surface, petit et grand côté
 STIFF = 0.3  # raideur : plus grand = plus lisse ; choisie sur huit séries réelles
 BOXES = (20, 30)  # zones de mesure, petit et grand côté
@@ -88,7 +90,7 @@ def suggest(found: list[np.ndarray], u: np.ndarray, v: np.ndarray) -> list[float
     for t in found:
         low, high = np.percentile(t, [50, 95])
         rich += np.clip((t - low) / max(high - low, 1e-12), 0, 1) / len(found)
-    away = np.hypot(pu[:, None] - pu, (pv[:, None] - pv) * ratio)
+    away = hypot(pu[:, None] - pu, (pv[:, None] - pv) * ratio)
     best, zone = -np.inf, None
     for n in range(15):
         r = (0.06 + 0.02 * n) * max(1.0, ratio)
@@ -118,7 +120,7 @@ def fit(a: np.ndarray, u: np.ndarray, v: np.ndarray, zones: list) -> Glow:
     pu, pv, z = np.array(points, float).T
     free = np.ones(len(z), bool)
     for x, y, r in zones:
-        free &= np.hypot(pu - (2 * x - 1), (pv - (2 * y - 1)) * ratio) > 2 * r
+        free &= hypot(pu - (2 * x - 1), (pv - (2 * y - 1)) * ratio) > 2 * r
     spans = (float(v[0]), float(v[-1])), (float(u[0]), float(u[-1]))
     shape = pieces[0] + 3, pieces[1] + 3
     if free.sum() < 12:  # tout est protégé : on n'enlève qu'une constante

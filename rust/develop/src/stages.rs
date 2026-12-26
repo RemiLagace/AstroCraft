@@ -20,6 +20,7 @@ use crate::surface::{fit, fit_auto, fit_glow, Found, Surface};
 use crate::view::{Area, Region};
 use astrocraft_core::{stats, Plane};
 use astrocraft_native::dispatch;
+use astrocraft_native::math;
 use rayon::prelude::*;
 use std::sync::Arc;
 
@@ -824,7 +825,7 @@ pub fn denoise(mut x: Colour, r: &Recipe, noise: &[f64], step: usize) -> Colour 
         zip_rows(c, &y, |a, y| *a -= y);
     }
     let limits: Limits = std::array::from_fn(|j| {
-        let strength = amount * (1.5 - (((1 << j) * step) as f64).log2() / 4.0).clamp(0.0, 1.0);
+        let strength = amount * (1.5 - math::log2(((1 << j) * step) as f64) / 4.0).clamp(0.0, 1.0);
         ((3.5 * strength * noise.get(j).copied().unwrap_or(0.0)) as f32, strength as f32)
     });
     let mut layers = Vec::with_capacity(LAYERS);
@@ -870,7 +871,7 @@ pub fn detail(mut x: Colour, r: &Recipe, step: usize) -> Colour {
     let base = wavelet(y.clone(), |j, layer| {
         let size = (1 << j) * step;
         if size <= 64 {
-            let gain = (1.5 * amount * (-((size as f64).log2() - 3.5).powi(2) / 4.0).exp()) as f32;
+            let gain = (1.5 * amount * math::exp(-(math::log2(size as f64) - 3.5).powi(2) / 4.0)) as f32;
             zip_rows(&mut added, &layer, |a, v| *a += gain * v / (1.0 + v.abs() / 0.08));
         }
     });
@@ -920,7 +921,7 @@ dispatch! { fn colour_row(plan: &ColourPlan, rgb: &mut [&mut [f32]; 3]) => colou
 /// Facteur de saturation d'un pixel. Entre deux couleurs voisines, il passe de l'une à l'autre sans
 /// marche visible.
 fn by_hue((hues, gains): &([f32; 8], [f32; 8]), r: f32, g: f32, b: f32) -> f32 {
-    let hue = (0.866_025_4 * (g - b)).atan2(r - (g + b) / 2.0).to_degrees();
+    let hue = math::atan2f(0.866_025_4 * (g - b), r - (g + b) / 2.0).to_degrees();
     let hue = if hue < 0.0 { hue + 360.0 } else { hue };
     let i = hues[1..7].iter().filter(|h| **h <= hue).count();
     gains[i] + (gains[i + 1] - gains[i]) * (hue - hues[i]) / (hues[i + 1] - hues[i])
@@ -938,9 +939,9 @@ pub fn colour(mut x: Colour, r: &Recipe) -> Colour {
         (std::array::from_fn(|i| if i < 7 { HUES[i].1 as f32 } else { 360.0 }), std::array::from_fn(gain))
     });
     let plan = ColourPlan {
-        power: ["red", "green", "blue"].map(|c| 2f64.powf(-r.get(c) / 50.0) as f32),
+        power: ["red", "green", "blue"].map(|c| math::pow(2.0, -r.get(c) / 50.0) as f32),
         degreen: (r.get("degreen") / 100.0) as f32,
-        boost: (1.5 * (r.get("saturation") / 50.0).powf(1.3)) as f32,
+        boost: (1.5 * math::pow(r.get("saturation") / 50.0, 1.3)) as f32,
         hues,
     };
     let mut rgb = take_sky(&mut x);
@@ -1042,7 +1043,7 @@ pub fn stars(mut x: Colour, amount: f64, colour: f64, step: usize) -> Colour {
     let plan = StarPlan {
         colour: (colour / 50.0) as f32,
         // Le curseur efface d'abord les petites, puis amincit les grosses
-        fade: (amount < 1.0).then(|| ((1.0 + 1.2 * (1.0 - amount)) as f32, amount.powf(0.6) as f32)),
+        fade: (amount < 1.0).then(|| ((1.0 + 1.2 * (1.0 - amount)) as f32, math::pow(amount, 0.6) as f32)),
     };
     each_row(&mut rgb, |y, mut rgb| {
         let layers: Vec<([&[u16]; 3], f32)> =

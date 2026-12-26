@@ -19,6 +19,7 @@ from scipy.optimize import nnls
 from scipy.spatial import cKDTree
 
 from .engine import native
+from .exact import hypot
 
 PSF = 31  # côté du carré où la forme des étoiles est mesurée, halo compris
 TILE, PAD = 768, 48
@@ -174,7 +175,7 @@ def local_psf(a: np.ndarray, stars: np.ndarray, cx: float, cy: float) -> np.ndar
         return None
     psf = np.median(cuts, axis=0)
     yy, xx = np.mgrid[-r : r + 1, -r : r + 1]
-    distance = np.hypot(xx, yy)
+    distance = hypot(xx, yy)
     # Le halo est trop faible pour être lu pixel par pixel : son bruit ajouterait de la lumière
     # aux étoiles. On prend la médiane de chaque anneau, moins le niveau du bord.
     rings = np.round(distance).astype(int)
@@ -285,7 +286,7 @@ def profile(a: np.ndarray, sky: np.ndarray, stars: np.ndarray, noise: float) -> 
     order = stars[np.argsort(-stars[:, 2])]
     out = np.zeros(80)
     yy, xx = np.mgrid[-79:80, -79:80]
-    r = np.hypot(xx, yy).astype(int)
+    r = hypot(xx, yy).astype(int)
     rings = [np.flatnonzero(r.ravel() == k) for k in range(80)]
     curves = []
     h, w = a.shape
@@ -316,7 +317,7 @@ def halo_radius(a, sky, x: float, y: float, peak: float, noise: float, reach=180
     # Moins le fond local : la pente d'une nébuleuse n'est pas un halo
     cut = a[y0:y1:2, x0:x1:2] - sky[y0:y1:2, x0:x1:2]
     yy, xx = np.mgrid[y0:y1:2, x0:x1:2]
-    ring = (np.hypot(xx - x, yy - y) / 6).astype(int)
+    ring = (hypot(xx - x, yy - y) / 6).astype(int)
     curve = np.array([np.percentile(cut[ring == k], 40) if (ring == k).any() else np.nan
                       for k in range(reach // 6)])
     # Un halo reste très faible devant son étoile. Plus fort, c'est une nébuleuse derrière elle :
@@ -337,7 +338,7 @@ def halo_beside_giant(a, sky, x: float, y: float, peak: float, noise: float, rea
     # Moins le fond local : la pente d'une nébuleuse n'est pas un halo
     cut = a[y0:y1:2, x0:x1:2] - sky[y0:y1:2, x0:x1:2]
     yy, xx = np.mgrid[y0:y1:2, x0:x1:2]
-    ring = (np.hypot(xx - x, yy - y) / 6).astype(int)
+    ring = (hypot(xx - x, yy - y) / 6).astype(int)
     count = reach // 6
     side = ((np.arctan2(yy - y, xx - x) + np.pi) * 2 / np.pi).astype(int) % 4
     curves = np.full((4, count), np.nan)
@@ -368,7 +369,7 @@ def halos(a, sky, stars: np.ndarray, huge: list[tuple], noise: float) -> list[in
     out = []
     for n, (x, y, peak) in enumerate(stars):
         # Dans un amas, au contraire, les étoiles serrées s'effacent avec leur lueur commune
-        beside = any(np.hypot(x - gx, y - gy) < 3 * r for gx, gy, r in huge)
+        beside = any(hypot(x - gx, y - gy) < 3 * r for gx, gy, r in huge)
         if plain and not beside:
             out.append(plain[n])
         else:
@@ -402,7 +403,7 @@ def giant_reach(a: np.ndarray, x: float, y: float, size: float) -> int:
     y0, y1, x0, x1 = (int(v) for v in (max(0, y - reach), min(h, y + reach),
                                        max(0, x - reach), min(w, x + reach)))
     yy, xx = np.mgrid[y0:y1:2, x0:x1:2]
-    ring = (np.hypot(xx - x, yy - y) / 6).astype(int)
+    ring = (hypot(xx - x, yy - y) / 6).astype(int)
     cut = a[y0:y1:2, x0:x1:2]
     curve = np.array([np.percentile(cut[ring == k], 40) for k in range(reach // 6)])
     far = curve[-1]

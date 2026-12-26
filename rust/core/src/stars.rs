@@ -12,6 +12,7 @@ use crate::register::Found;
 use crate::stats::{argsort_down, mad, median64, median_mut, percentile, percentile_mut};
 use crate::tree::{Point, Tree};
 use crate::{cv, Plane, Result};
+use astrocraft_native::math;
 use rayon::prelude::*;
 
 const TILE: usize = 768;
@@ -54,7 +55,7 @@ fn is_star(found: &[Found]) -> Vec<bool> {
     let usual = median64(&order.iter().take((found.len() / 5).max(20)).map(|&i| found[i].a).collect::<Vec<_>>());
     let middle = median64(&peaks);
     found.iter().map(|s| {
-        let limit = (3.0 * usual).max(4.0) * (1.0 + (1.0 + s.peak / middle).log10());
+        let limit = (3.0 * usual).max(4.0) * (1.0 + math::log10(1.0 + s.peak / middle));
         s.a < limit && s.a / s.b.max(0.3) < 3.0
     }).collect()
 }
@@ -146,7 +147,7 @@ fn profile(a: &Plane, sky: &Plane, stars: &[Found], noise: f64) -> Vec<f64> {
         let mut rings = vec![Vec::new(); PROFILE];
         for dy in 1 - r..r {
             for dx in 1 - r..r {
-                let ring = (dx as f64).hypot(dy as f64) as usize;
+                let ring = math::hypot(dx as f64, dy as f64) as usize;
                 if ring < PROFILE {
                     let at = ((y + dy) * w + x + dx) as usize;
                     rings[ring].push(a.data[at] - sky.data[at]);
@@ -163,7 +164,7 @@ fn profile(a: &Plane, sky: &Plane, stars: &[Found], noise: f64) -> Vec<f64> {
         let far = median64(&middle[50..]);
         middle.iter().map(|v| v - far).collect()
     } else {
-        (0..PROFILE).map(|k| (-0.5 * (k as f64 / 1.6).powi(2)).exp()).collect()
+        (0..PROFILE).map(|k| math::exp(-0.5 * (k as f64 / 1.6).powi(2))).collect()
     };
     let mut low = f64::INFINITY;
     for v in &mut out {
@@ -183,9 +184,9 @@ fn halo_beside_giant(a: &Plane, sky: &Plane, [sx, sy, peak]: [f64; 3], noise: f6
     for y in (yi.saturating_sub(REACH)..(yi + REACH).min(a.height)).step_by(2) {
         for x in (xi.saturating_sub(REACH)..(xi + REACH).min(a.width)).step_by(2) {
             let (dx, dy) = (x as f64 - sx, y as f64 - sy);
-            let ring = (dx.hypot(dy) / 6.0) as usize;
+            let ring = (math::hypot(dx, dy) / 6.0) as usize;
             if ring < RINGS {
-                let side = ((dy.atan2(dx) + std::f64::consts::PI) * 2.0 / std::f64::consts::PI) as usize % 4;
+                let side = ((math::atan2(dy, dx) + std::f64::consts::PI) * 2.0 / std::f64::consts::PI) as usize % 4;
                 parts[side * RINGS + ring].push(a.at(x, y) - sky.at(x, y));
             }
         }
@@ -215,7 +216,7 @@ fn halos(a: &Plane, sky: &Plane, stars: &[[f64; 3]], huge: &[(f64, f64, i64)], n
     let plain = astrocraft_native::halo::radii(&a.data, &sky.data, a.width, stars, noise);
     stars.iter().zip(plain).map(|(s, plain)| {
         // Dans un amas, au contraire, les étoiles serrées s'effacent avec leur lueur commune
-        let beside = huge.iter().any(|(x, y, r)| (s[0] - x).hypot(s[1] - y) < 3.0 * *r as f64);
+        let beside = huge.iter().any(|(x, y, r)| math::hypot(s[0] - x, s[1] - y) < 3.0 * *r as f64);
         if beside { halo_beside_giant(a, sky, *s, noise) as i64 } else { plain }
     }).collect()
 }
@@ -249,7 +250,7 @@ fn giant_reach(a: &Plane, s: &Found) -> i64 {
     let mut rings = vec![Vec::new(); (reach / 6.0) as usize];
     for y in (start(s.y)..((s.y + reach) as usize).min(a.height)).step_by(2) {
         for x in (start(s.x)..((s.x + reach) as usize).min(a.width)).step_by(2) {
-            let ring = ((x as f64 - s.x).hypot(y as f64 - s.y) / 6.0) as usize;
+            let ring = (math::hypot(x as f64 - s.x, y as f64 - s.y) / 6.0) as usize;
             if ring < rings.len() {
                 rings[ring].push(a.at(x, y));
             }
@@ -446,7 +447,7 @@ struct Spot {
 fn hidden(a: &Plane, known: &[[f64; 3]], used: &[Point], noise: &Plane, zero: f64, ratio: f64, usual: f64) -> Vec<Spot> {
     let tree = Tree::new(used);
     known.par_iter().filter_map(|&[kx, ky, mag]| {
-        let peak = ratio * 10f64.powf(-0.4 * (mag - zero));
+        let peak = ratio * math::pow(10.0, -0.4 * (mag - zero));
         let (x, y) = (kx.round_ties_even(), ky.round_ties_even());
         if !(x >= 7.0 && y >= 7.0 && x < a.width as f64 - 7.0 && y < a.height as f64 - 7.0) {
             return None;
@@ -489,7 +490,7 @@ fn unlisted(s: &Found, guess: f64, known: &[[f64; 3]], tree: &Tree, (usual, long
     };
     // Étoiles serrées : le centre mesuré tombe entre elles, mais elles expliquent la lumière reçue
     star || tree.near([s.x, s.y], usize::MAX, 2.5 + 1.5 * s.a.min(5.0 * usual)).iter()
-        .map(|(_, k)| 10f64.powf(-0.4 * (known[*k][2] - guess))).sum::<f64>() > 0.3
+        .map(|(_, k)| math::pow(10.0, -0.4 * (known[*k][2] - guess))).sum::<f64>() > 0.3
 }
 
 /// Comme `remove_stars`, mais c'est le catalogue qui dit où sont les étoiles.
@@ -529,7 +530,7 @@ pub fn remove_known_stars(a: &Plane, name: &str, known: &[[f64; 3]], report: Rep
             }
             let middle = |f: &dyn Fn(&Found, f64) -> f64| median64(&clear.iter().map(|(s, m)| f(s, *m)).collect::<Vec<_>>());
             scale = Some(Scale {
-                zero: middle(&|s, m| m + 2.5 * s.flux.max(1e-12).log10()),
+                zero: middle(&|s, m| m + 2.5 * math::log10(s.flux.max(1e-12))),
                 ratio: middle(&|s, _| s.peak / s.flux.max(1e-12)),
                 usual: middle(&|s, _| s.a),
                 long: middle(&|s, _| s.a / s.b.max(0.3)),
@@ -540,13 +541,13 @@ pub fn remove_known_stars(a: &Plane, name: &str, known: &[[f64; 3]], report: Rep
         // nébuleuse contient aussi des étoiles : elles doivent expliquer sa lumière.
         sure.par_iter_mut().zip(&found).filter(|(_, s)| s.a > 3.0 * usual).for_each(|(sure, s)| {
             let near: Vec<f64> = tree.near([s.x, s.y], usize::MAX, s.a.clamp(2.5, 20.0)).iter().map(|(_, k)| known[*k][2]).collect();
-            let light: f64 = near.iter().map(|m| 10f64.powf(-0.4 * (m - zero)) / s.flux.max(1e-12)).sum();
+            let light: f64 = near.iter().map(|m| math::pow(10.0, -0.4 * (m - zero)) / s.flux.max(1e-12)).sum();
             *sure = near.into_iter().min_by(f64::total_cmp).filter(|_| light > 0.3);
         });
         let before: Vec<Point> = kept.iter().map(|s| [s.x, s.y]).collect();
         let old = Tree::new(&before);
         let mut spots: Vec<Spot> = found.iter().zip(&sure).filter_map(|(s, sure)| {
-            let guess = zero - 2.5 * s.flux.max(1e-12).log10();
+            let guess = zero - 2.5 * math::log10(s.flux.max(1e-12));
             let listed = || s.a < 40.0 && unlisted(s, guess, known, &tree, (usual, long), local(&map, s.x, s.y), noise);
             // Contre un trou déjà rempli : une miette d'étoile, sauf si elle était là au départ
             let crumb = || {

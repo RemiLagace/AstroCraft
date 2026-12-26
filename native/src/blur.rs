@@ -1,6 +1,7 @@
 //! Flous gaussiens et minimum/maximum du voisinage, image prolongée en miroir comme avec OpenCV.
 
 use crate::dispatch;
+use crate::math;
 
 /// Noyau gaussien, de même étendue que celui d'OpenCV ; un seul point si `sigma` est nul.
 pub fn kernel(sigma: f64) -> Vec<f32> {
@@ -9,7 +10,7 @@ pub fn kernel(sigma: f64) -> Vec<f32> {
     }
     let half = ((sigma * 8.0 + 1.0).round() as i32 | 1) / 2;
     let raw: Vec<f64> =
-        (-half..=half).map(|x| (-(x * x) as f64 / (2.0 * sigma * sigma)).exp()).collect();
+        (-half..=half).map(|x| math::exp(-(x * x) as f64 / (2.0 * sigma * sigma))).collect();
     let sum: f64 = raw.iter().sum();
     raw.iter().map(|v| (v / sum) as f32).collect()
 }

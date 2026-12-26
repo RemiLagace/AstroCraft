@@ -17,12 +17,13 @@ import numpy as np
 from . import clouds, register, trails
 from .engine import native
 from .errors import UserError
+from .exact import hypot
 from .fitsio import FitsImage
 from .jobs import Job
 
 ORDER = ["Ha", "L", "RGB", "G", "R", "B", "OIII", "SII", "Mono"]  # choix de la référence
-VERSION = 12  # à augmenter si le résultat du calcul change : invalide le cache
-ANALYSIS = 11  # idem, quand la mesure de chaque pose change
+VERSION = 13  # à augmenter si le résultat du calcul change : invalide le cache
+ANALYSIS = 12  # idem, quand la mesure de chaque pose change
 REJECTION = {"soft": (4.5, 4.0), "normal": (3.5, 3.0), "strong": (3.0, 2.4)}
 GRID = (12, 16)  # mesures du fond de ciel par pose
 
@@ -686,7 +687,7 @@ def keep_moving_trails(group: list[Frame]) -> None:
     fixed = set()
     for i, k, ends, half in lines:
         along = ends[1] - ends[0]
-        length = max(float(np.hypot(*along)), 1.0)
+        length = max(float(hypot(*along)), 1.0)
         along = along / length
         for j, _, other, other_half in lines:
             if i == j:
@@ -711,7 +712,7 @@ def lone_score(plane: np.ndarray, other: np.ndarray, to_other: np.ndarray, trail
                gains: tuple[float, float]) -> float:
     """À quel point une trace est présente dans une pose et absente d'une autre, en sigmas."""
     x0, y0, x1, y1, half = trail
-    length = max(float(np.hypot(x1 - x0, y1 - y0)), 1.0)
+    length = max(float(hypot(x1 - x0, y1 - y0)), 1.0)
     ux, uy = (x1 - x0) / length, (y1 - y0) / length
     t = np.linspace(0, length, int(min(length, 4000)))[:, None]
     # Même densité de points que l'image en travers, jusqu'à deux fois la largeur du couloir

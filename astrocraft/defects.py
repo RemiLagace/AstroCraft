@@ -11,6 +11,7 @@ import numpy as np
 
 from . import pipeline, register, stacking
 from .errors import UserError
+from .exact import hypot
 from .fitsio import FitsImage
 from .jobs import Job
 from .project import Project
@@ -192,7 +193,7 @@ def trail_zoom(project: Project, photo_id: str, line: list[int]) -> bytes:
     if not found:
         raise UserError("not_found")
     built, streak, (x0, y0, x1, y1, half) = found
-    length = max(float(np.hypot(x1 - x0, y1 - y0)), 1.0)
+    length = max(float(hypot(x1 - x0, y1 - y0)), 1.0)
     ux, uy = (x1 - x0) / length, (y1 - y0) / length
     along = np.linspace(0, length, int(np.clip(length, 600, 6000)))[None]
     across = np.linspace(-4 * half, 4 * half, max(90, int(8 * half)))[:, None]

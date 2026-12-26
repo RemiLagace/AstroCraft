@@ -15,6 +15,7 @@ use crate::register::{self, apply, find_match, Match};
 use crate::stats::{argsort, interp, least_squares, linspace, mad, mad64, median, median64, percentile_mut};
 use crate::trails::{self, find_trails, Trail};
 use crate::{clouds, geometry, memory, wcs, Error, Job, Plane, Result};
+use astrocraft_native::math;
 use rayon::prelude::*;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -24,9 +25,9 @@ use std::sync::{Arc, Mutex};
 const ORDER: [&str; 9] = ["Ha", "L", "RGB", "G", "R", "B", "OIII", "SII", "Mono"];
 /// À augmenter si le résultat du calcul change : invalide le cache. Le même numéro qu'en Python tant
 /// que les deux donnent la même image : une recette passe alors de l'une à l'autre.
-pub const VERSION: i64 = 12;
+pub const VERSION: i64 = 13;
 /// Idem, quand la mesure de chaque pose change.
-pub const ANALYSIS: i64 = 11;
+pub const ANALYSIS: i64 = 12;
 const GRID: (usize, usize) = (12, 16); // mesures du fond de ciel par pose : lignes, colonnes
 const LONE: f64 = 5.0; // sigmas : au-dessous, la « trace » est aussi dans une autre pose
 
@@ -659,7 +660,7 @@ fn keep_moving_trails(group: &mut [Frame]) {
     }
     let fixed: Vec<bool> = lines.iter().map(|(i, _, ends, half)| {
         let (dx, dy) = (ends[1][0] - ends[0][0], ends[1][1] - ends[0][1]);
-        let length = dx.hypot(dy).max(1.0);
+        let length = math::hypot(dx, dy).max(1.0);
         let (ux, uy) = (dx / length, dy / length);
         lines.iter().any(|(j, _, other, other_half)| {
             if i == j {
@@ -686,7 +687,7 @@ fn keep_moving_trails(group: &mut [Frame]) {
 /// À quel point une trace est présente dans une pose et absente d'une autre, en sigmas.
 fn lone_score(plane: &Plane, other: &Plane, to_other: &Matrix, trail: &Trail, gains: (f64, f64)) -> f64 {
     let [x0, y0, x1, y1, half] = *trail;
-    let length = (x1 - x0).hypot(y1 - y0).max(1.0);
+    let length = math::hypot(x1 - x0, y1 - y0).max(1.0);
     let (ux, uy) = ((x1 - x0) / length, (y1 - y0) / length);
     let along = linspace(0.0, length, length.min(4000.0) as usize);
     // Même densité de points que l'image en travers, jusqu'à deux fois la largeur du couloir

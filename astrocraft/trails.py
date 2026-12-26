@@ -10,6 +10,7 @@ import cv2
 import numpy as np
 
 from .engine import native
+from .exact import hypot
 
 COARSE = 1024  # plus grand côté, en pixels, de l'image où l'on cherche les droites
 MAX_TRAILS = 8  # au-delà, l'image est à rejeter, pas à réparer
@@ -61,7 +62,7 @@ def trail_mask(trails, y0: int, y1: int, x0: int, x1: int) -> np.ndarray | None:
     ys = np.arange(y0, y1, dtype=np.float32)[:, None]
     xs = np.arange(x0, x1, dtype=np.float32)[None]
     for ax, ay, bx, by, half in np.asarray(trails, dtype=float):
-        length = max(np.hypot(bx - ax, by - ay), 1e-6)
+        length = max(hypot(bx - ax, by - ay), 1e-6)
         ux, uy = (bx - ax) / length, (by - ay) / length
         # Bande de lignes touchées seulement : une région loin de la traînée ne coûte rien.
         top = max(y0, int(np.floor(min(ay, by) - half))) - y0
@@ -272,7 +273,7 @@ def _cross(line, shape):
 def _corridor(img, ends):
     """Image redressée : une ligne par pas le long de la droite, REACH pixels de chaque côté."""
     x0, y0, x1, y1 = ends
-    length = np.hypot(x1 - x0, y1 - y0)
+    length = hypot(x1 - x0, y1 - y0)
     ux, uy = (x1 - x0) / length, (y1 - y0) / length
     m = np.array([[-uy, ux, x0 + REACH * uy], [ux, uy, y0 - REACH * ux]])
     size = (2 * REACH + 1, max(int(length), 2))
@@ -312,7 +313,7 @@ def _refine(z, raw, bright, guess, score):
                     best = total, d0, d1
         _, d0, d1 = best
         x0, y0, x1, y1 = ends
-        length = np.hypot(x1 - x0, y1 - y0)
+        length = hypot(x1 - x0, y1 - y0)
         nx, ny = -(y1 - y0) / length, (x1 - x0) / length
         pa, pb = a / n, (a + rows * chunk) / n
         line = (
@@ -371,7 +372,7 @@ def _refine(z, raw, bright, guess, score):
 def _is_spike(ends, p, q, glow, bright) -> bool:
     """Aigrette : trait court centré sur une étoile brillante et qui pâlit en s'en éloignant."""
     a, b = np.array(ends[:2]), np.array(ends[2:])
-    length = np.hypot(*(b - a))
+    length = hypot(*(b - a))
     u = (b - a) / length
     d = bright[:, :2] - a
     where = (d @ u / length - p) / (q - p)

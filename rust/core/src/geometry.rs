@@ -3,12 +3,13 @@
 use crate::cv::{invert, multiply, project, Matrix};
 use crate::stats::solve;
 use crate::tree::Point;
+use astrocraft_native::math;
 
 /// Recentre et met à l'échelle : sans cela, le calcul perd de la précision.
 fn normaliser(p: &[Point]) -> Matrix {
     let n = p.len() as f64;
     let (cx, cy) = (p.iter().map(|q| q[0]).sum::<f64>() / n, p.iter().map(|q| q[1]).sum::<f64>() / n);
-    let spread = p.iter().map(|q| (q[0] - cx).hypot(q[1] - cy)).sum::<f64>() / n;
+    let spread = p.iter().map(|q| math::hypot(q[0] - cx, q[1] - cy)).sum::<f64>() / n;
     let s = std::f64::consts::SQRT_2 / spread.max(1e-12);
     [s, 0.0, -s * cx, 0.0, s, -s * cy, 0.0, 0.0, 1.0]
 }
@@ -100,7 +101,7 @@ pub fn fit_robust(src: &[Point], dst: &[Point], limit: f64) -> Option<Matrix> {
             best = Some((count, sum, m));
             // Assez de tirages pour en trouver un sans paire fausse, à 99,5 %
             let good = (count as f64 / n as f64).powi(4).clamp(1e-9, 1.0 - 1e-9);
-            turns = turns.min(((0.005f64).ln() / (1.0 - good).ln()).ceil() as usize + 20);
+            turns = turns.min((math::ln(0.005f64) / math::ln(1.0 - good)).ceil() as usize + 20);
         }
     }
     let mut m = best?.2;
@@ -131,5 +132,24 @@ mod tests {
         assert!(gap(&fit(&src, &dst).unwrap()) < 1e-12);
         (0..60).step_by(6).for_each(|i| dst[i][0] += 9.0);
         assert!(gap(&fit_robust(&src, &dst, 1.0).unwrap()) < 1e-12);
+    }
+
+    /// Le dernier chiffre d'une matrice suffit à garder ou écarter d'autres pixels dans la pile. Avec `f64::hypot`, Linux
+    /// ne donnait pas la même que Windows et macOS.
+    #[test]
+    fn meme_alignement_sur_tous_les_systemes() {
+        let matrices = (0..20).map(|k| {
+            // Des étoiles entre deux pixels, et mesurées à peu près
+            let src: Vec<Point> = (0..60).map(|i| [(i * 137 % 1000) as f64 * 9.37 + k as f64 / 3.0, (i * 211 % 800) as f64 * 7.91]).collect();
+            let dst: Vec<Point> = src.iter().enumerate().map(|(i, p)| {
+                let (x, y) = project(&M, p[0], p[1]);
+                [x + (i * 53 % 17) as f64 / 64.0 - 0.125, y - (i * 29 % 13) as f64 / 64.0]
+            }).collect();
+            fit_robust(&src, &dst, 1.0).unwrap()
+        });
+        // FNV-1a des valeurs, bit par bit ; à remplacer seulement si le calcul change exprès
+        let sum = matrices.flatten().flat_map(|v| v.to_bits().to_le_bytes())
+            .fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
+        assert_eq!(sum, 0x95c87d5ff6a5752b, "{sum:#x}");
     }
 }
