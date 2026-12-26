@@ -57,7 +57,7 @@ again after an intended change. Tools (Qt, Android SDK, Rust, `s9` emulator): `~
 - **Nothing is redone for nothing**: changing a setting only recalculates what depends on it.
 - **The user stays in control**: an automatic correction (pixels, trails, clouds) is shown on the
   photo and can be refused.
-- **Little tested, so hidden at first**: the telescope choices on the home screen only appear with the “Experimental options”
+- **Little tested, so hidden at first**: the telescope choices on the home screen, the Capture step and the other ways to it only appear with the “Experimental options”
   setting (`experimental`), off at first.
 - AGPL-3.0 licence or later: only add compatible dependencies and code (no GPL-2.0-only). When a Rust
   dependency or the Qt version changes: run `python packaging/notices.py` again, which rebuilds the licences screen.

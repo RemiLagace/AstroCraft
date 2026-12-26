@@ -425,7 +425,7 @@
   "speed.help": "Sharpens stars faster, mostly on a computer. When off, the same photos and the same settings give the same image on all your devices.",
   "speed.warning": "Your images can no longer be remade faithfully: with the same settings, another device will give a slightly different image.",
   "experimental.title": "Experimental options",
-  "experimental.help": "Adds three telescope choices to the home screen: copy its photos, use it, or try a simulated one. These features have had little testing with real telescopes.",
+  "experimental.help": "Shows everything about the telescope: copy its photos, use it, or try a simulated one. These features have had little testing with real telescopes.",
   "starmethod.title": "Star removal",
   "starmethod.shape": "By their shape",
   "starmethod.shape.help": "The previous method. Nothing to download, but it may erase details of a nebula.",

@@ -425,7 +425,7 @@
   "speed.help": "Affine les étoiles plus vite, surtout sur un ordinateur. Éteint, les mêmes photos et les mêmes réglages donnent la même image sur tous vos appareils.",
   "speed.warning": "Vos images ne peuvent plus être refaites fidèlement : avec les mêmes réglages, un autre appareil donnera une image un peu différente.",
   "experimental.title": "Options expérimentales",
-  "experimental.help": "Ajoute à l’accueil trois choix pour le télescope : copier ses photos, l’utiliser, ou en essayer un simulé. Ces fonctions ont encore été peu essayées avec de vrais télescopes.",
+  "experimental.help": "Montre tout ce qui touche au télescope : copier ses photos, l’utiliser, ou en essayer un simulé. Ces fonctions ont encore été peu essayées avec de vrais télescopes.",
   "starmethod.title": "Retrait des étoiles",
   "starmethod.shape": "D’après leur forme",
   "starmethod.shape.help": "L’ancienne méthode. Rien à télécharger, mais elle peut effacer des détails d’une nébuleuse.",

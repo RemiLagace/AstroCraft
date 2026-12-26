@@ -8,6 +8,9 @@ QtObject {
 
     property var rig: null
     readonly property bool connected: rig?.connected ?? false
+    /// Le télescope est une option expérimentale. Branché, ou son écran ouvert, il reste accessible sans elle.
+    readonly property bool offered: Store.settings.experimental === true || connected || Store.step === "capture"
+    readonly property var stages: (offered ? ["capture"] : []).concat(["sort", "stack", "develop", "share"])
     readonly property var session: rig?.session ?? null
     readonly property bool running: session?.state === "running"
     readonly property bool simulated: rig?.driver === "simulator"
