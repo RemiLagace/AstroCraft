@@ -2,11 +2,13 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-// Une image enregistrée. Balayée vers la gauche, elle découvre « Supprimer » ; sur un ordinateur, une corbeille est aussi à côté.
+// Une image enregistrée. Balayée vers la gauche, elle découvre « Supprimer ». Sur un ordinateur, une corbeille est aussi à côté ;
+// en format étroit, seulement pour un lecteur d'écran, qui ne sait pas balayer.
 SwipeDelegate {
     id: row
     property var file
     property bool fresh: false // du dernier enregistrement
+    property bool forever: !Device.hasTrash // effacée pour de bon : un seul toucher ne suffit pas
     signal download()
     signal remove()
 
@@ -73,10 +75,11 @@ SwipeDelegate {
             onClicked: row.download()
         }
         IconBtn {
-            visible: !Theme.compact
+            visible: !Theme.compact || Device.reader
             glyph: "trash"
             text: Tr.t("share.deletefile", { name: row.file.name })
-            onClicked: row.remove()
+            onClicked: row.forever ? Ui.open(ask, { file: row.file }) : row.remove()
         }
     }
+    Component { id: ask; DeleteFileDialog { onAccepted: row.remove() } }
 }

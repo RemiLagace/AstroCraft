@@ -52,7 +52,12 @@ ColumnLayout {
                 copy.selectedFile = Api.suggested(modelData.name)
                 copy.open()
             }
-            onRemove: Sharing.remove(modelData).then(done => { if (done && saved) saved.load() })
+            onRemove: Sharing.remove(modelData).then(done => {
+                if (!done || !saved)
+                    return
+                Ui.announce(Tr.t("share.deleted", { name: modelData.name }))
+                saved.load()
+            })
         }
     }
     LinkBtn {

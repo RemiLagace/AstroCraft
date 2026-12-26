@@ -45,6 +45,55 @@ Item {
             compare(requests("exports/essai-1-web.jpg").length, 0)
             Ui.toasts = null
         }
+        function trash(item, name) {
+            return item instanceof IconBtn && item.visible && item.text === Tr.t("share.deletefile", { name: name }) ? item
+                : Array.from(item.children ?? []).reduce((found, c) => found ?? trash(c, name), null)
+        }
+        function button(text) {
+            const look = item => item instanceof Btn && item.visible && item.text === text ? item
+                : Array.from(item.children ?? []).reduce((found, c) => found ?? look(c), null)
+            return look(place.Window.window.contentItem)
+        }
+        /// Un lecteur d'écran ne sait pas balayer : la corbeille se montre, et demande avant d'effacer pour de bon.
+        function test_lecteur_d_ecran() {
+            const name = "essai-1-web.jpg", width = Theme.width
+            Theme.width = 400
+            screenReader.turn(false)
+            const page = createTemporaryObject(list, place)
+            tryVerify(() => rows(page).length === 2)
+            const row = rows(page)[0]
+            tryVerify(() => !Device.reader)
+            compare(trash(row, name), null)
+            screenReader.turn(true)
+            tryVerify(() => trash(row, name) !== null)
+
+            let asked = 0
+            row.remove.connect(() => ++asked)
+            Ui.root = place
+            Ui.toasts = createTemporaryObject(messages, place)
+            row.forever = true // comme sur un téléphone
+            trash(row, name).clicked()
+            tryVerify(() => button(Tr.t("share.delete")) !== null)
+            compare(asked, 0)
+            button(Tr.t("common.cancel")).clicked()
+            tryVerify(() => button(Tr.t("share.delete")) === null)
+            compare(asked, 0)
+
+            trash(row, name).clicked()
+            tryVerify(() => button(Tr.t("share.delete")) !== null)
+            button(Tr.t("share.delete")).clicked()
+            compare(asked, 1)
+            tryVerify(() => button(Tr.t("share.delete")) === null)
+
+            row.forever = false // sur un ordinateur, la corbeille permet de la reprendre
+            trash(row, name).clicked()
+            compare(asked, 2)
+            screenReader.turn(false)
+            tryVerify(() => trash(row, name) === null)
+            Ui.toasts = null
+            Ui.root = null
+            Theme.width = width
+        }
         function test_revenu_a_l_accueil() {
             const page = createTemporaryObject(list, place)
             tryVerify(() => rows(page).length === 2)

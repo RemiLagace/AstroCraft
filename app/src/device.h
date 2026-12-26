@@ -1,13 +1,14 @@
-// Ce qui change d'un appareil à l'autre : lire les photos, remplir la Galerie, rester éveillé, et la corbeille.
+// Ce qui change d'un appareil à l'autre : lire les photos, remplir la Galerie, rester éveillé, la corbeille, et le lecteur d'écran.
 #pragma once
 
 #include "courier.h"
 
+#include <QAccessible>
 #include <QObject>
 #include <QThreadPool>
 #include <QtQmlIntegration>
 
-class Device : public QObject {
+class Device : public QObject, private QAccessible::ActivationObserver {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
@@ -21,16 +22,20 @@ class Device : public QObject {
     Q_PROPERTY(bool hasTrash READ hasTrash CONSTANT)
     /// Vrai si une image sort de l'application par la feuille de partage du système : iOS.
     Q_PROPERTY(bool canShare READ canShare CONSTANT)
+    /// Vrai si un lecteur d'écran (TalkBack, VoiceOver, Orca...) lit l'application. Il ne sait pas balayer une ligne.
+    Q_PROPERTY(bool reader READ reader NOTIFY readerChanged)
     /// Garde l'écran allumé : Android arrête les calculs d'une application qui n'est plus visible.
     Q_PROPERTY(bool awake READ awake WRITE setAwake NOTIFY awakeChanged)
 public:
     explicit Device(QObject *parent = nullptr);
+    ~Device() override;
 
     bool canRead() const { return m_canRead; }
     bool behindBars() const;
     bool hasAlbum() const;
     bool hasTrash() const;
     bool canShare() const;
+    bool reader() const { return m_reader; }
     bool awake() const { return m_awake; }
     void setAwake(bool awake);
     /// Ouvre la question du système. La réponse change `canRead`.
@@ -46,13 +51,16 @@ public:
 
 signals:
     void canReadChanged();
+    void readerChanged();
     void awakeChanged();
     void albumDone(bool saved);
 
 private:
+    void accessibilityActiveChanged(bool active) override;
     void look();
     bool m_canRead = true;
     bool m_awake = false;
+    bool m_reader = QAccessible::isActive();
     Courier m_courier;
     QThreadPool m_pool; // après `m_courier` : détruit, donc terminé, avant lui
 };

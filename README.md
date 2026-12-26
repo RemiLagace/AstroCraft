@@ -77,7 +77,7 @@ kept, in the `AstroCraft` folder of your home folder.
 - Searches and downloads public images from real observatories (Las Cumbres, Hubble, James Webb, DSS).
 - **Delete a project** from the home screen: it goes to the trash on a computer, and is erased for good on a phone. The app says what will go
   with it first. The photos in the folders you chose stay where they are. A saved image is deleted the same way:
-  swipe it to the left in the Share step.
+  swipe it to the left in the Share step. With a screen reader, a Delete button takes the place of the swipe.
 - *Experimental option:* copies the photos kept in a Seestar over Wi-Fi, with no cable and without deleting anything from the telescope. An
   interrupted copy picks up where it stopped.
 - Spots clouds that cover only part of a photo, and removes only that part.

@@ -98,6 +98,23 @@ Device::Device(QObject *parent) : QObject(parent), m_canRead(allowed())
 {
     // La réponse se donne hors de l'application : on regarde de nouveau au retour
     connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, &Device::look);
+    QAccessible::installActivationObserver(this);
+}
+
+Device::~Device()
+{
+    QAccessible::removeActivationObserver(this);
+}
+
+void Device::accessibilityActiveChanged(bool active)
+{
+    // Le système peut l'annoncer d'un autre fil que celui de l'interface
+    QMetaObject::invokeMethod(this, [this, active] {
+        if (active == m_reader)
+            return;
+        m_reader = active;
+        emit readerChanged();
+    });
 }
 
 bool Device::behindBars() const

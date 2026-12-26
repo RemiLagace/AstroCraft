@@ -1,6 +1,7 @@
 #include "enginebackend.h"
 #include "truewheel.h"
 
+#include <QAccessible>
 #include <QDeadlineTimer>
 #include <QGuiApplication>
 #include <QPointingDevice>
@@ -30,6 +31,14 @@ public:
     }
 };
 
+/// Un lecteur d'écran qui commence ou finit de lire l'application.
+class ScreenReader : public QObject {
+    Q_OBJECT
+public:
+    using QObject::QObject;
+    Q_INVOKABLE void turn(bool on) { QAccessible::setActive(on); }
+};
+
 /// Le vrai chemin de l'interface, avec le moteur factice à la place du calcul.
 class Setup : public QObject {
     Q_OBJECT
@@ -44,6 +53,7 @@ public slots:
     void qmlEngineAvailable(QQmlEngine *engine)
     {
         engine->rootContext()->setContextProperty(QStringLiteral("touchpad"), new Touchpad(engine));
+        engine->rootContext()->setContextProperty(QStringLiteral("screenReader"), new ScreenReader(engine));
     }
 };
 
