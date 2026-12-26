@@ -18,7 +18,7 @@ uv run astrocraft                          # ancienne version : http://127.0.0.1
 uv run pytest tests/test_pipeline.py -k melange
 uv run pytest                              # tout : quelques minutes
 uv run ruff check .                        # lignes de 100 caractères au plus
-uv run --no-project packaging/check.py      # style, tests et exécutable, avec un rapport
+uv run --no-project packaging/check.py      # style, tests (Python, Rust, Qt) et application native, avec un rapport
 sh packaging/linux/build.sh                # exécutable Linux dans dist/ (podman) : une minute
 powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1   # zip Windows dans dist/ : deux minutes
 sh packaging/macos/build.sh                # app macOS (.dmg) dans dist/ : deux minutes
@@ -27,6 +27,7 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build-qt.ps1   # zip 
 sh packaging/macos/build-qt.sh             # .dmg de l'application native dans dist/ (Qt de Homebrew) : trois minutes, une ensuite
 sh packaging/android/build.sh              # APK arm64 dans dist/ ; x86_64 en argument pour l'émulateur
 cd rust && cargo test                      # moteur Rust ; -p astrocraft-core, -rig, -archives, -develop
+cd native && cargo test --no-default-features   # à part de rust/ : empreintes des images
 uv run pytest tests/test_rust.py           # moteur Rust comparé à Python (compile au besoin)
 ```
 
@@ -117,11 +118,12 @@ Une session par ordinateur (Linux, Windows, macOS), sans GitHub Actions.
   sur un autre système. Prévenir les autres avant de toucher à `packaging/astrocraft.spec`, `start.py`,
   `licenses.py` ou `check.py`.
 - Avant une fusion : intégrer `main` dans la branche, pousser, puis lancer `packaging/check.py` sur
-  chaque système, dans une copie à part (il remplace le programme de `dist/`). On fusionne quand les trois
+  chaque système, dans une copie à part (il remplace l'application de `dist/`). On fusionne quand les trois
   rapports donnent « RÉUSSI » pour le même commit, et que l'utilisateur est d'accord.
 - Fusionner exactement ce commit (`git merge --ff-only`). Si `main` a avancé, recommencer.
 - Documentation seule (`docs/`, `README*`, `CLAUDE.md`) : l'accord de l'utilisateur suffit.
-- Le script ne voit ni l'interface, ni un vrai double-clic, ni de vraies photos : cela reste à essayer.
+- Le script ne fabrique pas l'APK. Il teste les écrans avec un moteur factice, mais ne voit ni leur apparence, ni un vrai
+  double-clic, ni de vraies photos : cela reste à essayer.
 
 ## Vérifier
 

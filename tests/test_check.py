@@ -2,6 +2,7 @@
 
 import importlib.util
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -87,3 +88,42 @@ def test_nom_de_windows(build, name):
 def test_aucun_fichier_de_tests_oublie():
     chosen = [a for part in check.groups().values() for a in part if a.startswith("tests/")]
     assert set(chosen) == {f"tests/{p.name}" for p in (ROOT / "tests").glob("test_*.py")}
+
+
+def test_fabrique_l_application_native():
+    for script in check.SCRIPT.values():
+        assert "build-qt" in script and (ROOT / script).is_file()
+
+
+def test_additionne_les_resultats_de_cargo():
+    log = """     Running unittests src/lib.rs
+test a ... ok
+test result: ok. 29 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test result: FAILED. 3 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s
+"""
+    assert check.count_rust(log) == {"passed": 32, "failed": 2, "skipped": 1}
+    assert check.count_rust("error: could not compile")["passed"] == 0
+
+
+@pytest.mark.parametrize("text", [
+    '<testsuites><testsuite tests="5" failures="1" errors="1" skipped="1"/></testsuites>',  # pytest
+    '<testsuite tests="5" failures="2" disabled="0" skipped="1"/>'])  # ctest
+def test_lit_les_resultats_de_pytest_et_de_ctest(tmp_path, text):
+    (tmp_path / "a.xml").write_text(text)
+    assert check.count(tmp_path / "a.xml") == {"passed": 2, "skipped": 1, "failed": 2}
+
+
+def test_prend_le_qt_le_plus_recent(tmp_path):
+    """6.12 vient après 6.9, même si l'ordre alphabétique dit le contraire."""
+    kit = check.KIT[sys.platform].replace("*", "2022")
+    for version in ("6.9.3", "6.12.1", "6.10.0"):
+        (tmp_path / "qt" / version / kit).mkdir(parents=True)
+    env = {"ASTROCRAFT_DEV": str(tmp_path), "PATH": ""}
+    assert check.find_qt(env) == tmp_path / "qt" / "6.12.1" / kit
+
+
+def test_sans_qt_la_verification_echoue(tmp_path, capsys, monkeypatch):
+    """Des tests laissés de côté ne doivent pas passer pour des tests réussis."""
+    monkeypatch.setattr(check, "visual_studio", lambda env: env)
+    fine, _ = check.test_app({"ASTROCRAFT_DEV": str(tmp_path), "PATH": ""})
+    assert not fine and "Qt" in capsys.readouterr().out

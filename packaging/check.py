@@ -1,4 +1,4 @@
-"""Vérifie AstroCraft sur cet ordinateur : style, tests, programme fabriqué, puis un court rapport.
+"""Vérifie AstroCraft sur cet ordinateur : style, tests, application fabriquée, puis un rapport.
 
     uv run --no-project packaging/check.py            # la branche telle qu'elle est sur GitHub
     uv run --no-project packaging/check.py --local    # avant de pousser : simple essai
@@ -7,13 +7,17 @@ Le rapport d'un système ne se compare à celui d'un autre que s'ils portent sur
 script refuse donc un dossier modifié, ou différent de GitHub. Il refuse aussi une branche en retard
 sur la branche commune : une fois fusionnée, elle donnerait un mélange que personne n'a essayé.
 
-Il ne change ni branche ni fichier suivi par git ; tout se fait dans dist/cache/check. Le programme
-fabriqué remplace celui de dist/ : pour garder l'ancien, travailler dans une copie à part.
+Il faut `uv`, Rust et de quoi fabriquer l'application (Qt, CMake, Ninja...) : voir app/README.md.
+Les tests Python portent sur l'ancienne version, qui sert de référence aux calculs du moteur Rust.
+
+Il ne change ni branche ni fichier suivi par git ; tout se fait dans dist/cache/check. L'application
+fabriquée remplace celle de dist/ : pour garder l'ancienne, travailler dans une copie à part.
 """
 
 import argparse
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -26,6 +30,10 @@ ROOT = Path(__file__).resolve().parent.parent
 WORK = ROOT / "dist" / "cache" / "check"
 BASE = "main"  # la branche commune, où tout est fusionné
 RUST = "1.100.1"  # la même version que dans linux/inside.sh et macos/build.sh
+# Le Qt de chaque système dans $ASTROCRAFT_DEV/qt/6.…, et le script qui fabrique l'application
+KIT = {"linux": "gcc_64", "darwin": "macos", "win32": "msvc*_64"}
+SCRIPT = {"linux": "packaging/linux/build-qt.sh", "darwin": "packaging/macos/build-qt.sh",
+          "win32": "packaging/windows/build-qt.ps1"}
 NETWORK = ["test_alpaca.py", "test_devices.py", "test_indi.py", "test_rig.py", "test_start.py"]
 
 
@@ -93,8 +101,8 @@ def run(name: str, command: list, env: dict) -> bool:
 def environment() -> dict:
     env = {**os.environ, "UV_PROJECT_ENVIRONMENT": str(WORK / "venv"), "PYTHONUTF8": "1",
            "ASTROCRAFT_HOME": str(WORK / "home")}
-    env.pop("ASTROCRAFT_NATIVE", None)
-    env.pop("VIRTUAL_ENV", None)
+    for name in ("ASTROCRAFT_NATIVE", "ASTROCRAFT_URL", "VIRTUAL_ENV"):
+        env.pop(name, None)
     # Une vieille version de Rust par défaut ne sait pas compiler le moteur
     if "RUSTUP_TOOLCHAIN" not in env and shutil.which("rustup"):
         found = subprocess.run(["rustup", "toolchain", "list"], capture_output=True, text=True)
@@ -124,14 +132,23 @@ def prepare(env: dict) -> Path | None:
 
 
 def count(report: Path) -> dict[str, int]:
-    suite = ET.parse(report).getroot().find("testsuite")
-    total, failed, errors, skipped = (int(suite.get(k)) for k in
+    """Résultats au format JUnit, de pytest ou de ctest."""
+    root = ET.parse(report).getroot()
+    suite = root if root.tag == "testsuite" else root.find("testsuite")
+    total, failed, errors, skipped = (int(suite.get(k) or 0) for k in
                                       ("tests", "failures", "errors", "skipped"))
     return {"passed": total - failed - errors - skipped, "skipped": skipped,
             "failed": failed + errors}
 
 
-def test(python: Path, env: dict) -> tuple[bool, dict[str, int]]:
+def count_rust(log: str) -> dict[str, int]:
+    """`cargo test` donne un résultat par bibliothèque et par fichier de tests."""
+    found = re.findall(r"^test result: .*?(\d+) passed; (\d+) failed; (\d+) ignored", log, re.M)
+    return {k: sum(int(line[i]) for line in found)
+            for i, k in enumerate(("passed", "failed", "skipped"))}
+
+
+def test_python(python: Path, env: dict) -> tuple[bool, dict[str, int]]:
     env = {**env, "RAYON_NUM_THREADS": "2", "OMP_NUM_THREADS": "2"}
     for old in WORK.glob("*.xml"):
         old.unlink()
@@ -151,17 +168,93 @@ def test(python: Path, env: dict) -> tuple[bool, dict[str, int]]:
     return fine and len(counts) == len(parts) and total["passed"] > 0, total
 
 
+def test_rust(env: dict) -> tuple[bool, dict[str, int]]:
+    """Le moteur, puis `native/`, qui n'en fait pas partie : là sont les empreintes des images."""
+    env = {**env, "CARGO_TARGET_DIR": str(WORK / "cargo")}
+    fine, total = True, {"passed": 0, "failed": 0, "skipped": 0}
+    # Sans « python », que seul un vrai Python peut charger
+    for name, chosen in {"rust": ["--workspace"],
+                         "native": ["--release", "--no-default-features"]}.items():
+        done = run(f"tests-{name}", ["cargo", "test", "--locked", "--no-fail-fast",
+                                     "--manifest-path", f"{name}/Cargo.toml", *chosen], env)
+        log = (WORK / f"tests-{name}.log").read_text(encoding="utf-8", errors="replace")
+        found = count_rust(log)
+        fine = fine and done and found["passed"] > 0
+        total = {k: total[k] + found[k] for k in total}
+    return fine, total
+
+
+def visual_studio(env: dict) -> dict:
+    """Sous Windows, le compilateur C++ se règle par un fichier .bat : on reprend ses variables."""
+    where = Path(env["PROGRAMFILES(X86)"], "Microsoft Visual Studio", "Installer", "vswhere.exe")
+    if not where.exists():
+        return env
+    folder = subprocess.run([where, "-latest", "-products", "*", "-utf8", "-requires",
+                             "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property",
+                             "installationPath"], capture_output=True, encoding="utf-8").stdout
+    if not folder.strip():
+        return env
+    vs = Path(folder.strip())
+    script = vs / "VC" / "Auxiliary" / "Build" / "vcvars64.bat"
+    said = subprocess.run(f'"{env["COMSPEC"]}" /s /c ""{script}" >nul && set"', env=env,
+                          capture_output=True, encoding="oem", errors="replace").stdout
+    # Windows ne distingue pas « Path » de « PATH », un dictionnaire si
+    found = dict(line.split("=", 1) for line in said.splitlines() if "=" in line[1:])
+    env = {**env, **{name.upper(): value for name, value in found.items()}}
+    cmake = vs / "Common7" / "IDE" / "CommonExtensions" / "Microsoft" / "CMake"
+    env["PATH"] = os.pathsep.join([env["PATH"], str(cmake / "CMake" / "bin"),
+                                   str(cmake / "Ninja")])
+    return env
+
+
+def find_qt(env: dict) -> Path | None:
+    """Le même Qt que les scripts build-qt : le plus récent de $ASTROCRAFT_DEV, sinon du PATH."""
+    dev = Path(env.get("ASTROCRAFT_DEV") or Path.home() / ".local" / "share" / "astrocraft-dev")
+    found = [p for p in dev.glob(f"qt/6.*/{KIT[sys.platform]}") if p.is_dir()]
+    if found:
+        return max(found, key=lambda p: [int(n) for n in re.findall(r"\d+", p.parent.name)])
+    tool = shutil.which("qtpaths6", path=env["PATH"])
+    return Path(tool).parent.parent if tool else None
+
+
+def test_app(env: dict) -> tuple[bool, dict[str, int]]:
+    """L'interface avec le moteur factice : logique, fils de calcul et écrans."""
+    if sys.platform == "win32":
+        env = visual_studio(env)
+    qt = find_qt(env)
+    # Sous Windows, un programme se cherche dans notre PATH, pas dans celui qu'on lui donne
+    tools = {name: shutil.which(name, path=env["PATH"]) for name in ("cmake", "ctest", "ninja")}
+    missing = [name for name, found in {"Qt": qt, **tools}.items() if not found]
+    if missing:
+        print(f"--- tests-qt : introuvable : {', '.join(missing)}. Voir app/README.md", flush=True)
+        return False, {}
+    env = {**env, "PATH": f"{qt / 'bin'}{os.pathsep}{env['PATH']}"}  # bibliothèques, sous Windows
+    folder, report = WORK / "qt", WORK / "qt" / "resultat.xml"
+    report.unlink(missing_ok=True)
+    fine = (run("qt-reglages", [tools["cmake"], "-S", ROOT / "app", "-B", folder, "-G", "Ninja",
+                                f"-DCMAKE_MAKE_PROGRAM={tools['ninja']}",
+                                "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_PREFIX_PATH={qt}",
+                                "-DASTROCRAFT_ENGINE=OFF", "-DBUILD_TESTING=ON"], env)
+            and run("qt-compilation", [tools["cmake"], "--build", folder], env)
+            and run("tests-qt", [tools["ctest"], "--test-dir", folder, "--output-on-failure",
+                                 "--output-junit", report], env))
+    total = count(report) if report.exists() else {}
+    # Selon les réglages, CMake peut laisser un test de côté sans rien dire
+    listed = (ROOT / "app" / "tests" / "CMakeLists.txt").read_text(encoding="utf-8")
+    return fine and total.get("passed") == len(re.findall(r"\badd_test\(", listed)), total
+
+
 def build(env: dict) -> Path | None:
-    """Le programme de ce système, avec le script habituel, qui le lance aussi une fois."""
-    command = {"linux": ["sh", "packaging/linux/build.sh"],
-               "darwin": ["sh", "packaging/macos/build.sh"],
-               "win32": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                         r"packaging\windows\build.ps1"]}[sys.platform]
+    """L'application de ce système, avec le script habituel, qui la lance aussi une fois."""
+    command = ["sh", SCRIPT[sys.platform]]
+    if sys.platform == "win32":
+        command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                   SCRIPT["win32"].replace("/", "\\")]
     env = {k: v for k, v in env.items() if k not in ("UV_PROJECT_ENVIRONMENT", "ASTROCRAFT_HOME")}
     started = time.time() - 2  # certains disques arrondissent l'heure
-    if not run("programme", command, env):
+    if not run("application", command, env):
         return None
-    made = [p for p in (ROOT / "dist").glob("AstroCraft-*") if p.stat().st_mtime >= started]
+    made = [p for p in (ROOT / "dist").glob("AstroCraft-qt-*") if p.stat().st_mtime >= started]
     return max(made, key=lambda p: p.stat().st_mtime, default=None)
 
 
@@ -197,37 +290,38 @@ def main() -> int:
     env, started = environment(), time.monotonic()
     print("Préparation...", flush=True)
     python = prepare(env)
-    style = tested = False
-    total, made = {}, None
-    if python:
-        print("Style et tests...", flush=True)
-        style = run("style", [python, "-m", "ruff", "check", "--no-cache", "."], env)
-        tested, total = test(python, env)
-        print("Programme...", flush=True)  # après : les tests mesurent aussi des délais
-        made = build(env)
+    print("Style et tests...", flush=True)
+    style = bool(python) and run("style", [python, "-m", "ruff", "check", "--no-cache", "."], env)
+    # L'un après l'autre : certains tests mesurent des délais
+    tests = {"Python": test_python(python, env) if python else (False, {}),
+             "Rust": test_rust(env), "Qt": test_app(env)}
+    print("Application...", flush=True)
+    made = build(env)
     unchanged = state() == before
 
     def word(fine):
         return "réussi" if fine else "ÉCHEC"
 
-    fine = bool(python and style and tested and made and unchanged)
+    fine = bool(python and style and all(good for good, _ in tests.values())
+                and made and unchanged)
     commit = before[0][:7] + (", dossier modifié" if before[1] else "")
-    lines = [f"Système   : {system()}",
-             f"Branche   : {branch}",
-             f"Commit    : {commit}{'' if local else ' (identique à GitHub)'}",
-             f"Moteur    : {word(python)}",
-             f"Style     : {word(style)}",
-             f"Tests     : {word(tested)}" + (
+    lines = [f"Système      : {system()}",
+             f"Branche      : {branch}",
+             f"Commit       : {commit}{'' if local else ' (identique à GitHub)'}",
+             f"Moteur       : {word(python)}",
+             f"Style        : {word(style)}",
+             *(f"{'Tests ' + name:<12} : {word(good)}" + (
                  f" (réussis : {total['passed']}, ignorés : {total['skipped']}, "
-                 f"échecs : {total['failed']})" if total else ""),
-             f"Programme : {word(made)}" + (
+                 f"échecs : {total['failed']})" if total else "")
+               for name, (good, total) in tests.items()),
+             f"Application  : {word(made)}" + (
                  f" ({made.name}, {made.stat().st_size / 1e6:.0f} Mo)" if made else ""),
-             f"Durée     : {time.monotonic() - started:.0f} s"]
+             f"Durée        : {time.monotonic() - started:.0f} s"]
     if not unchanged:
         lines.append("Attention : le dossier a changé pendant la vérification")
     if local:
         lines.append("Attention : essai local, à refaire une fois poussé")
-    lines.append(f"Résultat  : {word(fine).upper()}")
+    lines.append(f"Résultat     : {word(fine).upper()}")
     report = "\n".join(lines)
     (WORK / "rapport.txt").write_text(report + "\n", encoding="utf-8")
     print(f"\n{report}\n\nDétails : {WORK}")
