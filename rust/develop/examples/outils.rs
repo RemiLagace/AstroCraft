@@ -251,7 +251,19 @@ fn run(name: &str, args: &Value, images: &[Picture]) -> Answer {
         }
         // Étoiles
         "remove_stars" => drawn(stars::remove_stars(first()?, text(args, "name")?, &quiet)?),
-        "remove_known_stars" => drawn(stars::remove_known_stars(first()?, text(args, "name")?, &rows::<3>(args, "known")?, &quiet)?),
+        // Une image par filtre
+        "remove_known_stars" => {
+            let known = rows::<3>(args, "known")?;
+            let planes: Vec<&Plane> = images.iter().filter_map(|a| a.first()).collect();
+            let mut surveys = planes.iter().map(|a| stars::Survey::new(a, &known)).collect::<Option<Vec<_>>>().ok_or_else(|| missing("known"))?;
+            stars::agree(&mut surveys);
+            let name = text(args, "name")?;
+            let all = planes.iter().zip(&surveys).enumerate().map(|(n, (a, survey))| {
+                let name = if n == 0 { name.to_string() } else { format!("{name}/{n}") };
+                Ok(vec![stars::remove_known_stars(a, &name, &known, survey, &quiet)?])
+            }).collect::<Result<_>>()?;
+            Ok((Value::Null, all))
+        }
         "sharpen_optics" => {
             let sharp = stars::sharpen_optics(first()?, number(args, "amount")?, false, &quiet)?;
             Ok((json!(sharp.is_some()), sharp.into_iter().map(|a| vec![a]).collect()))

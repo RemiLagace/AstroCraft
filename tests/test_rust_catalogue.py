@@ -69,6 +69,23 @@ def test_changer_de_methode_ne_refait_que_le_retrait(rust, raw, catalogue):
     assert set(written(rust, project)) == set(before) | new
 
 
+def test_ajouter_un_filtre_ne_refait_que_le_retrait(rust, raw, sky, catalogue, tmp_path):
+    """Les filtres décident ensemble de ce qui est une étoile, sans rien réempiler."""
+    project = rust.project("Accord", raw)
+    assert build(rust, project) == "catalogue"
+    before = rust.built(project)[0]
+    seen = fakesky.seen(sky, RA, DEC, W, H, SCALE, 33)
+    for path in synth.lights(tmp_path, seen[:, :3], 4, "OIII", start=9, width=W, height=H):
+        with fits.open(path, mode="update") as hdus:
+            hdus[0].header.update(RA=RA, DEC=DEC)
+    rust.run(f"projects/{project}/folders", {"path": str(tmp_path)})
+    assert build(rust, project) == "catalogue"
+    after = {b["filter"]: b for b in rust.built(project)}
+    assert set(after) == {"Ha", "OIII"}
+    assert (after["Ha"]["stack"], after["Ha"]["full"]) == (before["stack"], before["full"])
+    assert after["Ha"]["starless"] != before["starless"]
+
+
 def test_sans_catalogue_ou_sans_position(rust, raw, sky, tmp_path):
     """L'ancienne méthode prend la suite, et le projet le dit."""
     rust.call("PUT", "settings", {"star_method": "catalogue"})  # voulu, mais pas là

@@ -82,6 +82,10 @@ about 0.1 pixel of error on our five test projects. A single search serves all t
   the material around it, or explained by known stars very close by;
 - **on calm sky**, a star shape is enough: a few bright stars are missing from the catalogue, even at magnitude 11.
 
+The filters decide together (`Survey`, then `agree`): the one where an object stands out best from the noise decides for all of
+them, and tells the others where to look for stars they did not detect. A small galaxy removed from two filters out of four would
+change colour. So the starless stack of a filter depends on all the filters: they are all in its signature.
+
 The choice is a setting of the application (`star_method`, `catalogue.method`), not of the recipe. Without the catalogue, without
 a position in the header, or if the sky is not recognised, `remove_stars` (from the shape) takes over.
 `built[].stars` says which one was used.

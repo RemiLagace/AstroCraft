@@ -315,6 +315,39 @@ def test_petites_galaxies_intactes(remove, remove_known, sky):
     assert kept(image, remove(image, "Ha/0"), places, known) < 0.5
 
 
+@pytest.mark.parametrize("noise", [0.0008, 0.0011])
+def test_un_objet_part_de_tous_les_filtres_ou_d_aucun(tools, sky, noise):
+    """Net dans un filtre, à peine visible dans l'autre : le plus clair décide pour les deux.
+
+    Retirée d'un seul filtre, une petite galaxie changerait de couleur.
+    """
+    known = fakesky.seen(sky[0], RA, DEC, W, H, SCALE, 20)
+    listed = known[:, [0, 1, 3]]
+    tries = np.random.default_rng(4).uniform((60, 60), (W - 60, H - 60), (600, 2))
+    tries = tries[cKDTree(known[:, :2]).query(tries)[0] > 18]
+    places = [p for i, p in enumerate(tries) if np.hypot(*(tries[:i] - p).T).min(initial=99) > 40]
+    galaxies, stars = np.array(places[:12]), np.array(places[12:30])
+    assert len(stars) >= 10
+    yy, xx = np.mgrid[0:H, 0:W]
+    clouds = sum(0.024 * np.exp(-np.hypot((xx - x) / 5, (yy - y) / 3)) for x, y in galaxies)
+    faint = synth.add_stars(np.zeros((H, W)), np.column_stack([stars, np.full(len(stars), 0.02)]))
+    images = [picture(known, 0.0005, 5, clouds + faint),
+              picture(known, noise, 6, 0.3 * clouds + 0.35 * faint)]
+    alone = tools.image("remove_known_stars", images[1], name="B/0", known=listed)
+    both = [a[0] for a in tools.run("remove_known_stars", *images, name="L/0", known=listed)[1]]
+
+    def left(result, image, spots):
+        x, y = np.rint(spots).astype(int).T
+        now, before = (cv2.blur(a, (3, 3))[y, x] - synth.SKY for a in (result, image))
+        return now / before
+
+    # Seul, le filtre faible se trompe : il prend des galaxies, ou laisse des étoiles
+    assert left(alone, images[1], galaxies).min() < 0.5 or left(alone, images[1], stars).max() > 0.9
+    for result, image in zip(both, images, strict=True):
+        assert left(result, image, galaxies).min() > 0.8
+        assert left(result, image, stars).max() < 0.5
+
+
 def test_etoile_vive_oubliee_par_le_catalogue(remove_known, sky):
     """Il en manque quelques-unes, même brillantes : sur le ciel calme, la forme suffit."""
     known = fakesky.seen(sky[0], RA, DEC, W, H, SCALE)

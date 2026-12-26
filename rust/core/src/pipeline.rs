@@ -101,6 +101,8 @@ pub struct Node {
     calibrations: Vec<(String, Chosen)>,
     keys: HashMap<String, String>,
     pub calibration: Value,
+    /// Signature de la pile rendue plus nette
+    sharp: String,
     pub stack: PathBuf,
     pub optics: PathBuf,
     pub starless: PathBuf,
@@ -199,7 +201,7 @@ impl Plan {
         let rejection = project.text("rejection");
         let (fixes, trails, clouds) = (Fixes::clean(&project.get("pixels")), TrailChoice::clean(&project.get("trails")),
                                        CloudChoice::clean(&project.get("clouds")));
-        let nodes = groups.into_iter().map(|(filter, group)| {
+        let mut nodes: Vec<Node> = groups.into_iter().map(|(filter, group)| {
             // Chaque photo reçoit les fichiers pris avec ses réglages (durée, gain, température)
             let mut calibrations: Vec<(String, Chosen)> = Vec::new();
             let mut keys = HashMap::new();
@@ -225,19 +227,24 @@ impl Plan {
                 (true, false) => signature(&json!(["optics", OPTICS_VERSION, stack, optics])),
                 (true, true) => signature(&json!(["optics", OPTICS_VERSION, stack, optics, "fast"])),
             };
-            let bare = signature(&if wish.method() == "catalogue" {
-                json!(["sky", skymap::VERSION, STARLESS_VERSION, sharp])
-            } else {
-                json!(["starless", STARLESS_VERSION, sharp])
-            });
             Node {
                 calibration: calibration::describe(frames, &group),
                 stack: cache.join(format!("stack-{stack}.fit")),
                 optics: cache.join(format!("{}-{sharp}.fit", if optics > 0.0 { "optics" } else { "stack" })),
-                starless: cache.join(format!("starless-{bare}.fit")),
-                filter, group, calibrations, keys,
+                starless: PathBuf::new(),
+                filter, group, calibrations, keys, sharp,
             }
         }).collect();
+        // D'après le catalogue, les filtres s'accordent sur ce qui est une étoile : chacun dépend de tous
+        let all: Vec<String> = nodes.iter().map(|n| n.sharp.clone()).collect();
+        for n in &mut nodes {
+            let bare = signature(&if wish.method() == "catalogue" {
+                json!(["sky", skymap::VERSION, STARLESS_VERSION, n.sharp, all])
+            } else {
+                json!(["starless", STARLESS_VERSION, n.sharp])
+            });
+            n.starless = cache.join(format!("starless-{bare}.fit"));
+        }
         Ok(Plan { reference, nodes, skipped, wish: wish.clone(), fixes, trails, clouds, rejection })
     }
 
@@ -503,57 +510,76 @@ fn build_star_steps(plan: &Plan, nodes: &[&Node], tell: Tell) -> Result<()> {
     } else {
         None
     };
-    let progress = Mutex::new(vec![0.0; nodes.len()]);
     let pixels = (plan.reference.width * plan.reference.height) as u64;
     // Images menées ensemble : plusieurs filtres, ou les trois couleurs d'un même filtre
     let room = memory::workers(pixels * 4 * 7).min(3);
-    let filters = room.min(nodes.len());
-    memory::share(nodes.len(), filters, |i| {
-        let n = nodes[i];
-        let filter = [("FILTER", Card::from(n.filter.as_str()))];
-        // Applique `work` à chaque couleur ; `from` et `part` : sa place dans l'avancement du filtre
-        let each = |source: &Path, target: &Path, code: &str, from: f64, part: f64,
-                    work: &(dyn Fn(&Plane, usize, stars::Report) -> Result<Option<Plane>> + Sync)| {
-            let planes = read_planes(source)?;
+    // Applique `work` à chaque couleur de chaque filtre ; `from` et `part` : la place de cette étape dans l'avancement
+    let every = |nodes: &[&Node], code: &str, from: f64, part: f64, source: &(dyn Fn(&Node) -> &Path + Sync),
+                 work: &(dyn Fn(&Plane, &Node, usize, stars::Report) -> Result<Option<Plane>> + Sync),
+                 keep: &(dyn Fn(&Node, Vec<Plane>) -> Result<()> + Sync)| {
+        let progress = Mutex::new(vec![0.0; nodes.len()]);
+        let filters = room.min(nodes.len()).max(1);
+        memory::share(nodes.len(), filters, |i| {
+            let n = nodes[i];
+            let planes = read_planes(source(n))?;
             let done = Mutex::new(vec![0.0; planes.len()]);
             let out = memory::share(planes.len(), room / filters, |c| {
-                work(&planes[c], c, &|p| {
+                work(&planes[c], n, c, &|p| {
                     let value = {
                         let mut done = done.lock().unwrap();
                         done[c] = p;
-                        from + part * done.iter().sum::<f64>() / done.len() as f64
+                        done.iter().sum::<f64>() / done.len() as f64
                     };
                     let sum: f64 = {
                         let mut all = progress.lock().unwrap();
                         all[i] = value;
                         all.iter().sum()
                     };
-                    tell(sum / nodes.len() as f64, code, json!({"filter": n.filter}))
+                    tell(from + part * sum / nodes.len() as f64, code, json!({"filter": n.filter}))
                 })
             })?;
-            let out: Vec<Plane> = out.into_iter().zip(planes).map(|(new, old)| new.unwrap_or(old)).collect();
-            fits::write(target, &out, &filter)
-        };
-        if !n.optics.is_file() {
-            each(&n.stack, &n.optics, "stars.optics", 0.0, 0.4, &|a, _, report| stars::sharpen_optics(a, plan.wish.optics, plan.wish.fast, report))?;
-        }
-        if !n.starless.is_file() {
-            if known {
-                write_json(&n.starless.with_extension("json"), &sky.as_ref().map_or(json!({"stars": "unsolved"}), |s| {
-                    json!({"stars": "catalogue", "pairs": s.pairs, "error": s.error, "ra": s.ra, "dec": s.dec, "scale": s.scale})
-                }))?;
+            keep(n, out.into_iter().zip(planes).map(|(new, old)| new.unwrap_or(old)).collect())
+        }).map(|_| ())
+    };
+    let write = |n: &Node, target: &Path, planes: Vec<Plane>| fits::write(target, &planes, &[("FILTER", Card::from(n.filter.as_str()))]);
+
+    // La netteté optique de tous d'abord : les filtres décident ensemble de ce qui est une étoile
+    let blurred: Vec<&Node> = nodes.iter().copied().filter(|n| !n.optics.is_file()).collect();
+    every(&blurred, "stars.optics", 0.0, 0.4, &|n| &n.stack,
+          &|a, _, _, report| stars::sharpen_optics(a, plan.wish.optics, plan.wish.fast, report), &|n, planes| write(n, &n.optics, planes))?;
+    let full: Vec<&Node> = nodes.iter().copied().filter(|n| !n.starless.is_file()).collect();
+    let mut surveys: HashMap<String, stars::Survey> = HashMap::new();
+    if let Some(sky) = &sky {
+        let found = Mutex::new(Vec::new());
+        let all: Vec<&Node> = plan.nodes.iter().collect();
+        every(&all, "stars.remove", 0.4, 0.1, &|n| &n.optics, &|a, n, c, report| {
+            if let Some(survey) = stars::Survey::new(a, &sky.stars) {
+                found.lock().unwrap().push((format!("{}/{c}", n.filter), survey));
             }
-            each(&n.optics, &n.starless, "stars.remove", 0.4, 0.6, &|a, c, report| {
-                let name = format!("{}/{c}", n.filter);
-                match &sky {
-                    Some(s) => stars::remove_known_stars(a, &name, &s.stars, report),
-                    None => stars::remove_stars(a, &name, report),
-                }.map(Some)
-            })?;
+            report(1.0)?;
+            Ok(None)
+        }, &|_, _| Ok(()))?;
+        let mut found = found.into_inner().unwrap();
+        found.sort_by(|a, b| a.0.cmp(&b.0)); // l'ordre d'arrivée dépend des fils
+        let (names, mut own): (Vec<_>, Vec<_>) = found.into_iter().unzip();
+        stars::agree(&mut own);
+        surveys = names.into_iter().zip(own).collect();
+    }
+    every(&full, "stars.remove", 0.5, 0.5, &|n| &n.optics, &|a, n, c, report| {
+        let name = format!("{}/{c}", n.filter);
+        match (&sky, surveys.get(&name)) {
+            (Some(sky), Some(survey)) => stars::remove_known_stars(a, &name, &sky.stars, survey, report),
+            // Sans catalogue, ou trop peu de ses étoiles dans ce filtre
+            _ => stars::remove_stars(a, &name, report),
+        }.map(Some)
+    }, &|n, planes| {
+        if known {
+            write_json(&n.starless.with_extension("json"), &sky.as_ref().map_or(json!({"stars": "unsolved"}), |s| {
+                json!({"stars": "catalogue", "pairs": s.pairs, "error": s.error, "ra": s.ra, "dec": s.dec, "scale": s.scale})
+            }))?;
         }
-        Ok(())
-    })?;
-    Ok(())
+        write(n, &n.starless, planes)
+    })
 }
 
 /// Oublie les plus vieux résultats quand le cache dépasse sa limite.
