@@ -170,6 +170,25 @@ def test_un_coeur_large_n_est_pas_une_etoile_saturee(remove, core, fwhm, sky):
     assert np.abs(remove(image) - image)[near].sum() < 0.05 * light[near].sum()
 
 
+@pytest.mark.parametrize(("size", "place", "width"), [(10, 14, 5), (10, 18, 3), (14, 14, 3)])
+def test_une_galaxie_par_la_tranche_reste(remove, size, place, width):
+    """Comme NGC 5078 : contre sa bande de poussière, la lumière ne tombe que d'un côté."""
+    yy, xx = np.mgrid[:500, :500] - 250.0
+    along, across = 0.5 * xx + 0.866 * yy, 0.866 * xx - 0.5 * yy
+    light = (0.4 * np.exp(-np.hypot(along / 3, across) / size)
+             + 0.1 * np.exp(-np.hypot(xx, yy) / 60))
+    clumps = cv2.GaussianBlur(np.random.default_rng(7).normal(0, 1, xx.shape), (0, 0), 2)
+    dust = np.exp(-(((across + place) / width) ** 2))
+    dust *= np.clip(0.75 + 0.25 * clumps / clumps.std(), 0, 1)
+    light = cv2.GaussianBlur(light * (1 - dust), (0, 0), 1.1)
+    stars = synth.field(3, 200, 500, 500, peaks=(0.01, 0.6))
+    stars = stars[np.hypot(stars[:, 0] - 250, stars[:, 1] - 250) > 90]
+    noise = np.random.default_rng(1).normal(0, 0.0004, xx.shape)
+    image = synth.add_stars(0.05 + light + noise, stars, 2.6)
+    near = np.hypot(xx, yy) < 45
+    assert np.abs(remove(image) - image)[near].max() < 0.02
+
+
 @pytest.mark.parametrize("y", [250, 12], ids=["au milieu", "contre le bord"])
 def test_une_etoile_saturee_part_en_entier(remove, y):
     """Bien plus large que les autres. Contre la marge de la pile, elle se confond avec elle."""

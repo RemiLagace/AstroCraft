@@ -444,6 +444,7 @@ fn pointed(a: &Plane, x: usize, y: usize, usual: f64, noise: f64) -> Option<f64>
         return None;
     }
     let mut rings = [Vec::new(), Vec::new(), Vec::new()];
+    let mut sides = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
     for v in y - reach..=y + reach {
         for u in x - reach..=x + reach {
             let away = math::hypot(u as f64 - x as f64, v as f64 - y as f64);
@@ -452,6 +453,9 @@ fn pointed(a: &Plane, x: usize, y: usize, usual: f64, noise: f64) -> Option<f64>
                     ring.push(a.at(u, v));
                 }
             }
+            if away >= starts[1] && away < starts[1] + width {
+                sides[if u > x && v <= y { 0 } else if v > y && u >= x { 1 } else if u < x && v >= y { 2 } else { 3 }].push(a.at(u, v));
+            }
         }
     }
     let [mut shoulder, mut near, mut far] = rings;
@@ -459,15 +463,17 @@ fn pointed(a: &Plane, x: usize, y: usize, usual: f64, noise: f64) -> Option<f64>
     // Le quart le plus sombre : dans un amas, les voisines éclairent le reste de l'anneau
     let peak = top - percentile_mut(&mut near, 25.0);
     let steep = median_mut(&mut shoulder) - ground < 0.3 * (top - ground);
-    (steep && peak > (0.8 * (top - ground)).max(8.0 * noise)).then_some(peak)
+    // De tous les côtés : contre une bande de poussière, le bord d'un cœur de galaxie ne retombe que d'un seul
+    let around = sides.iter_mut().all(|side| percentile_mut(side, 25.0) - ground < 0.4 * (top - ground));
+    (steep && around && peak > (0.8 * (top - ground)).max(8.0 * noise)).then_some(peak)
 }
 
 const WIDEST: f64 = 20.0; // plus large que tant d'étoiles usuelles, c'est de la matière
 
 /// Demi-largeur d'une étoile saturée, d'après son centre. None pour une galaxie ou une nébuleuse.
 ///
-/// La saturation fait un plateau aux bords raides : il occupe presque toute la largeur. Une galaxie, même au cœur
-/// large, a perdu bien avant sa mi-hauteur les premiers 15 % de son éclat.
+/// La saturation fait un plateau rond aux bords raides : il occupe presque toute la largeur, et rien n'y est plus
+/// vif. Une galaxie, même au cœur large, a perdu bien avant sa mi-hauteur les premiers 15 % de son éclat.
 fn plateau(a: &Plane, x: usize, y: usize, usual: f64, most: f64) -> Option<f64> {
     // Le ciel d'ici : le quart le plus sombre d'un anneau hors de portée
     let far = (WIDEST * usual).ceil() as usize;
@@ -484,10 +490,10 @@ fn plateau(a: &Plane, x: usize, y: usize, usual: f64, most: f64) -> Option<f64> 
     if top.is_nan() || top < 0.2 * most {
         return None;
     }
-    // Où la lumière passe sous cette part du sommet : la médiane des quatre côtés, entre deux pixels
+    // Où la lumière passe sous cette part du sommet, de chaque côté, entre deux pixels
     let reach = |part: f64| {
         let level = ground + part * top;
-        let mut sides = [(1i64, 0i64), (-1, 0), (0, 1), (0, -1)].map(|(dx, dy)| {
+        [(1i64, 0i64), (-1, 0), (0, 1), (0, -1)].map(|(dx, dy)| {
             let mut last = a.at(x, y) as f64;
             for k in 1..=far as i64 {
                 let (u, v) = (x as i64 + k * dx, y as i64 + k * dy);
@@ -501,12 +507,20 @@ fn plateau(a: &Plane, x: usize, y: usize, usual: f64, most: f64) -> Option<f64> 
                 last = now;
             }
             far as f64
-        });
-        sides.sort_by(f64::total_cmp);
-        0.5 * (sides[1] + sides[2])
+        })
     };
-    let half = reach(0.5);
-    (half < far as f64 && half > 1.5 * usual && reach(0.85) > 0.62 * half).then_some(half)
+    let (flat, mut sides) = (reach(0.85), reach(0.5));
+    let steep = flat.iter().zip(&sides).filter(|(f, s)| **f > 0.6 * **s).count() >= 3;
+    sides.sort_by(f64::total_cmp);
+    let half = 0.5 * (sides[1] + sides[2]);
+    if !steep || half <= 1.5 * usual || sides[3] >= (far as f64).min(1.7 * sides[0]) {
+        return None;
+    }
+    let around = half.ceil() as usize;
+    let brighter = (y.saturating_sub(around)..=(y + around).min(a.height - 1)).any(|v| {
+        a.row(v)[x.saturating_sub(around)..=(x + around).min(a.width - 1)].iter().any(|w| *w as f64 - ground > 1.2 * top)
+    });
+    (!brighter).then_some(half)
 }
 
 /// Étoiles qui se touchent, détectées comme un seul gros objet : une par pointe.
