@@ -59,6 +59,18 @@ target_include_directories(astrocraftui PUBLIC src)
 target_link_libraries(astrocraftui PUBLIC Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
 astrocraft_warnings(astrocraftui)
 
+# Le code produit pour un écran dépend des écrans et objets dont il se sert, mais Qt ne le dit pas à CMake : après un
+# changement partiel, il resterait périmé, et Qt le relirait au lancement, plus lentement. Tous se refont donc ensemble.
+get_target_property(units astrocraftui SOURCES)
+list(FILTER units INCLUDE REGEX "/qmlcache/.*_(qml|js)\\.cpp$")
+if(NOT units)
+    message(FATAL_ERROR "code produit pour les écrans introuvable : cette version de Qt l'a changé de place")
+endif()
+list(TRANSFORM QML_FILES PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/ OUTPUT_VARIABLE screens)
+foreach(unit IN LISTS units)
+    add_custom_command(OUTPUT ${unit} APPEND DEPENDS ${screens})
+endforeach()
+
 file(GLOB LOCALES CONFIGURE_DEPENDS locales/*.json)
 qt_add_resources(astrocraftui locales PREFIX / BASE . FILES ${LOCALES} icon.svg)
 qt_add_resources(astrocraftui formats PREFIX / BASE formats FILES formats/formats.json)
