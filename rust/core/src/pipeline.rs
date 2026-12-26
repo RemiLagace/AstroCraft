@@ -312,11 +312,11 @@ fn check_photos<'a>(photos: impl Iterator<Item = &'a Photo>) -> Result<()> {
     Ok(())
 }
 
-/// Photos à relire pour les piles qui manquent, celles qui montrent les pixels morts comprises.
+/// Photos à relire pour les piles qui manquent, celles qui montrent les pixels morts comprises. Pas la référence, si
+/// elle est écartée : son analyse gardée suffit.
 fn needed<'a>(plan: &'a Plan, frames: &'a [Graded]) -> Vec<&'a Photo> {
     let mut out = Vec::new();
     for n in plan.nodes.iter().filter(|n| !n.stack.is_file()) {
-        out.push(&plan.reference);
         out.extend(n.group.iter().map(|f| &f.photo));
         out.extend(n.calibrations.iter().flat_map(|(_, c)| [&c.dark, &c.flat, &c.bias, &c.flatdark]).flatten().map(|&i| &frames[i].photo));
         out.extend(stacking::stuck_sample(&Dead::photos(frames, (n.group[0].photo.width, n.group[0].photo.height))));

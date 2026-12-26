@@ -395,3 +395,17 @@ def test_photos_disparues(rust, tmp_path, lost):
     raw.rename(away)  # les piles sont prêtes : les photos ne servent plus
     done = change(rust, name, recipe={"optics": 30})
     assert done["reused"] == ["Ha"]
+
+
+def test_reference_ecartee_puis_effacee(rust, tmp_path):
+    """Écartée, elle ne fixe plus que le cadrage, déjà connu : son fichier ne manque à personne."""
+    raw = tmp_path / "photos"
+    synth.lights(raw, synth.field(seed=23, count=200, **SIZE), 4, "Ha", **SIZE)
+    name = rust.project("Référence", raw)
+    rust.run(f"projects/{name}/build")
+    stored = json.loads((rust.home / "projets" / name / "project.json").read_text("utf-8"))
+    frame = next(f for f in rust.get(f"projects/{name}/frames") if f["id"] == stored["reference"])
+    rust.post(f"projects/{name}/frames", {"ids": [frame["id"]], "keep": False})
+    rust.run(f"projects/{name}/build")
+    (raw / frame["name"]).unlink()
+    assert change(rust, name, rejection="strong")["built"][0]["count"] == 3

@@ -35,8 +35,11 @@ def test_ce_qui_partirait(rust, raw):
     after = rust.get(f"projects/{name}/contents")
     assert (after["photos"], after["exports"]) == (1, 2)  # ni piles, ni recettes, ni fiches
     assert after["users"] == ["Voisin"]
+    rust.call("DELETE", f"projects/{other}")
+    parent = rust.project("Parent", folder.parent)  # un dossier plus haut les contient aussi
+    assert rust.get(f"projects/{name}/contents")["users"] == ["Parent"]
     assert after["bytes"] == sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
-    assert rust.get(f"projects/{other}/contents")["users"] == []
+    assert rust.get(f"projects/{parent}/contents")["users"] == []
 
 
 def test_les_originaux_restent(rust, raw):

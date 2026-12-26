@@ -146,7 +146,7 @@ impl Engine {
         let others = self.store.list();
         let users: Vec<Value> = others.iter().filter(|o| o["id"] != p.id.as_str())
             .filter_map(|o| self.store.get(o["id"].as_str()?).ok())
-            .filter(|o| folders(o).iter().any(|f| Path::new(f).starts_with(&p.path))).map(|o| o.get("name")).collect();
+            .filter(|o| photos > 0 && folders(o).iter().map(Path::new).any(|f| f.starts_with(&p.path) || p.path.starts_with(f))).map(|o| o.get("name")).collect();
         json!({"path": p.path, "bytes": bytes, "photos": photos, "exports": exports, "users": users})
     }
 
