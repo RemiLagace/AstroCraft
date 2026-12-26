@@ -5,13 +5,34 @@ use serde_json::{json, Value};
 use std::path::Path;
 use std::path::PathBuf;
 
-/// Dossier personnel ; sur Android, la mémoire partagée du téléphone.
+/// Dossier personnel ; sur Android, la mémoire partagée du téléphone ; sur iOS, le dossier de l'application que montre
+/// « Fichiers », le seul où l'on puisse déposer des photos.
 pub fn home() -> PathBuf {
     if cfg!(target_os = "android") {
         return PathBuf::from("/storage/emulated/0");
     }
     let key = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
-    std::env::var_os(key).map_or_else(|| PathBuf::from("/"), PathBuf::from)
+    let home = std::env::var_os(key).map_or_else(|| PathBuf::from("/"), PathBuf::from);
+    if cfg!(target_os = "ios") { home.join("Documents") } else { home }
+}
+
+/// Chemin gardé d'une fois à l'autre. iOS change le dossier de l'application de place à chaque mise à jour : sans cela,
+/// toutes les photos des projets seraient introuvables.
+pub fn current(path: &str) -> String {
+    if !cfg!(target_os = "ios") {
+        return path.into();
+    }
+    relocate(path, &std::env::var("HOME").unwrap_or_default())
+}
+
+/// `home` : « …/Containers/Data/Application/<36 caractères> », dont seule la fin change.
+fn relocate(path: &str, home: &str) -> String {
+    const FOLDER: &str = "/Containers/Data/Application/";
+    let split = |p: &str| p.find(FOLDER).map(|at| at + FOLDER.len() + 36).filter(|&end| p.is_char_boundary(end) && end <= p.len());
+    match (split(path), split(home)) {
+        (Some(end), Some(_)) if path[end..].is_empty() || path[end..].starts_with('/') => format!("{home}{}", &path[end..]),
+        _ => path.into(),
+    }
 }
 
 /// Un disque : son nom et son dossier.
@@ -185,6 +206,17 @@ tmpfs /storage/self tmpfs rw 0 0
     fn dans_l_ordre_des_noms() {
         let all = ["photos", "Clé", "archives"].map(|n| (n.to_string(), format!("/{n}")));
         assert_eq!(listed(all.into())[..2], [json!({"name": "archives", "path": "/archives"}), json!({"name": "Clé", "path": "/Clé"})]);
+    }
+
+    #[test]
+    fn ios_apres_une_mise_a_jour() {
+        let at = |id: char| format!("/var/mobile/Containers/Data/Application/{}", String::from(id).repeat(36));
+        assert_eq!(relocate(&format!("{}/Documents/M42/a.fit", at('A')), &at('B')), format!("{}/Documents/M42/a.fit", at('B')));
+        assert_eq!(relocate(&at('A'), &at('B')), at('B'));
+        for same in ["/ailleurs/a.fit", "/x/Containers/Data/Application/court", ""] {
+            assert_eq!(relocate(same, &at('B')), same);
+        }
+        assert_eq!(relocate(&at('A'), "/Users/moi"), at('A'));
     }
 
     /// Le vrai système répond, et ne propose que des dossiers.

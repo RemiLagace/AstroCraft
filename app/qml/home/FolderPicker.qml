@@ -10,6 +10,7 @@ AppDialog {
     property var here: null
     property string problem: ""
     property bool checking: false
+    readonly property bool ios: Qt.platform.os === "ios"
 
     wide: true
     title: Tr.t("browse.title")
@@ -85,7 +86,7 @@ AppDialog {
         Shortcuts {
             places: picker.here?.shortcuts ?? []
             current: picker.here?.path ?? ""
-            help: picker.here?.mount_first ? Tr.t("browse.mount") : ""
+            help: picker.here?.mount_first ? Tr.t("browse.mount") : picker.ios ? Tr.t("browse.ios") : ""
             Layout.fillWidth: parent.columns === 1
             Layout.fillHeight: parent.columns === 2
             onPicked: path => picker.visit(path)
@@ -103,7 +104,8 @@ AppDialog {
                     onClicked: picker.visit(picker.here.parent)
                 }
                 Txt {
-                    text: picker.here?.path ?? ""
+                    // iOS : le vrai chemin commence par une longue suite de lettres et de chiffres
+                    text: picker.ios ? (picker.here?.path ?? "").replace(/^.*\/Documents/, Application.name) : picker.here?.path ?? ""
                     kind: Txt.Muted
                     wrapMode: Text.NoWrap
                     elide: Text.ElideLeft

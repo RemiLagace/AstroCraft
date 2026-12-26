@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Jamais essayé : il faut un Mac. Le projet Xcode remplace les ${...}. -->
+<!-- CMake et le projet Xcode remplacent les ${...}. Les phrases traduites sont dans *.lproj. -->
 <plist version="1.0">
 <dict>
     <key>CFBundleDisplayName</key><string>AstroCraft</string>
@@ -9,6 +9,7 @@
     <key>CFBundleIdentifier</key><string>${MACOSX_BUNDLE_GUI_IDENTIFIER}</string>
     <key>CFBundleShortVersionString</key><string>${MACOSX_BUNDLE_SHORT_VERSION_STRING}</string>
     <key>CFBundleVersion</key><string>${MACOSX_BUNDLE_BUNDLE_VERSION}</string>
+    <key>CFBundleLocalizations</key><array><string>en</string><string>fr</string></array>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>LSRequiresIPhoneOS</key><true/>
     <key>UILaunchScreen</key><dict/>
@@ -16,10 +17,19 @@
     <key>UIFileSharingEnabled</key><true/>
     <key>LSSupportsOpeningDocumentsInPlace</key><true/>
     <!-- iOS exige une phrase avant de laisser parler à un télescope du réseau local -->
-    <key>NSLocalNetworkUsageDescription</key><string>AstroCraft talks to the telescope on your network.</string>
+    <key>NSLocalNetworkUsageDescription</key><string>AstroCraft finds and controls the telescopes on your network.</string>
+    <!-- « Enregistrer l'image », dans la feuille de partage -->
+    <key>NSPhotoLibraryAddUsageDescription</key><string>AstroCraft adds to your photos the images you choose to save there.</string>
     <key>UISupportedInterfaceOrientations</key>
     <array>
         <string>UIInterfaceOrientationPortrait</string>
+        <string>UIInterfaceOrientationLandscapeLeft</string>
+        <string>UIInterfaceOrientationLandscapeRight</string>
+    </array>
+    <key>UISupportedInterfaceOrientations~ipad</key>
+    <array>
+        <string>UIInterfaceOrientationPortrait</string>
+        <string>UIInterfaceOrientationPortraitUpsideDown</string>
         <string>UIInterfaceOrientationLandscapeLeft</string>
         <string>UIInterfaceOrientationLandscapeRight</string>
     </array>

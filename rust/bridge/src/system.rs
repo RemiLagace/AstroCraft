@@ -80,6 +80,7 @@ pub fn catalogue_status(home: &Path) -> Value {
 
 /// « ~/Images » -> dossier complet.
 pub fn expand(path: &str) -> PathBuf {
+    let path = &drives::current(path);
     match path.strip_prefix('~') {
         Some(rest) => drives::home().join(rest.trim_start_matches(['/', '\\'])),
         None => PathBuf::from(path),
@@ -138,7 +139,9 @@ impl Engine {
         }
         folders.sort_by(|a, b| a.0.cmp(&b.0));
         let shortcuts = shortcuts(&drives::home(), &self.home.join("projets"), drives::drives());
-        Ok(json!({"path": here, "parent": here.parent(), "folders": folders.into_iter().map(|f| f.1).collect::<Vec<_>>(),
+        // Sous iOS, rien d'utile au-dessus : ce sont les dossiers privés de l'application
+        let parent = here.parent().filter(|_| !cfg!(target_os = "ios") || here != drives::home());
+        Ok(json!({"path": here, "parent": parent, "folders": folders.into_iter().map(|f| f.1).collect::<Vec<_>>(),
                   "fits": count, "shortcuts": shortcuts, "mount_first": cfg!(all(unix, not(any(target_vendor = "apple", target_os = "android"))))}))
     }
 }

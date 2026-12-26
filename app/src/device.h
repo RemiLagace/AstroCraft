@@ -19,6 +19,8 @@ class Device : public QObject {
     Q_PROPERTY(bool hasAlbum READ hasAlbum CONSTANT)
     /// Vrai si l'appareil a une corbeille : un ordinateur, pas un téléphone.
     Q_PROPERTY(bool hasTrash READ hasTrash CONSTANT)
+    /// Vrai si une image sort de l'application par la feuille de partage du système : iOS.
+    Q_PROPERTY(bool canShare READ canShare CONSTANT)
     /// Garde l'écran allumé : Android arrête les calculs d'une application qui n'est plus visible.
     Q_PROPERTY(bool awake READ awake WRITE setAwake NOTIFY awakeChanged)
 public:
@@ -28,12 +30,15 @@ public:
     bool behindBars() const;
     bool hasAlbum() const;
     bool hasTrash() const;
+    bool canShare() const;
     bool awake() const { return m_awake; }
     void setAwake(bool awake);
     /// Ouvre la question du système. La réponse change `canRead`.
     Q_INVOKABLE void askToRead();
     /// Copie des images dans l'album « AstroCraft », puis `albumDone`.
     Q_INVOKABLE void addToAlbum(const QStringList &images);
+    /// Ouvre la feuille de partage pour ce fichier.
+    Q_INVOKABLE bool share(const QString &path) const;
     /// Met un dossier à la corbeille. Faux si le système refuse : rien n'est alors supprimé.
     Q_INVOKABLE bool moveToTrash(const QString &folder) const;
 

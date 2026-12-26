@@ -85,6 +85,9 @@ impl Project {
         if let Value::Object(stored) = read_json(&path.join("project.json"))? {
             data.extend(stored);
         }
+        for folder in data.get_mut("folders").and_then(Value::as_array_mut).into_iter().flatten() {
+            *folder = json!(crate::drives::current(folder.as_str().unwrap_or_default()));
+        }
         Ok(Project { id: path.file_name().unwrap_or_default().to_string_lossy().into(), path, data: Mutex::new(data) })
     }
 

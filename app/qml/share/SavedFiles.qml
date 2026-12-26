@@ -67,6 +67,8 @@ ColumnLayout {
                 glyph: "download"
                 text: Tr.t("share.downloadfile", { name: row.modelData.name })
                 onClicked: {
+                    if (Device.canShare)
+                        return Device.share(row.modelData.path)
                     copy.source = Store.path("/exports/" + encodeURIComponent(row.modelData.name))
                     copy.selectedFile = Api.suggested(row.modelData.name)
                     copy.open()
@@ -75,7 +77,7 @@ ColumnLayout {
         }
     }
     LinkBtn {
-        visible: Qt.platform.os !== "android" // dossier privé, qu'aucune autre application ne peut ouvrir
+        visible: !Gallery.phone // dossier privé, qu'aucune autre application ne peut ouvrir
         text: Tr.t("share.folder") + " " + saved.folder
         Layout.fillWidth: true
         onClicked: Api.open(saved.folder)

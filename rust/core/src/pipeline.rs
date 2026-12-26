@@ -17,7 +17,7 @@ use crate::project::{read_json, write_json, Project};
 use crate::quality::{grade, Graded, Measure};
 use crate::stacking::{self, Frame, Groups};
 use crate::stats::{mad, median};
-use crate::{cv, memory, pictures, skymap, stars, Error, Job, Plane, Result};
+use crate::{cv, drives, memory, pictures, skymap, stars, Error, Job, Plane, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -41,7 +41,10 @@ pub struct Stored {
 }
 
 pub fn load(project: &Project) -> Stored {
-    std::fs::read(project.path.join("photos.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    let read = std::fs::read(project.path.join("photos.json"));
+    let mut stored: Stored = read.ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    stored.frames.iter_mut().for_each(|f| f.path = drives::current(&f.path));
+    stored
 }
 
 pub fn save(project: &Project, stored: &Stored) -> Result<()> {

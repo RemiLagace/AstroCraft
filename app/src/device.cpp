@@ -76,12 +76,20 @@ void keepScreenOn(bool on)
 }
 }
 #else
+#ifdef Q_OS_IOS
+void iosKeepScreenOn(bool on); // device_ios.mm
+bool iosShare(const QString &path);
+#endif
 namespace {
 bool allowed() { return true; }
 void ask() { }
 bool albums() { return false; }
 bool addToAlbum(const QString &) { return false; }
+#ifdef Q_OS_IOS
+void keepScreenOn(bool on) { iosKeepScreenOn(on); }
+#else
 void keepScreenOn(bool) { }
+#endif
 bool recent() { return true; }
 }
 #endif
@@ -138,6 +146,24 @@ bool Device::hasTrash() const
     return false;
 #else
     return true;
+#endif
+}
+
+bool Device::canShare() const
+{
+#ifdef Q_OS_IOS
+    return true;
+#else
+    return false;
+#endif
+}
+
+bool Device::share([[maybe_unused]] const QString &path) const
+{
+#ifdef Q_OS_IOS
+    return iosShare(path);
+#else
+    return false;
 #endif
 }
 

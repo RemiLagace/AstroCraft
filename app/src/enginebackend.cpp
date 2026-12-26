@@ -65,6 +65,10 @@ EngineBackend::EngineBackend(QObject *parent) : Backend(parent)
     m_pictures.setMaxThreadCount(qBound(2, QThread::idealThreadCount() / 2, 6));
     const QString home = homeFolder();
     QDir().mkpath(home);
+#ifdef Q_OS_IOS
+    // « Fichiers » ne montre le dossier d'une application que s'il contient quelque chose
+    QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + QStringLiteral("/FITS"));
+#endif
     ac_start(home.toUtf8().constData(), localeFolder().toUtf8().constData());
 }
 

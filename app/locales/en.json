@@ -89,6 +89,7 @@
   "browse.downloads": "Downloads",
   "browse.captures": "AstroCraft projects",
   "browse.mount": "Drive not showing? Open it in your file manager first.",
+  "browse.ios": "To add photos: in the Files app, open “On My iPhone” or “On My iPad”, then AstroCraft, and drop your FITS files there.",
   "browse.access": "To find your photos, AstroCraft needs to read the files on this device. It never changes your photos.",
   "browse.access.allow": "Allow reading",
   "archive.title": "Public archives",

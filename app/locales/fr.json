@@ -89,6 +89,7 @@
   "browse.downloads": "Téléchargements",
   "browse.captures": "Projets AstroCraft",
   "browse.mount": "Votre clé n’apparaît pas? Ouvrez-la d’abord dans votre gestionnaire de fichiers.",
+  "browse.ios": "Pour ajouter des photos : dans l’app Fichiers, ouvrez « Sur mon iPhone » ou « Sur mon iPad », puis AstroCraft, et déposez-y vos fichiers FITS.",
   "browse.access": "Pour trouver vos photos, AstroCraft a besoin de lire les fichiers de cet appareil. Il ne modifie jamais vos photos.",
   "browse.access.allow": "Autoriser la lecture",
   "archive.title": "Archives publiques",

@@ -55,6 +55,12 @@ qt_add_qml_module(astrocraftui
         src/texts.cpp src/texts.h
         src/truewheel.cpp src/truewheel.h
 )
+if(IOS)
+    enable_language(OBJCXX)
+    target_sources(astrocraftui PRIVATE src/device_ios.mm)
+    set_source_files_properties(src/device_ios.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+    target_link_libraries(astrocraftui PRIVATE "-framework UIKit")
+endif()
 target_include_directories(astrocraftui PUBLIC src)
 target_link_libraries(astrocraftui PUBLIC Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
 astrocraft_warnings(astrocraftui)
@@ -110,8 +116,18 @@ set_target_properties(astrocraft PROPERTIES
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
 )
 if(IOS)
+    # Pour l'essayer avec un compte Apple gratuit, donner un autre nom : celui-ci ne sert qu'une fois dans le monde
+    set(ASTROCRAFT_IOS_ID org.astrocraft.app CACHE STRING "Nom unique de l'application iOS")
+    set(resources ios/Assets.xcassets ios/en.lproj/InfoPlist.strings ios/fr.lproj/InfoPlist.strings)
+    target_sources(astrocraft PRIVATE ${resources})
+    set_source_files_properties(ios/Assets.xcassets PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set_source_files_properties(ios/en.lproj/InfoPlist.strings PROPERTIES MACOSX_PACKAGE_LOCATION Resources/en.lproj)
+    set_source_files_properties(ios/fr.lproj/InfoPlist.strings PROPERTIES MACOSX_PACKAGE_LOCATION Resources/fr.lproj)
     set_target_properties(astrocraft PROPERTIES
-        MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist.in)
+        MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist.in
+        MACOSX_BUNDLE_GUI_IDENTIFIER ${ASTROCRAFT_IOS_ID}
+        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER ${ASTROCRAFT_IOS_ID}
+        XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME AppIcon)
 endif()
 
 if(NOT ANDROID) # un APK se construit avec la cible `apk`
@@ -126,6 +142,17 @@ endif()
 endif() # ASTROCRAFT_ENGINE
 
 # ---------------------------------------------------------------- tests
+
+# Les captures dans le simulateur d'iOS, avec le vrai moteur : voir app/README.md
+option(ASTROCRAFT_IOS_SHOTS "Fabriquer aussi l'outil de captures pour le simulateur" OFF)
+if(IOS AND ASTROCRAFT_IOS_SHOTS)
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    qt_add_executable(shots MACOSX_BUNDLE tests/shots/main.cpp)
+    target_link_libraries(shots PRIVATE enginebackend astrocraftuiplugin Qt6::Test)
+    set_target_properties(shots PROPERTIES MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist.in
+        MACOSX_BUNDLE_BUNDLE_NAME AstroCraft-captures MACOSX_BUNDLE_GUI_IDENTIFIER org.astrocraft.captures
+        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER org.astrocraft.captures)
+endif()
 
 include(CTest)
 if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
