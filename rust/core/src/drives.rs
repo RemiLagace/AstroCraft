@@ -1,7 +1,9 @@
 //! Clés USB, disques externes et autres disques, pour les proposer sans chercher leur dossier.
 
 use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
+#[cfg(any(test, not(any(target_os = "macos", target_os = "android"))))]
+use std::path::Path;
+use std::path::PathBuf;
 
 /// Dossier personnel ; sur Android, la mémoire partagée du téléphone.
 pub fn home() -> PathBuf {
