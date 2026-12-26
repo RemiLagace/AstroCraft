@@ -51,6 +51,21 @@ Adding `-DASTROCRAFT_ENGINE_FAKE=ON`: the app with the fake engine, to try a new
 Android: the same `qt-cmake`, the one from the `android_…` kit, with `-DQT_HOST_PATH=…/gcc_64`, `JAVA_HOME`,
 `ANDROID_SDK_ROOT` and `ANDROID_NDK_ROOT`, then the `apk` target. Gradle is downloaded the first time.
 
+iOS (18 or later), on a Mac with Xcode: Qt for iOS, `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`, then
+
+```
+qt-cmake -S app -B build-ios -G Xcode -DQT_HOST_PATH=$(brew --prefix) -DQT_HOST_PATH_CMAKE_DIR=$(brew --prefix)/lib/cmake \
+    -DASTROCRAFT_ENGINE=ON -DBUILD_TESTING=OFF -DASTROCRAFT_IOS_ID=your.own.name
+xcodebuild -project build-ios/AstroCraft.xcodeproj -scheme astrocraft -configuration Release -destination id=DEVICE \
+    -allowProvisioningUpdates -allowProvisioningDeviceRegistration DEVELOPMENT_TEAM=TEAM CODE_SIGN_STYLE=Automatic
+xcrun devicectl device install app --device DEVICE build-ios/Release-iphoneos/astrocraft.app
+```
+
+`qt-cmake` is the one from the kit for devices or from the one for the simulator: since Qt 6.12 they are separate downloads. For the simulator, add
+`-DCMAKE_OSX_SYSROOT=iphonesimulator`; `-DASTROCRAFT_IOS_SHOTS=ON` also builds the screenshot tool, with the real engine. With a free Apple
+account, choose your own `ASTROCRAFT_IOS_ID`, trust your account on the device (Settings, General, VPN & Device Management), and install again every 7 days.
+Photos go in the app's folder, seen in the Files app. iOS moves that folder at each update: `drives::current` repairs the paths kept by the projects.
+
 ## Screenshots
 
 ```

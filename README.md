@@ -107,7 +107,7 @@ kept, in the `AstroCraft` folder of your home folder.
 | App, Android | One real phone only, a Galaxy S9 (Android 10, 4 GB): 90 photos of 61 MP, from the folder to the Gallery, including 16 minutes of stacking. Never with a real telescope |
 | App, Windows | Opened on one computer only (Windows 11, virtual machine), where the calculation and screen tests pass. Not yet tried with real photos or a telescope |
 | App, macOS | One Mac only (Apple silicon, macOS 27), with Homebrew's Qt: 159 photos of 4 MP from a mono camera (NGC 6946), from the photo folder to the export. No telescope, no Intel Mac, no other Mac |
-| App, iOS | Never built |
+| App, iOS | One iPad Pro (2nd generation, iPadOS 27) and one iPhone 15 Pro Max (iOS 27), with real photos from a mono camera: 23 photos on both, and 90 photos of 61 MP on the iPhone, from the folder to the export. Same images as on a Mac, down to the pixel. Built and installed from a Mac only, never through the App Store. Never with a real telescope |
 
 The first time you use a real telescope, stay beside it and keep the stop button within reach.
 **Never point a telescope at the Sun without a solar filter.**
