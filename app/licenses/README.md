@@ -1,6 +1,6 @@
-# Licences montrées dans l'application
+# Licences shown in the app
 
-Réglages, « Lire les licences ». Fabriqué par `packaging/notices.py` : ne pas modifier à la main.
+Settings, “Licences and source code”. Built by `packaging/notices.py`: do not edit by hand.
 
-- `list.json` : chaque logiciel contenu dans l'application native, avec les noms de ses textes.
-- `texts/` : ces textes. `LICENSE` et `LGPL_LICENSE.txt` viennent de la racine et de `native/sep`, sans copie.
+- `list.json`: every piece of software contained in the native app, with the names of its texts.
+- `texts/`: those texts. `LICENSE` and `LGPL_LICENSE.txt` come from the root and from `native/sep`, without a copy.

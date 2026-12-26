@@ -1,9 +1,9 @@
-# Boucles de calcul
+# Calculation loops
 
-Lecture et analyse des photos, alignement et rejet, netteté, retrait des étoiles, en Rust. Le moteur (`rust/`) s'en sert.
+Reading and analysing photos, alignment and rejection, sharpening, star removal, in Rust. The engine (`rust/`) uses them.
 
-La détection des étoiles est celle de SEP, en C (dossier `sep/`) : il faut un compilateur C.
+Star detection is the one from SEP, in C (`sep/` folder): a C compiler is needed.
 
 ```
-cd native && cargo test --release     # empreintes des images : les mêmes sur chaque système
+cd native && cargo test --release     # image fingerprints: the same on every system
 ```

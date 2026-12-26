@@ -1,132 +1,136 @@
 # AstroCraft
 
-Astrophotographie de A à Z (capturer, trier, empiler, embellir, partager), libre et pensée pour un
-débutant complet. Application native, en Qt et Rust (`app/`, `rust/`, `native/`).
+Astrophotography from A to Z (capture, sort, stack, enhance, share), free and designed for a
+complete beginner. Native app, in Qt and Rust (`app/`, `rust/`, `native/`).
 
-Python ne sert plus qu'aux tests et à quelques outils. La première version de l'application, en Python (serveur et page web), a été
-retirée ; son dernier état est dans git, au commit `3dda644` (dossier `astrocraft/`).
+Python is now used only for the tests and a few tools. The first version of the app, in Python (server and web page), has been
+removed; its last state is in git, at commit `3dda644` (`astrocraft/` folder).
 
-À lire avant de modifier le code : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (rôle de chaque fichier,
-comment ajouter une langue, une palette, une étape, un télescope) et [docs/API.md](docs/API.md) (contrat
-entre moteur et interface).
+Read before changing the code: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (role of each file,
+how to add a language, a palette, a step, a telescope) and [docs/API.md](docs/API.md) (contract
+between engine and interface).
 
-## Commandes
+## Commands
 
 ```
-uv run pytest                              # le moteur vu de l'extérieur (compile au besoin) : une minute
+uv run pytest                              # the engine seen from outside (compiles if needed): one minute
 uv run pytest tests/test_rust_look.py -k melange
-uv run ruff check .                        # lignes de 100 caractères au plus
-uv run --no-project packaging/check.py      # style, tests (Python, Rust, Qt) et application native, avec un rapport
-sh packaging/linux/build-qt.sh             # AppImage de l'application native dans dist/ (podman, Qt)
-powershell -ExecutionPolicy Bypass -File packaging\windows\build-qt.ps1   # zip de l'application native dans dist/ (Qt)
-sh packaging/macos/build-qt.sh             # .dmg de l'application native dans dist/ (Qt de Homebrew) : trois minutes, une ensuite
-sh packaging/android/build.sh              # APK arm64 dans dist/ ; x86_64 en argument pour l'émulateur
-cd rust && cargo test                      # moteur Rust ; -p astrocraft-core, -rig, -archives, -develop
-cd native && cargo test --release          # à part de rust/ : empreintes des images
-ENREGISTRER=1 uv run pytest tests/test_rust_references.py   # après un calcul changé exprès, sa version augmentée
+uv run ruff check .                        # lines of 100 characters at most
+uv run --no-project packaging/check.py      # style, tests (Python, Rust, Qt) and native app, with a report
+sh packaging/linux/build-qt.sh             # AppImage of the native app in dist/ (podman, Qt)
+powershell -ExecutionPolicy Bypass -File packaging\windows\build-qt.ps1   # zip of the native app in dist/ (Qt)
+sh packaging/macos/build-qt.sh             # .dmg of the native app in dist/ (Qt from Homebrew): three minutes, then one
+sh packaging/android/build.sh              # arm64 APK in dist/; x86_64 as an argument for the emulator
+cd rust && cargo test                      # Rust engine; -p astrocraft-core, -rig, -archives, -develop
+cd native && cargo test --release          # separate from rust/: image fingerprints
+ENREGISTRER=1 uv run pytest tests/test_rust_references.py   # after a calculation changed on purpose, its version increased
 ```
 
-Les projets sont dans `~/AstroCraft`, ou dans `$ASTROCRAFT_HOME`. Pour développer, toujours travailler
-à part, jamais dans les projets de l'utilisateur : `ASTROCRAFT_HOME=$PWD/.devdata build/astrocraft`.
+Projects are in `~/AstroCraft`, or in `$ASTROCRAFT_HOME`. To develop, always work
+apart, never in the user's projects: `ASTROCRAFT_HOME=$PWD/.devdata build/astrocraft`.
 
-## Interface et moteur
+## Interface and engine
 
-`app/` (Qt Quick) et `rust/` : voir [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) et [app/README.md](app/README.md).
-**Le téléphone doit pouvoir tout faire seul**, sans ordinateur ni Internet.
-`tests/references.json` garde les résultats exacts du moteur : s'ils changent sans raison, c'est un défaut. Ne les enregistrer de
-nouveau qu'après un changement voulu. Outils (Qt, SDK Android, Rust, émulateur `s9`) : `~/.local/share/astrocraft-dev`.
+`app/` (Qt Quick) and `rust/`: see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [app/README.md](app/README.md).
+**The phone must be able to do everything alone**, without a computer or the Internet.
+`tests/references.json` keeps the exact results of the engine: if they change for no reason, it is a defect. Only record them
+again after an intended change. Tools (Qt, Android SDK, Rust, `s9` emulator): `~/.local/share/astrocraft-dev`.
 
-- Une fonction JavaScript (`QJSValue`) ne quitte jamais le fil de l'interface : passer par `Courier` (`app/src/courier.h`).
-- Sous Wayland, Qt prend une Logitech G502 X pour un pavé tactile, qui envoie chaque cran en sept morceaux (relevé sur la vraie
-  souris). `app/src/truewheel.h` corrige l'origine, `Wheel.qml` additionne les morceaux : ne pas se fier au type d'appareil.
-- `memory::share` donne à chaque fil sa part des cœurs. Des calculs parallèles imbriqués sans elle sont deux fois plus lents.
-- Émulateur : `-gpu off -feature -Vulkan`, sinon il plante au démarrage. Il montre la mémoire utilisée, jamais la vitesse.
-- `/tmp` est petit : effacer ses piles d'essai et ses dossiers de compilation.
+- A JavaScript function (`QJSValue`) never leaves the interface thread: go through `Courier` (`app/src/courier.h`).
+- On Wayland, Qt takes a Logitech G502 X for a touchpad, which sends each notch in seven pieces (recorded on the real
+  mouse). `app/src/truewheel.h` corrects the origin, `Wheel.qml` adds up the pieces: do not trust the device type.
+- `memory::share` gives each thread its share of the cores. Nested parallel calculations without it are twice as slow.
+- Emulator: `-gpu off -feature -Vulkan`, otherwise it crashes at startup. It shows the memory used, never the speed.
+- `/tmp` is small: delete your test stacks and build folders.
 
-## Choix du projet
+## Project choices
 
-- **Indépendant** : aucun appel à Siril, PixInsight, AstroWizard ou autre logiciel d'astronomie.
-  Algorithmes classiques, sans modèle d'IA à télécharger.
-- **Simple d'abord** : peu de réglages, de bonnes valeurs par défaut, des mots courants. Chaque réglage a
-  une phrase d'aide.
-- **Même image partout** : mêmes photos et mêmes réglages donnent la même image exportée, quel que soit le système. Aucun calcul
-  ne dépend donc de la mémoire libre, des cœurs, du processeur (AVX, NEON), d'un tirage du système (`rand_r`) ou
-  de ses fonctions mathématiques (`hypot`, `exp`, `sin`, `powi`... : prendre celles de `native/src/math.rs`, `tests/test_exact.py` y veille).
-  Les empreintes de `native/tests/` doivent être les mêmes sur chaque système. Seule exception : le réglage « Vitesse d'abord »
-  (`fast`), éteint au départ, qui prévient l'utilisateur et marque la recette.
-- **Rien n'est refait pour rien** : changer un réglage ne recalcule que ce qui en dépend.
-- **L'utilisateur garde la main** : une correction automatique (pixels, traces, nuages) se montre sur la
-  photo et peut être refusée.
-- Licence AGPL-3.0 ou ultérieure : n'ajouter que des dépendances et du code compatibles (pas de GPL-2.0 seule). Une dépendance
-  Rust ou une version de Qt changée : relancer `python packaging/notices.py`, qui refait l'écran des licences.
+- **Independent**: no call to Siril, PixInsight, AstroWizard or other astronomy software.
+  Classic algorithms, with no AI model to download.
+- **Simple first**: few settings, good default values, everyday words. Each setting has
+  a help sentence.
+- **Same image everywhere**: the same photos and the same settings give the same exported image, whatever the system. So no
+  calculation depends on free memory, cores, the processor (AVX, NEON), a random draw from the system (`rand_r`) or
+  its mathematical functions (`hypot`, `exp`, `sin`, `powi`...: use those in `native/src/math.rs`, `tests/test_exact.py` watches over it).
+  The fingerprints in `native/tests/` must be the same on every system. Only exception: the “Speed first” setting
+  (`fast`), off at first, which warns the user and marks the recipe.
+- **Nothing is redone for nothing**: changing a setting only recalculates what depends on it.
+- **The user stays in control**: an automatic correction (pixels, trails, clouds) is shown on the
+  photo and can be refused.
+- **Little tested, so hidden at first**: the telescope choices on the home screen only appear with the “Experimental options”
+  setting (`experimental`), off at first.
+- AGPL-3.0 licence or later: only add compatible dependencies and code (no GPL-2.0-only). When a Rust
+  dependency or the Qt version changes: run `python packaging/notices.py` again, which rebuilds the licences screen.
 
-## Règles
+## Rules
 
-- Commentaires, docstrings et noms de tests en français ; noms de variables et de fonctions en anglais.
-- Aucun texte visible dans le code : il va dans `app/locales/fr.json` **et** `en.json`. Le moteur
-  n'envoie que des codes (`Error::with("code", json!({...}))`).
-- Un calcul change ? Augmenter sa version, sinon d'anciens résultats restent dans le cache :
-  `VERSION` et `ANALYSIS` (`stacking.rs`), `OPTICS_VERSION` et `STARLESS_VERSION` (`pipeline.rs`), `VERSION` (`skymap.rs` :
-  repérage et retrait d'après le catalogue).
-  `VERSION` de `rust/develop/src/lib.rs` signale dans la recette que le rendu a changé, et invalide les images
-  réduites gardées sur le disque (`reduit-*.fit`).
-- Les photos originales ne sont jamais modifiées. Une recette ne contient ni dossier ni position GPS.
-- Une route ou un champ changé se reporte dans `docs/API.md` ; une nouveauté visible, dans `README.md`.
-- Les documents pour le public (`README.md`, `CONTRIBUTING.md`, `app/README.md`, `docs/`) sont en anglais, sans copie en français :
-  deux versions finiraient par se contredire.
+- Comments, docstrings and test names in French; variable and function names in English.
+- No visible text in the code: it goes in `app/locales/fr.json` **and** `en.json`. The engine
+  only sends codes (`Error::with("code", json!({...}))`).
+- Does a calculation change? Increase its version, otherwise old results stay in the cache:
+  `VERSION` and `ANALYSIS` (`stacking.rs`), `OPTICS_VERSION` and `STARLESS_VERSION` (`pipeline.rs`), `VERSION` (`skymap.rs`:
+  plate solving and star removal with the catalogue).
+  `VERSION` in `rust/develop/src/lib.rs` tells the recipe that the rendering has changed, and invalidates the reduced
+  images kept on disk (`reduit-*.fit`).
+- The original photos are never modified. A project folder may hold the only copy of some photos (`captures`, telescope, archives): deleting a project
+  says so first, uses the trash wherever there is one, and never falls back to erasing. A recipe contains no folder and no GPS position.
+- A changed route or field is carried over to `docs/API.md`; a visible new feature, to `README.md`.
+- All `.md` files are in English, with no French copy: two versions would end up contradicting each other.
 
-## Pièges déjà rencontrés
+## Pitfalls already met
 
-- **Aperçu et export doivent avoir les mêmes couleurs.** L'aperçu, réduit, n'a presque pas de bruit ; la
-  pleine taille en a beaucoup. Couper les valeurs négatives ou prendre un maximum avant la réduction du
-  bruit teinte le ciel à l'export. Toujours comparer les deux sur de vraies photos.
-- **Réduire, puis éclaircir, blanchit les petites étoiles.** L'aperçu doit éclaircir d'abord, comme l'export :
-  voir `packets` dans `stages.rs`. Le défaut ne se voit bien que sur une grande image très étoilée.
-- **Même hasard dans tous les filtres = points colorés.** Le grain ajouté sous les étoiles retirées doit
-  différer d'un filtre à l'autre. Il vient du nom du filtre, jamais des pixels : un simple arrondi (mémoire, processeur)
-  changerait tout le grain, donc l'image.
-- **Une pile dépend aussi des photos des autres filtres** : les pixels morts se cherchent dans toutes. Voir `Dead` dans `pipeline`,
-  qui n'en garde que le condensé dans la signature. Tout ce qui change une pile doit s'y trouver.
-- **Sens des lignes FITS.** Sans `ROWORDER`, certains appareils et services ne suivent pas la convention, et
-  l'image sort en miroir. Vérifier avec un relevé du ciel avant d'ajouter un cas à `bottom_up` (`fits.rs`).
-- **Retrait des étoiles** : le vérifier sur l'image entière, près d'une étoile saturée et dans un amas
-  serré ; un petit extrait cache des défauts.
-- **Absent du catalogue ne veut pas dire « pas une étoile »** : il manque à G18 quelques étoiles vives. Voir `unlisted` dans `stars.rs`.
-  Comparer M42 (nébuleuse), Sh2-124 (Voie lactée, coins) et NGC 5078 (petites galaxies à garder).
-- **Seestar et « halt »** : reçu par un moteur de mise au point immobile, cet ordre l'envoie en butée. Ne l'envoyer
-  que si `ismoving`. Sa caméra démarre aussi à gain 0 (`GAINS` dans `alpaca.rs`).
-- **Le partage du Seestar est en lecture seule pour nous.** `smb.rs` n'ouvre jamais un fichier pour écrire : le faux partage
-  des tests (`tests/fakesmb.py`) le vérifie.
-- **Un ordre d'arrêt peut se perdre** (Wi-Fi faible). `RigManager::insist` interroge la monture et répète l'ordre. Ne jamais
-  confirmer un arrêt d'après `status()` : le pilote Alpaca y note « suivi coupé » sans attendre la réponse.
-- **« Mon mélange »** (`CUSTOM`) part du rendu exact de la palette `base` et n'y ajoute que des écarts. Une
-  nouvelle palette doit avoir ses parts dans `palette_mix`.
+- **Preview and export must have the same colours.** The preview, reduced, has almost no noise; the
+  full size has a lot. Clipping negative values or taking a maximum before noise
+  reduction tints the sky in the export. Always compare the two on real photos.
+- **Reducing, then brightening, whitens small stars.** The preview must brighten first, like the export:
+  see `packets` in `stages.rs`. The defect only shows clearly on a large image full of stars.
+- **Same randomness in all filters = coloured dots.** The grain added under removed stars must
+  differ from one filter to another. It comes from the name of the filter, never from the pixels: a mere rounding (memory, processor)
+  would change all the grain, and so the image.
+- **A stack also depends on the photos of the other filters**: dead pixels are searched for in all of them. See `Dead` in `pipeline`,
+  which only keeps their digest in the signature. Everything that changes a stack must be in it.
+- **FITS row order.** Without `ROWORDER`, some devices and services do not follow the convention, and
+  the image comes out mirrored. Check against a sky survey before adding a case to `bottom_up` (`fits.rs`).
+- **Star removal**: check it on the whole image, near a saturated star and in a tight
+  cluster; a small crop hides defects.
+- **Missing from the catalogue does not mean “not a star”**: G18 lacks a few bright stars. See `unlisted` in `stars.rs`.
+  Compare M42 (nebula), Sh2-124 (Milky Way, corners) and NGC 5078 (small galaxies to keep).
+- **Seestar and “halt”**: received by a focus motor that is not moving, this command sends it to its end stop. Only send it
+  if `ismoving`. Its camera also starts at gain 0 (`GAINS` in `alpaca.rs`).
+- **The Seestar share is read-only for us.** `smb.rs` never opens a file for writing: the fake share
+  in the tests (`tests/fakesmb.py`) checks it.
+- **A stop command can get lost** (weak Wi-Fi). `RigManager::insist` queries the mount and repeats the command. Never
+  confirm a stop from `status()`: the Alpaca driver notes “tracking off” there without waiting for the reply.
+- **“My mix”** (`CUSTOM`) starts from the exact rendering of the `base` palette and only adds differences to it. A
+  new palette must have its shares in `palette_mix`.
+- **Compiled screens go stale together.** Qt does not tell CMake that a screen depends on the others: `app/CMakeLists.txt`
+  adds it. Without it, after a partial change, Qt silently rereads the screens at launch.
 
-## Trois systèmes
+## Three systems
 
-Une session par ordinateur (Linux, Windows, macOS), sans GitHub Actions.
+One session per computer (Linux, Windows, macOS), without GitHub Actions.
 
-- La branche commune est `main` (`BASE` dans `packaging/check.py`).
-  Personne n'y pousse directement : une branche courte par sujet.
-- Le code commun (calcul, interface) se fait sous Linux, sauf demande de l'utilisateur ou défaut qui se voit
-  sur un autre système. Prévenir les autres avant de toucher à `packaging/check.py`.
-- Avant une fusion : intégrer `main` dans la branche, pousser, puis lancer `packaging/check.py` sur
-  chaque système, dans une copie à part (il remplace l'application de `dist/`). On fusionne quand les trois
-  rapports donnent « RÉUSSI » pour le même commit, et que l'utilisateur est d'accord.
-- Fusionner exactement ce commit (`git merge --ff-only`). Si `main` a avancé, recommencer.
-- Documentation seule (`docs/`, `README*`, `CLAUDE.md`) : l'accord de l'utilisateur suffit.
-- Le script ne fabrique pas l'APK. Il teste les écrans avec un moteur factice, mais ne voit ni leur apparence, ni un vrai
-  double-clic, ni de vraies photos : cela reste à essayer.
+- The common branch is `main` (`BASE` in `packaging/check.py`).
+  Nobody pushes to it directly: one short branch per topic.
+- Common code (calculation, interface) is done on Linux, unless the user asks otherwise or a defect shows
+  on another system. Warn the others before touching `packaging/check.py`.
+- Before a merge: bring `main` into the branch, push, then run `packaging/check.py` on
+  each system, in a separate copy (it replaces the app in `dist/`). We merge when the three
+  reports give “RÉUSSI” for the same commit, and the user agrees.
+- Merge exactly that commit (`git merge --ff-only`). If `main` has moved on, start again.
+- Documentation only (`docs/`, `README*`, `CLAUDE.md`): the user's agreement is enough.
+- The script does not build the APK. It tests the screens with a fake engine, but sees neither their appearance, nor a real
+  double-click, nor real photos: that remains to be tried.
 
-## Vérifier
+## Checking
 
-- Un correctif vient avec un test qui échoue sur l'ancien code.
-- Les tests fabriquent leurs photos (`tests/synth.py`). Ils ne remplacent pas un essai sur de vrais FITS.
-- Un changement d'interface se regarde dans l'application (captures : `tests/shots`, voir [app/README.md](app/README.md)), en français et
-  en anglais, en grand et en format téléphone, sans avertissement.
-- Windows : tests et exécutable essayés sur une seule machine virtuelle, avec de vraies photos mono.
-- macOS : tests et app essayés sur un seul Mac Apple Silicon, avec de vraies photos mono.
-- Android : deux vrais téléphones (Galaxy S9, Android 10 ; Galaxy S10+, Android 12), de vraies photos mono jusqu'à la Galerie.
-  Jamais avec un vrai télescope.
-- Télescope : un seul vrai (Seestar S50 Pro, Alpaca) pour le branchement, les photos d'essai, les filtres, la
-  mise au point et la copie de ses photos (du Soleil seulement). Jamais essayé : pointage, suivi, séance sous le ciel, INDI réel. Ne pas laisser croire le contraire.
+- A fix comes with a test that fails on the old code.
+- The tests make their own photos (`tests/synth.py`). They do not replace a try on real FITS files.
+- An interface change is looked at in the app (screenshots: `tests/shots`, see [app/README.md](app/README.md)), in French and
+  in English, large and in phone format, without any warning.
+- Windows: tests and executable tried on a single virtual machine, with real mono photos.
+- macOS: tests and app tried on a single Apple silicon Mac, with real mono photos.
+- Android: two real phones (Galaxy S9, Android 10; Galaxy S10+, Android 12), real mono photos up to the Gallery.
+  Never with a real telescope.
+- Telescope: a single real one (Seestar S50 Pro, Alpaca) for connecting, test photos, filters,
+  focusing and copying its photos (of the Sun only). Never tried: pointing, tracking, a session under the sky, real INDI. Do not suggest otherwise.

@@ -1,13 +1,13 @@
-# SEP 1.4.1 (extrait)
+# SEP 1.4.1 (extract)
 
-Détection des sources, tirée de [SEP](https://github.com/sep-developers/sep), lui-même
-tiré de SExtractor (Emmanuel Bertin). Licence LGPL 3 ou ultérieure, voir `LGPL_LICENSE.txt`, suivi de la GPL 3 sur laquelle elle s'appuie.
+Source detection, taken from [SEP](https://github.com/sep-developers/sep), itself
+taken from SExtractor (Emmanuel Bertin). LGPL 3 licence or later, see `LGPL_LICENSE.txt`, followed by the GPL 3 it builds on.
 
-Quatre modifications (décembre 2026). Dans `extract.c`, `clean` saute par groupes les objets trop éloignés pour se gêner : même
-résultat, bien plus vite dans la Voie lactée. Toujours là, `addobjroomy` agrandit la liste finale en doublant sa place, et non
-d'un objet à la fois : sous Android 12, chaque ajout recopiait toute la liste. Dans `sepcore.h`, un seul
-`rand_r`, celui de Linux : chaque système a le sien, et la même photo ne donnait pas les mêmes étoiles partout.
-Pour la même raison, `atan2`, `expf`, `log` et `pow` y sont remplacées par celles de `src/math.rs`.
+Four changes (December 2026). In `extract.c`, `clean` skips, group by group, the objects too far apart to affect each other: same
+result, much faster in the Milky Way. Also there, `addobjroomy` grows the final list by doubling its room, instead of
+one object at a time: on Android 12, each addition copied the whole list again. In `sepcore.h`, a single
+`rand_r`, the one from Linux: each system has its own, and the same photo did not give the same stars everywhere.
+For the same reason, `atan2`, `expf`, `log` and `pow` are replaced there by the ones in `src/math.rs`.
 
-Le paquet Python `sep` bloque Python pendant ses calculs : les bandes s'attendaient l'une l'autre. Appelé
-d'ici, le même code travaille sur plusieurs cœurs.
+The Python package `sep` blocks Python during its calculations: the strips waited for one another. Called
+from here, the same code works on several cores.
