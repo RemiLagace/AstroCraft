@@ -1,9 +1,11 @@
 """Le moteur Rust donne toujours les mêmes résultats, sur chaque système.
 
 `references.json` les garde pour des projets témoins (`witness.py`). Ils ont été enregistrés quand
-`test_rust.py`, `test_rust_develop.py` et `test_rust_rig.py` trouvaient le moteur d'accord avec
-la version Python. Une image y est réduite à l'empreinte de ses pixels ; sa taille et la moyenne
-de ses couleurs disent, si elle change, de combien.
+le moteur s'accordait, sur ces mêmes cas, avec la première version d'AstroCraft, en Python (commit
+3dda644 : `test_rust.py`, `test_rust_develop.py`, `test_rust_rig.py`).
+
+Une image y est réduite à l'empreinte de ses pixels ; sa taille et la moyenne de ses couleurs
+disent, si elle change, de combien.
 
 Un résultat change exprès ? Augmenter la version du calcul (voir CLAUDE.md), puis enregistrer :
 
