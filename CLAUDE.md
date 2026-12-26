@@ -91,6 +91,8 @@ Les calculs de Python restent la référence : un calcul ou une route changés d
 - **Même hasard dans tous les filtres = points colorés.** Le grain ajouté sous les étoiles retirées doit
   différer d'un filtre à l'autre. Il vient du nom du filtre, jamais des pixels : un simple arrondi (mémoire, processeur)
   changerait tout le grain, donc l'image.
+- **Une pile dépend aussi des photos des autres filtres** : les pixels morts se cherchent dans toutes. Voir `Dead` dans `pipeline`,
+  qui n'en garde que le condensé dans la signature. Tout ce qui change une pile doit s'y trouver.
 - **Sens des lignes FITS.** Sans `ROWORDER`, certains appareils et services ne suivent pas la convention, et
   l'image sort en miroir. Vérifier avec un relevé du ciel avant d'ajouter un cas à `fitsio.bottom_up`.
 - **Retrait des étoiles** : le vérifier sur l'image entière, près d'une étoile saturée et dans un amas

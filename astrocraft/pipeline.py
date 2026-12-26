@@ -53,6 +53,41 @@ def graded(project: Project, stored: dict | None = None) -> list[dict]:
     return quality.grade(lights, stored["measures"], data["picky"], data["overrides"]) + others
 
 
+class Dead:
+    """Pixels morts d'une taille d'image.
+
+    Ils se cherchent dans les photos de tous les filtres : ajouter un filtre peut donc changer les
+    piles des autres. Leur condensé est gardé dans le cache, pour ne refaire ces piles que s'ils
+    ont changé.
+    """
+
+    def __init__(self, cache: Path, frames: list[dict], shape: tuple[int, int]):
+        self.photos = [f for f in frames
+                       if f["kind"] == "light" and (f["width"], f["height"]) == shape]
+        self.sample = [f["id"] for f in stacking.stuck_sample(self.photos)]
+        self.key = signature("stuck", stacking.ANALYSIS, self.sample)
+        self.note = cache / f"morts-{self.key}.json"
+
+    @property
+    def mark(self):
+        """Ce que la signature d'une pile en retient."""
+        if not self.sample:
+            return []
+        try:
+            return json.loads(self.note.read_text(encoding="utf-8"))["pixels"]
+        except (OSError, ValueError, KeyError):
+            return ["?", self.key]  # pas encore cherchés : aucune pile du cache ne correspond
+
+    def search(self) -> np.ndarray | None:
+        """Les cherche, sauf si c'est déjà fait."""
+        if self.mark != ["?", self.key]:
+            return None
+        found = stacking.find_stuck(self.photos)
+        write_json(self.note, {"count": len(found), "pixels":
+                               signature(found.tobytes().hex()) if len(found) else []})
+        return found
+
+
 class Plan:
     """Ce qu'il faut pour chaque filtre, et ce qui est déjà dans le cache."""
 
@@ -92,8 +127,9 @@ class Plan:
                        if choice["mask"] else []}
             veils = {**cloudy, "keep": [k for k in cloudy["keep"] if k in keys]
                      if cloudy["mask"] else []}
+            dead = Dead(self.cache, frames, (group[0]["width"], group[0]["height"])).mark
             stack = signature("stack", stacking.VERSION, name, sorted(f["id"] for f in group),
-                              cal_key, project.data["rejection"], reference["id"],
+                              dead, cal_key, project.data["rejection"], reference["id"],
                               *([fixes] if fixes != stacking.FIXES else []),
                               *(["trails", streaks] if streaks != stacking.TRAILS else []),
                               *(["clouds", veils] if veils != stacking.CLOUDS else []))
@@ -188,6 +224,9 @@ def build(project: Project, job: Job) -> dict:
     started = time.monotonic()
     frames = graded(project)
     plan = Plan(project, frames)
+    stuck = search_dead(plan, job)
+    if stuck:
+        plan = Plan(project, frames)  # le nom des piles en dépend
     before = plan.status()
     project.update(reference=plan.reference["id"])
     check_disk(plan)
@@ -197,7 +236,7 @@ def build(project: Project, job: Job) -> dict:
              if not (n["optics"].is_file() and n["starless"].is_file())]
     split = 0.75 if missing else 0.0  # part de la barre de progression pour l'empilement
     if missing:
-        build_stacks(plan, missing, job, lambda p, *a, **k: job.report(p * split, *a, **k))
+        build_stacks(plan, missing, stuck, job, lambda p, *a, **k: job.report(p * split, *a, **k))
     if heavy:
         build_star_steps(plan, heavy, job,
                          lambda p, *a, **k: job.report(split + p * (1 - split), *a, **k))
@@ -262,7 +301,19 @@ def check_disk(plan: Plan) -> None:
         raise UserError("disk_full", need=round(todo * size / 1e9, 1), free=round(free / 1e9, 1))
 
 
-def build_stacks(plan: Plan, names: list[str], job: Job, report) -> None:
+def search_dead(plan: Plan, job: Job) -> dict:
+    """Pixels morts pas encore cherchés, par taille d'image."""
+    out = {}
+    for group in plan.groups.values():
+        shape = group[0]["width"], group[0]["height"]
+        job.check()
+        found = Dead(plan.cache, plan.frames, shape).search()
+        if found is not None:
+            out[shape] = found
+    return out
+
+
+def build_stacks(plan: Plan, names: list[str], stuck: dict, job: Job, report) -> None:
     if plan.reference.get("finished"):
         for i, name in enumerate(names):
             job.check()
@@ -275,7 +326,7 @@ def build_stacks(plan: Plan, names: list[str], job: Job, report) -> None:
             write_fits(path, data, FILTER=name, STACKCNT=1, LIVETIME=info["exposure"])
         return
     folder = plan.project.dir("cache/poses")
-    calibrations, prepared, stuck = {}, {}, {}
+    calibrations, prepared, stuck = {}, {}, dict(stuck)
     for name in names:
         n = plan.nodes[name]
         report(0.0, "stack.calibrate", filter=name)
@@ -286,9 +337,7 @@ def build_stacks(plan: Plan, names: list[str], job: Job, report) -> None:
                 calibrations[key] = stacking.build_calibration(chosen, bayer, job)
         shape = plan.groups[name][0]["width"], plan.groups[name][0]["height"]
         if shape not in stuck:
-            stuck[shape] = stacking.find_stuck(
-                [f for f in plan.frames
-                 if f["kind"] == "light" and (f["width"], f["height"]) == shape])
+            stuck[shape] = stacking.find_stuck(Dead(plan.cache, plan.frames, shape).photos)
         prepared[name] = [stacking.Frame(f, calibrations[n["cal_keys"][f["id"]]],
                                          stuck=stuck[shape])
                           for f in plan.groups[name]]

@@ -868,12 +868,19 @@ def sky_on_reference(frame: Frame, width: int, height: int) -> Frame:
     return Frame(frame.info, frame.calibration, sky=sky, matrix=np.eye(3))
 
 
-def find_stuck(frames: list[dict]) -> np.ndarray:
-    """Pixels morts de la caméra, d'après une dizaine de poses réparties dans le dossier."""
+def stuck_sample(frames: list[dict]) -> list[dict]:
+    """La dizaine de poses, réparties dans le dossier, d'après lesquelles `find_stuck` juge."""
     if len(frames) < 5 or any(f.get("finished") for f in frames):
-        return np.empty(0, np.int64)
+        return []
     ranked = sorted(frames, key=lambda f: f["id"])  # le choix ne dépend pas des poses gardées
-    images = [FitsImage(f["path"]) for f in ranked[:: max(1, len(ranked) // 10)][:10]]
+    return ranked[:: max(1, len(ranked) // 10)][:10]
+
+
+def find_stuck(frames: list[dict]) -> np.ndarray:
+    """Pixels morts de la caméra."""
+    images = [FitsImage(f["path"]) for f in stuck_sample(frames)]
+    if not images:
+        return np.empty(0, np.int64)
     try:
         if images[0].channels != 1:
             return np.empty(0, np.int64)

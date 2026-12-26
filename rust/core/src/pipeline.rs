@@ -113,6 +113,60 @@ impl Node {
     }
 }
 
+type Size = (usize, usize);
+type Stuck = HashMap<Size, Arc<Vec<i64>>>;
+
+/// Pixels morts d'une taille d'image. Ils se cherchent dans les photos de tous les filtres : ajouter un filtre peut donc
+/// changer les piles des autres. Leur condensé est gardé dans le cache, pour ne refaire ces piles que s'ils ont changé.
+struct Dead {
+    note: PathBuf,
+    key: String,
+}
+
+impl Dead {
+    fn photos(frames: &[Graded], size: Size) -> Vec<&Photo> {
+        frames.iter().map(|f| &f.photo).filter(|p| p.kind == "light" && (p.width, p.height) == size).collect()
+    }
+
+    /// None : trop peu de photos, il n'y a rien à chercher.
+    fn new(cache: &Path, frames: &[Graded], size: Size) -> Option<Dead> {
+        let sample = stacking::stuck_sample(&Dead::photos(frames, size));
+        if sample.is_empty() {
+            return None;
+        }
+        let key = signature(&json!(["stuck", stacking::ANALYSIS, sample.iter().map(|p| &p.id).collect::<Vec<_>>()]));
+        Some(Dead { note: cache.join(format!("morts-{key}.json")), key })
+    }
+
+    fn known(&self) -> Option<Value> {
+        read_json(&self.note).ok().map(|v| v["pixels"].clone()).filter(|v| !v.is_null())
+    }
+
+    /// Ce que la signature d'une pile en retient.
+    fn mark(cache: &Path, frames: &[Graded], size: Size) -> Value {
+        match Dead::new(cache, frames, size) {
+            None => json!([]),
+            // Pas encore cherchés : aucune pile du cache ne correspond
+            Some(dead) => dead.known().unwrap_or_else(|| json!(["?", dead.key])),
+        }
+    }
+
+    /// Cherche ceux qui ne l'ont pas été. Rend vrai s'il a fallu en chercher.
+    fn search(project: &Project, plan: &Plan, frames: &[Graded], stuck: &mut Stuck, job: &Job) -> Result<bool> {
+        let cache = project.dir("cache")?;
+        for n in &plan.nodes {
+            let size = (n.group[0].photo.width, n.group[0].photo.height);
+            let Some(dead) = Dead::new(&cache, frames, size).filter(|d| d.known().is_none()) else { continue };
+            job.check()?;
+            let found = stacking::find_stuck(&Dead::photos(frames, size))?;
+            let mark = if found.is_empty() { json!([]) } else { json!(signature(&json!(found))) };
+            write_json(&dead.note, &json!({"count": found.len(), "pixels": mark}))?;
+            stuck.insert(size, Arc::new(found));
+        }
+        Ok(!stuck.is_empty())
+    }
+}
+
 /// Ce qu'il faut pour chaque filtre, et ce qui est déjà dans le cache.
 pub struct Plan {
     pub reference: Photo,
@@ -160,7 +214,8 @@ impl Plan {
                 keys.insert(f.photo.id.clone(), key);
             }
             let sorted: BTreeMap<&String, &String> = keys.iter().collect();
-            let stack = signature(&json!(["stack", stacking::VERSION, stacking::ANALYSIS, filter, sorted, rejection, reference.id, fixes.as_value(),
+            let dead = Dead::mark(&cache, frames, (group[0].photo.width, group[0].photo.height));
+            let stack = signature(&json!(["stack", stacking::VERSION, stacking::ANALYSIS, filter, sorted, rejection, reference.id, dead, fixes.as_value(),
                 trails.only(|id| keys.contains_key(id)).as_value(), clouds.only(|id| keys.contains_key(id)).as_value()]));
             let sharp = match (optics > 0.0, wish.fast) {
                 (false, _) => stack.clone(),
@@ -245,7 +300,11 @@ type Tell<'a> = &'a (dyn Fn(f64, &str, Value) -> Result<()> + Sync);
 pub fn build(project: &Project, wish: &Wish, job: &Job) -> Result<Value> {
     let start = Instant::now();
     let frames = graded(project, &load(project));
-    let plan = Plan::new(project, &frames, wish)?;
+    let mut plan = Plan::new(project, &frames, wish)?;
+    let mut stuck = Stuck::new();
+    if Dead::search(project, &plan, &frames, &mut stuck, job)? {
+        plan = Plan::new(project, &frames, wish)?; // le nom des piles en dépend
+    }
     let reused: Vec<&str> = plan.nodes.iter().filter(|n| n.stack.is_file()).map(|n| n.filter.as_str()).collect();
     project.update(json!({"reference": plan.reference.id}))?;
     check_disk(project, &plan)?;
@@ -254,7 +313,7 @@ pub fn build(project: &Project, wish: &Wish, job: &Job) -> Result<Value> {
     let heavy: Vec<&Node> = plan.nodes.iter().filter(|n| !(n.optics.is_file() && n.starless.is_file())).collect();
     let split = if missing.is_empty() { 0.0 } else { 0.75 }; // part de la barre de progression pour l'empilement
     if !missing.is_empty() {
-        build_stacks(project, &plan, &frames, &missing, job, &|p, code, params| job.report(p * split, code, params))?;
+        build_stacks(project, &plan, &frames, &missing, stuck, job, &|p, code, params| job.report(p * split, code, params))?;
     }
     if !heavy.is_empty() {
         build_star_steps(&plan, &heavy, &|p, code, params| job.report(split + p * (1.0 - split), code, params))?;
@@ -328,7 +387,7 @@ fn write_stack(node: &Node, stack: &stacking::Stack, date: &str) -> Result<()> {
     fits::write(&node.stack, &stack.planes, &keys)
 }
 
-fn build_stacks(project: &Project, plan: &Plan, frames: &[Graded], nodes: &[&Node], job: &Job, tell: Tell) -> Result<()> {
+fn build_stacks(project: &Project, plan: &Plan, frames: &[Graded], nodes: &[&Node], mut stuck: Stuck, job: &Job, tell: Tell) -> Result<()> {
     if plan.reference.finished {
         for (i, n) in nodes.iter().enumerate() {
             tell(i as f64 / nodes.len() as f64, "stack.stack", json!({"filter": n.filter, "count": 1}))?;
@@ -338,7 +397,6 @@ fn build_stacks(project: &Project, plan: &Plan, frames: &[Graded], nodes: &[&Nod
     }
     let folder = project.dir("cache/poses")?;
     let mut calibrations: HashMap<&str, Arc<Calibration>> = HashMap::new();
-    let mut stuck: HashMap<(usize, usize), Arc<Vec<i64>>> = HashMap::new();
     let mut todo: Vec<(Frame, String)> = Vec::new();
     let mut sizes = Vec::new();
     for n in nodes {
@@ -352,8 +410,7 @@ fn build_stacks(project: &Project, plan: &Plan, frames: &[Graded], nodes: &[&Nod
         }
         let size = (n.group[0].photo.width, n.group[0].photo.height);
         if let std::collections::hash_map::Entry::Vacant(e) = stuck.entry(size) {
-            let same: Vec<&Photo> = frames.iter().map(|f| &f.photo).filter(|p| p.kind == "light" && (p.width, p.height) == size).collect();
-            e.insert(Arc::new(stacking::find_stuck(&same)?));
+            e.insert(Arc::new(stacking::find_stuck(&Dead::photos(frames, size))?));
         }
         let dead = &stuck[&size];
         let group: Vec<Frame> = n.group.iter()

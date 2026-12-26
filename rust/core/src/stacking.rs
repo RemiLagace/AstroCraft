@@ -844,15 +844,24 @@ pub fn stack_filter(mut frames: Vec<Frame>, reference: &Frame, limits: (f32, f32
     Ok(Stack { planes, used, about })
 }
 
-/// Pixels morts de la caméra, d'après une dizaine de poses réparties dans le dossier.
-pub fn find_stuck(photos: &[&Photo]) -> Result<Vec<i64>> {
+/// La dizaine de poses, réparties dans le dossier, d'après lesquelles `find_stuck` juge. Vide : rien à chercher.
+pub fn stuck_sample<'a>(photos: &[&'a Photo]) -> Vec<&'a Photo> {
     if photos.len() < 5 || photos.iter().any(|p| p.finished) {
-        return Ok(Vec::new());
+        return Vec::new();
     }
     let mut ranked = photos.to_vec();
     ranked.sort_by(|a, b| a.id.cmp(&b.id)); // le choix ne dépend pas des poses gardées
     let step = (ranked.len() / 10).max(1);
-    let images: Vec<FitsImage> = ranked.iter().step_by(step).take(10).map(|p| FitsImage::open(&p.path)).collect::<Result<_>>()?;
+    ranked.into_iter().step_by(step).take(10).collect()
+}
+
+/// Pixels morts de la caméra.
+pub fn find_stuck(photos: &[&Photo]) -> Result<Vec<i64>> {
+    let sample = stuck_sample(photos);
+    if sample.is_empty() {
+        return Ok(Vec::new());
+    }
+    let images: Vec<FitsImage> = sample.iter().map(|p| FitsImage::open(&p.path)).collect::<Result<_>>()?;
     Ok(if images[0].channels != 1 { Vec::new() } else { register::stuck_pixels(&images) })
 }
 

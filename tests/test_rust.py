@@ -242,6 +242,34 @@ def test_meme_image_avec_peu_de_memoire(pair, photos, monkeypatch):
     assert [k for k in images[0] if images[0][k] != images[1][k]] == []
 
 
+def test_pixels_morts_et_autres_filtres(pair, tmp_path):
+    """Ils se cherchent dans tous les filtres : une pile n'est refaite que s'ils ont changé."""
+    sky = synth.field(count=60)
+    for name, seed in (("Ha", 0), ("OIII", 20), ("SII", 40)):
+        for i in range(6):
+            a = synth.frame(sky, synth.transform(dx=1.5 * i), seed=seed + i)
+            a[120, 200] = 0.25  # mort partout
+            if name == "Ha":
+                a[300, 400] = 0.25  # semble mort tant qu'il n'y a que ces photos
+            synth.write(tmp_path / name / f"{i}.fit", a, FILTER=name, EXPTIME=60.0,
+                        IMAGETYP="Light")
+    for side in pair[0]:
+        def ask(method, path, body=None, side=side):
+            return value(side.ask(method, path, body))
+
+        name, seen = ask("POST", "projects", {"name": "morts"})["id"], []
+        for folder in ("Ha", "OIII", "SII"):
+            ask("POST", f"projects/{name}/folders", {"path": str(tmp_path / folder)})
+            wait(side)
+            assert not ask("GET", f"projects/{name}")["heavy"]["ready"]
+            ask("POST", f"projects/{name}/build")
+            reused = wait(side)["result"]["reused"]
+            now = ask("GET", f"projects/{name}")
+            assert now["heavy"]["ready"]
+            seen.append((ask("GET", f"projects/{name}/pixels")["total"]["dead"], reused))
+        assert seen == [(2, []), (1, []), (1, ["Ha", "OIII"])]
+
+
 def test_vitesse_d_abord(pair):
     """Éteinte au départ. Allumée, seule la netteté est à refaire, et la recette le dit."""
     for side in pair[0]:
