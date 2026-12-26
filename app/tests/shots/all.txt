@@ -94,6 +94,13 @@ wait 400
 shot galerie
 eval Store.saveSettings({night: true, language: "en"})
 size 400 860
+eval Store.go("share")
+wait 600
+drag 300 760 300 200
+wait 400
+drag 300 400 120 400
+wait 400
+shot partager-balaye
 eval Store.go("develop")
 wait 600
 shot embellir-debout

@@ -80,3 +80,17 @@ def test_jamais_hors_des_projets(rust, bad):
     status, _, _ = rust.ask("DELETE", f"projects/{bad}")
     assert 400 <= status < 500
     assert (rust.home / "projets" / keep / "project.json").is_file()
+
+
+def test_effacer_une_image_enregistree(rust, raw):
+    """Une seule, et jamais un fichier hors de ce dossier."""
+    name = rust.project("Images", raw)
+    rust.run(f"projects/{name}/build")
+    made = rust.export(name, "share", "png")
+    gone = made["share"]
+    left = rust.call("DELETE", f"projects/{name}/exports/{gone.name}")
+    assert not gone.exists() and made["png"].is_file()
+    assert gone.name not in [f["name"] for f in left] and made["png"].name in [f["name"] for f in left]
+    for bad in (gone.name, "..%2Fproject.json", "rien.jpg"):
+        assert rust.refused("DELETE", f"projects/{name}/exports/{bad}") == "not_found"
+    assert (rust.home / "projets" / name / "project.json").is_file()
