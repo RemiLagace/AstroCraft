@@ -52,6 +52,39 @@ private slots:
         QCOMPARE(exports(), QStringList { u"été.tif"_s });
     }
 
+    /// AstroCraft fermé de force : le double est encore là, et le fichier aussi, ou non.
+    void un_double_oublie_est_remis_ou_efface()
+    {
+        const QString folder = m_folder->filePath(u"exports"_s), spare = folder + u"/.astrocraft-trash-été.tif"_s;
+        QVERIFY(QFile::copy(image(), spare));
+        restoreLeftovers(folder); // rien n'était encore parti
+        QCOMPARE(exports(), QStringList { u"été.tif"_s });
+
+        QVERIFY(QFile::rename(image(), spare));
+        restoreLeftovers(folder); // c'est peut-être le seul exemplaire
+        QCOMPARE(exports(), QStringList { u"été.tif"_s });
+        QCOMPARE(content(image()), "une image");
+    }
+
+    void un_ancien_double_ne_gene_pas()
+    {
+        QFile old(m_folder->filePath(u"exports/.astrocraft-trash-été.tif"_s));
+        QVERIFY(old.open(QIODevice::WriteOnly) && old.write("coupé") > 0);
+        old.close();
+        QVERIFY(!moveOrRestore(image(), [](const QString &path, QString *) { return QFile::remove(path); }));
+        QCOMPARE(exports(), QStringList { u"été.tif"_s });
+        QCOMPARE(content(image()), "une image");
+    }
+
+    /// Le nom du double, tant que le système travaille : c'est lui qu'une prochaine ouverture cherchera.
+    void le_double_porte_le_nom_du_fichier()
+    {
+        QStringList during;
+        QVERIFY(!moveOrRestore(image(), [&](const QString &, QString *) { during = exports(); return false; }));
+        during.sort();
+        QCOMPARE(during, (QStringList { u".astrocraft-trash-été.tif"_s, u"été.tif"_s }));
+    }
+
     void un_dossier_suit_la_reponse_du_systeme()
     {
         const QString folder = m_folder->filePath(u"exports"_s);

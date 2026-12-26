@@ -15,6 +15,7 @@ ColumnLayout {
 
     function load() {
         const id = Store.projectId
+        Device.restoreLeftovers(Store.project.path + "/exports")
         Net.attempt(Net.get(Store.path("/exports"))).then(found => {
             if (!saved || !found || id !== Store.projectId)
                 return

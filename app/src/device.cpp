@@ -168,3 +168,5 @@ bool Device::share([[maybe_unused]] const QString &path) const
 }
 
 bool Device::moveToTrash(const QString &path) const { return hasTrash() && moveToSystemTrash(path); }
+
+void Device::restoreLeftovers(const QString &folder) const { ::restoreLeftovers(folder); }

@@ -1,12 +1,15 @@
 #include "trash.h"
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QUuid>
 
 #include <filesystem>
 
 namespace {
+/// Suivi du nom du fichier. Jamais traduit : il faut le retrouver, même si la langue a changé.
+const QString Prefix = QStringLiteral(".astrocraft-trash-");
+
 /// Un double du fichier : un second nom si le disque sait le faire, une copie sinon (exFAT).
 bool duplicate(const QString &path, const QString &spare)
 {
@@ -28,7 +31,8 @@ bool moveOrRestore(const QString &path, const Mover &move)
     const QFileInfo info(path);
     if (info.isDir()) // trop gros pour la corbeille, un dossier est refusé : essayé sous Windows
         return move(path, &where);
-    const QString spare = info.absolutePath() + QStringLiteral("/.corbeille-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    restoreLeftovers(info.absolutePath()); // un ancien double prendrait la place du nouveau
+    const QString spare = info.absoluteDir().filePath(Prefix + info.fileName());
     if (!duplicate(path, spare))
         return false;
     const bool kept = move(path, &where) && !where.isEmpty();
@@ -37,6 +41,20 @@ bool moveOrRestore(const QString &path, const Mover &move)
     else
         QFile::rename(spare, path);
     return kept;
+}
+
+void restoreLeftovers(const QString &folder)
+{
+    const QDir dir(folder);
+    for (const QString &spare : dir.entryList({ Prefix + QLatin1Char('*') }, QDir::Files | QDir::Hidden)) {
+        const QString name = spare.sliced(Prefix.size());
+        if (name.isEmpty())
+            continue;
+        if (dir.exists(name))
+            QFile::remove(dir.filePath(spare));
+        else
+            QFile::rename(dir.filePath(spare), dir.filePath(name));
+    }
 }
 
 bool moveToSystemTrash(const QString &path)

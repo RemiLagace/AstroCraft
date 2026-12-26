@@ -41,6 +41,8 @@ public:
     Q_INVOKABLE bool share(const QString &path) const;
     /// Met un fichier ou un dossier à la corbeille. Faux si le système refuse : rien n'est alors supprimé.
     Q_INVOKABLE bool moveToTrash(const QString &path) const;
+    /// Remet en place les fichiers de ce dossier dont la mise à la corbeille a été interrompue.
+    Q_INVOKABLE void restoreLeftovers(const QString &folder) const;
 
 signals:
     void canReadChanged();
