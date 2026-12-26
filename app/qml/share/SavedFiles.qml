@@ -14,6 +14,8 @@ ColumnLayout {
     Component.onCompleted: load()
 
     function load() {
+        if (!Store.project) // revenu à l'accueil pendant une suppression
+            return
         const id = Store.projectId
         Device.restoreLeftovers(Store.project.path + "/exports")
         Net.attempt(Net.get(Store.path("/exports"))).then(found => {

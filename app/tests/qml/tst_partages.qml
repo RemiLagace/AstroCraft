@@ -45,5 +45,14 @@ Item {
             compare(requests("exports/essai-1-web.jpg").length, 0)
             Ui.toasts = null
         }
+        function test_revenu_a_l_accueil() {
+            const page = createTemporaryObject(list, place)
+            tryVerify(() => rows(page).length === 2)
+            const before = requests("exports").length
+            Store.setProject(null)
+            page.load() // rappelé par une suppression qui finit après le retour à l'accueil
+            wait(50)
+            compare(requests("exports").length, before)
+        }
     }
 }
