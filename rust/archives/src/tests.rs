@@ -548,6 +548,26 @@ fn le_catalogue_reprend_apres_une_coupure() {
     catalogue::remove(&home).unwrap();
     assert_eq!(catalogue::status(&home)["ready"], false);
 
+    // Annulé à mi-chemin : ce qui est reçu reste, et la fois suivante continue de là
+    struct Impatient;
+    impl Watch for Impatient {
+        fn report(&self, progress: f64, _: &str, _: Value) -> Result<()> {
+            if progress > 0.5 { Err(Error::Cancelled) } else { Ok(()) }
+        }
+        fn check(&self) -> Result<()> {
+            Ok(())
+        }
+    }
+    let net = mirror(200_000, true);
+    assert!(matches!(catalogue::download(&net, &source(&sha256), &home, &Impatient), Err(Error::Cancelled)));
+    let received = std::fs::metadata(target.with_extension("part")).unwrap().len();
+    assert!(received > 0 && received < 1_000_000 && !target.exists());
+    let net = mirror(2_000_000, true);
+    catalogue::download(&net, &source(&sha256), &home, &job).unwrap();
+    assert_eq!(*net.asked.lock().unwrap(), [received]);
+    assert_eq!(std::fs::read(&target).unwrap(), data);
+    catalogue::remove(&home).unwrap();
+
     // Un serveur qui recommence du début, un fichier abîmé, puis un serveur muet
     std::fs::write(target.with_extension("part"), vec![1; 300_000]).unwrap();
     catalogue::download(&mirror(2_000_000, false), &source(&sha256), &home, &job).unwrap();

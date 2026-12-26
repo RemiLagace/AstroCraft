@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 import tifffile
+from rustengine import RustEngine
 
 from astrocraft import develop, library, quality
 from astrocraft.jobs import Job
@@ -22,6 +23,21 @@ def astrocraft_home(tmp_path, monkeypatch):
     develop._open.clear()
     yield home
     develop._open.clear()
+
+
+@pytest.fixture(scope="session")
+def shared_engine(tmp_path_factory):
+    engine = RustEngine(tmp_path_factory.mktemp("moteur"))
+    yield engine
+    engine.close()
+
+
+@pytest.fixture
+def rust(shared_engine):
+    """Le moteur Rust, commun à tous les essais : chacun y crée ses propres projets."""
+    yield shared_engine
+    shared_engine.wait() if shared_engine.get("job") else None
+    shared_engine.reset()
 
 
 def make_project(folder, name="p"):

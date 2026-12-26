@@ -9,8 +9,6 @@ from pathlib import Path
 import numpy as np
 from astropy.io import fits
 
-from astrocraft import register
-
 H, W = 500, 640
 NOISE = 0.003
 SKY = 0.05
@@ -33,6 +31,12 @@ def transform(dx=0.0, dy=0.0, degrees=0.0, width=W, height=H) -> np.ndarray:
     return np.array([[c, -s, cx - c * cx + s * cy + dx],
                      [s, c, cy - s * cx - c * cy + dy],
                      [0, 0, 1]], float)
+
+
+def apply(matrix: np.ndarray, points: np.ndarray) -> np.ndarray:
+    """Points (x, y) déplacés par une matrice 3 x 3."""
+    p = np.column_stack([points, np.ones(len(points))]) @ matrix.T
+    return p[:, :2] / p[:, 2:]
 
 
 def add_stars(image: np.ndarray, stars: np.ndarray, fwhm=3.5, beta=None) -> np.ndarray:
@@ -61,7 +65,7 @@ def frame(stars, matrix=None, *, width=W, height=H, sky=SKY, slope=(0.0, 0.0), n
     yy, xx = np.mgrid[0:height, 0:width]
     image = sky + slope[0] * (xx / width - 0.5) + slope[1] * (yy / height - 0.5)
     image = image.astype(np.float64)
-    positions = register.apply(np.linalg.inv(matrix), stars[:, :2])
+    positions = apply(np.linalg.inv(matrix), stars[:, :2])
     add_stars(image, np.column_stack([positions, stars[:, 2] * transparency]), fwhm, beta)
     if noise:
         image += np.random.default_rng(seed).normal(0, noise, image.shape)

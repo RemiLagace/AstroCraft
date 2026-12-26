@@ -19,7 +19,7 @@ class FakeShare:
         self.cut_after: int | None = None  # lectures avant de couper la connexion, une seule fois
         self.on_read = lambda path: None
         self.reads: list[str] = []
-        self.writes = 0  # ouvertures demandant plus que la lecture
+        self.writes = 0  # demandes qui pourraient changer quelque chose dans le télescope
         self.links: list[socket.socket] = []
         self.listener = socket.create_server(("127.0.0.1", 0))
         self.port = self.listener.getsockname()[1]
@@ -109,11 +109,13 @@ class FakeShare:
             opened[handle][1] = True
             data = self._listing(path)
             return 0, struct.pack("<HHI", 9, 72, len(data)) + data
+        self.writes += command in (9, 17)  # écrire, renommer ou effacer
         return 0xC00000BB, bytes(9)
 
     def _open(self, m, opened):
-        access = struct.unpack_from("<I", m, 88)[0]
-        self.writes += bool(access & ~0x00120089)
+        access, _, _, how, options = struct.unpack_from("<5I", m, 88)
+        # Lire seulement ; ouvrir ce qui existe, sans le créer ni l'écraser ; ne pas effacer
+        self.writes += bool(access & ~0x00120089) or how != 1 or bool(options & 0x1000)
         start, size = struct.unpack_from("<HH", m, 108)
         path = m[start:start + size].decode("utf-16-le")
         if path in self.denied:

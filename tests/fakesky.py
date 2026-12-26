@@ -1,12 +1,16 @@
 """Faux ciel et faux catalogue au format « 290-5 » de G18, pour essayer sans Internet."""
 
 import bisect
+import sys
 import zipfile
 
 import numpy as np
 from astropy.wcs import WCS
 
-from astrocraft import skymap
+# Le ciel de G18 : 18 anneaux du pôle Sud au pôle Nord, chacun en parts égales
+RINGS = (1, 4, 8, 12, 16, 20, 24, 28, 32, 32, 28, 24, 20, 16, 12, 8, 4, 1)
+NORTH = [np.degrees(np.arcsin(1 - k * k / 289)) for k in range(17, 0, -2)]
+EDGES = [-90.0, *(-e for e in reversed(NORTH[1:])), *NORTH, 90.0]
 
 
 def stars(ra, dec, radius, count=3000, seed=1, faintest=17.5) -> np.ndarray:
@@ -44,19 +48,23 @@ def encode(some: np.ndarray) -> bytes:
 
 def catalogue(some: np.ndarray, path=None):
     """Écrit les 290 régions."""
-    path = path or skymap.path()
+    if not path:
+        from astrocraft import skymap  # version Python seulement
+
+        path = skymap.path()
     path.parent.mkdir(parents=True, exist_ok=True)
     areas = {}
     for star in some:
-        ring = min(bisect.bisect_right(skymap.EDGES, star[1]) - 1, 17)
-        part = min(int(star[0] / 360 * skymap.RINGS[ring]), skymap.RINGS[ring] - 1)
+        ring = min(bisect.bisect_right(EDGES, star[1]) - 1, 17)
+        part = min(int(star[0] / 360 * RINGS[ring]), RINGS[ring] - 1)
         areas.setdefault((ring + 1, part + 1), []).append(star)
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
-        for ring, count in enumerate(skymap.RINGS, 1):
+        for ring, count in enumerate(RINGS, 1):
             for part in range(1, count + 1):
                 here = np.array(areas.get((ring, part), [])).reshape(-1, 3)
                 z.writestr(f"g18_{ring:02d}{part:02d}.290", encode(here))
-    skymap.forget()
+    if known := sys.modules.get("astrocraft.skymap"):
+        known.forget()  # la version Python garde les régions lues
     return path
 
 
