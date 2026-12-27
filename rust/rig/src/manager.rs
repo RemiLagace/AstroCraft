@@ -145,6 +145,12 @@ pub struct RigManager {
 }
 
 impl RigManager {
+    /// Le dernier arrêt demandé a fini d'être confirmé.
+    #[cfg(test)]
+    pub fn stop_confirmed(&self) -> bool {
+        lock(&self.inner.desk).stopping.as_ref().is_some_and(|s| s.over.is_set())
+    }
+
     /// `settings` rend les réglages (`latitude`, `longitude`, `indi_host`, `indi_port`) ; `measure`
     /// mesure les étoiles d'une image entre 0 et 1 et rend au moins `{hfd, stars}`.
     pub fn new(settings: impl Fn() -> Value + Send + Sync + 'static,

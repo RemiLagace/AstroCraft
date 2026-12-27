@@ -213,7 +213,7 @@ fn ordre_d_arret_perdu_puis_repete() {
     eventually(4.0, || stopped(&server));
     assert_eq!(server.scope().lost, 0);
     rig.wait(4.0, |s| s["activity"].is_null() && s["mount"]["slewing"] == false && s["error"].is_null());
-    pause(0.5);
+    eventually(8.0, || rig.stop_confirmed());
     // Une fois l'arrêt confirmé, plus aucun ordre : la monture peut être relancée à la raquette
     server.scope().calls.clear();
     server.scope().tracking = true;
@@ -364,7 +364,7 @@ fn chien_de_garde() {
     let s = rig.wait(8.0, |s| !s["error"].is_null() && s["activity"].is_null());
     assert!(s["error"]["code"] == "meridian_reached" && !server.scope().tracking);
     rig.ahead.store(0, Ordering::SeqCst);
-    pause(0.5); // le temps de confirmer l'arrêt
+    eventually(8.0, || rig.stop_confirmed()); // avant, il prendrait la suite pour un arrêt raté, et le répéterait
     server.scope().tracking = true; // relancé à la raquette, puis la cible descend
     pause(0.7); // après une alerte, il laisse la monture tranquille un moment
     low.store(1, Ordering::SeqCst);
