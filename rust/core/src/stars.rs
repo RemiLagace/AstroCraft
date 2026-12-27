@@ -9,7 +9,7 @@
 //! inventé.
 
 use crate::register::Found;
-use crate::stats::{argsort_down, mad, median64, median_mut, percentile, percentile_mut};
+use crate::stats::{argsort_down, mad, median, median64, median_mut, percentile, percentile_mut};
 use crate::tree::{Point, Tree};
 use crate::{cv, Plane, Result};
 use astrocraft_native::math;
@@ -231,7 +231,7 @@ fn halos(a: &Plane, sky: &Plane, stars: &[[f64; 3]], huge: &[(f64, f64, i64)], n
 ///
 /// La saturation leur fait un plateau parfaitement plat ; le cœur d'une galaxie ou d'une nébuleuse,
 /// lui, est en pointe.
-fn giants(a: &Plane, found: &[Found], good: &[bool]) -> Vec<Found> {
+fn giants(a: &Plane, found: &[Found], good: &[bool], usual: f64, sky: f64) -> Vec<Found> {
     if found.len() < 20 {
         return Vec::new();
     }
@@ -245,8 +245,40 @@ fn giants(a: &Plane, found: &[Found], good: &[bool]) -> Vec<Found> {
         let (x, y) = (s.x.round_ties_even().max(0.0) as usize, s.y.round_ties_even().max(0.0) as usize);
         let core = a.cut(y.saturating_sub(3), y + 4, x.saturating_sub(3), x + 4).data;
         let (low, high) = core.iter().fold((f32::MAX, f32::MIN), |(l, h), v| (l.min(*v), h.max(*v)));
-        low > 0.93 * high
+        // Le ciel ne compte pas : sous un ciel clair, tout paraîtrait plat
+        let (low, high) = (low as f64 - sky, high as f64 - sky);
+        low > 0.93 * high && haloed(a, x, y, usual, sky)
     }).map(|(s, _)| *s).collect()
+}
+
+/// Vrai si une lueur entoure ce plateau : la lumière d'une étoile s'étale toujours, le disque d'une nébuleuse
+/// planétaire s'arrête net. `usual` : taille usuelle des étoiles.
+fn haloed(a: &Plane, x: usize, y: usize, usual: f64, sky: f64) -> bool {
+    let top = a.at(x, y) as f64 - sky;
+    let mut sides = [(1i64, 0i64), (-1, 0), (0, 1), (0, -1)].map(|(dx, dy)| {
+        (1..300i64).find(|k| {
+            let (u, v) = (x as i64 + k * dx, y as i64 + k * dy);
+            u < 0 || v < 0 || u >= a.width as i64 || v >= a.height as i64 || (a.at(u as usize, v as usize) as f64 - sky) < 0.5 * top
+        }).unwrap_or(300)
+    });
+    sides.sort_unstable();
+    glows(a, x, y, 0.5 * (sides[1] + sides[2]) as f64, usual, sky, top)
+}
+
+fn glows(a: &Plane, x: usize, y: usize, half: f64, usual: f64, sky: f64, top: f64) -> bool {
+    let far = half + 4.0 * usual;
+    let reach = far.ceil() as usize + 2;
+    let mut ring = Vec::new();
+    for v in y.saturating_sub(reach)..(y + reach + 1).min(a.height) {
+        for u in x.saturating_sub(reach)..(x + reach + 1).min(a.width) {
+            let away = math::hypot(u as f64 - x as f64, v as f64 - y as f64);
+            if away >= far && away < far + 2.0 {
+                ring.push(a.at(u, v));
+            }
+        }
+    }
+    // Encore à la moitié du sommet, l'anneau est dans le même objet : ce n'est pas le tour d'une étoile
+    !ring.is_empty() && (0.01..0.5).contains(&((median_mut(&mut ring) - sky) / top))
 }
 
 /// Rayon à remplir autour d'une étoile géante : là où son éclat ne chute plus vite.
@@ -342,10 +374,38 @@ fn seed_of(name: &str) -> u64 {
     name.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3))
 }
 
-/// Les trous prennent la couleur de leur entourage, avec le même grain et un bord doux.
-fn patch(a: &Plane, hole: &Plane<u8>, seed: &mut u64) -> Plane {
+/// Rend à la photo les pixels des trous où le remplissage est plus clair qu'elle, puis remplit de nouveau le reste.
+///
+/// Une étoile ne fait qu'ajouter de la lumière : ce qu'il y a derrière n'est jamais plus clair. Un tel remplissage
+/// vient d'une voisine restée au bord du trou, ou d'une nébuleuse qui recouvrirait une bande de poussière.
+fn fill_below(a: &Plane, hole: &mut Plane<u8>, map: &Plane) -> Plane {
     let mut filled = Plane::new(a.width, a.height);
-    astrocraft_native::fill::fill(&a.data, &hole.data, a.width, &mut filled.data);
+    let calm = cv::separable(a, &[0.0625, 0.25, 0.375, 0.25, 0.0625]);
+    for turn in 0..4 {
+        astrocraft_native::fill::fill(&a.data, &hole.data, a.width, &mut filled.data);
+        if turn == 3 {
+            break;
+        }
+        let back: usize = hole.data.par_chunks_mut(a.width).enumerate().map(|(y, row)| {
+            let mut back = 0;
+            for (x, h) in row.iter_mut().enumerate().filter(|(_, h)| **h > 0) {
+                if filled.at(x, y) - calm.at(x, y) > 1.5 * map.at(x / BLOCK, y / BLOCK) {
+                    *h = 0;
+                    back += 1;
+                }
+            }
+            back
+        }).sum();
+        if back == 0 {
+            break;
+        }
+    }
+    filled
+}
+
+/// Les trous prennent la couleur de leur entourage, avec le même grain et un bord doux.
+fn patch(a: &Plane, hole: &mut Plane<u8>, map: &Plane, seed: &mut u64) -> Plane {
+    let mut filled = fill_below(a, hole, map);
     let layers = grain_recipe(&filled, hole, seed);
     astrocraft_native::grain::patch(&a.data, &hole.data, a.width, draw(seed), &layers, &mut filled.data);
     filled
@@ -500,38 +560,44 @@ fn plateau_within(a: &Plane, x: usize, y: usize, usual: f64, most: f64, far: f64
     if top.is_nan() || top < 0.2 * most {
         return None;
     }
-    // Où la lumière passe sous cette part du sommet, de chaque côté, entre deux pixels
+    // Où la lumière passe sous cette part du sommet, dans huit directions ; None au bord de l'image
     let reach = |part: f64| {
         let level = ground + part * top;
-        [(1i64, 0i64), (-1, 0), (0, 1), (0, -1)].map(|(dx, dy)| {
+        [(1i64, 0i64), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)].map(|(dx, dy)| {
+            let step = math::hypot(dx as f64, dy as f64);
             let mut last = a.at(x, y) as f64;
-            for k in 1..=far as i64 {
+            for k in 1..=(far as f64 / step) as i64 {
                 let (u, v) = (x as i64 + k * dx, y as i64 + k * dy);
                 if u < 0 || v < 0 || u >= a.width as i64 || v >= a.height as i64 {
-                    return k as f64;
+                    return None;
                 }
                 let now = a.at(u as usize, v as usize) as f64;
                 if now < level {
-                    return (k - 1) as f64 + (last - level) / (last - now).max(1e-12);
+                    return Some(step * ((k - 1) as f64 + (last - level) / (last - now).max(1e-12)));
                 }
                 last = now;
             }
-            far as f64
+            Some(far as f64)
         })
     };
-    let (flat, mut sides) = (reach(0.85), reach(0.5));
-    let steep = flat.iter().zip(&sides).filter(|(f, s)| **f > 0.6 * **s).count() >= 3;
-    sides.sort_by(f64::total_cmp);
-    let half = 0.5 * (sides[0] + sides[2]);
-    // Le quatrième côté peut traverser une voisine, saturée elle aussi
-    if !steep || half <= 1.5 * usual || sides[2] >= (far as f64).min(1.7 * sides[0]) {
+    let (flat, sides) = (reach(0.85), reach(0.5));
+    let mut seen: Vec<f64> = sides.iter().flatten().copied().collect();
+    let steep = flat.iter().zip(&sides).filter(|(f, s)| f.zip(**s).is_some_and(|(f, s)| f > 0.6 * s)).count();
+    if seen.len() < 4 || 4 * steep < 3 * seen.len() {
+        return None;
+    }
+    seen.sort_by(f64::total_cmp);
+    let half = 0.5 * (seen[0] + seen[seen.len() / 2]);
+    // Un côté peut traverser une voisine, saturée elle aussi. Deux côtés opposés : un trait, une galaxie ou un anneau
+    let long = |s: Option<f64>| s.is_some_and(|s| s >= (far as f64).min(1.7 * seen[0]));
+    if half <= 1.5 * usual || (0..4).any(|k| long(sides[k]) && long(sides[k + 4])) {
         return None;
     }
     let around = half.ceil() as usize;
     let brighter = (y.saturating_sub(around)..=(y + around).min(a.height - 1)).any(|v| {
         a.row(v)[x.saturating_sub(around)..=(x + around).min(a.width - 1)].iter().any(|w| *w as f64 - ground > 1.2 * top)
     });
-    (!brighter).then_some(half)
+    (!brighter && glows(a, x, y, half, usual, ground, top)).then_some(half)
 }
 
 /// Centres des disques qui remplissent des plateaux, du plus grand au plus petit : deux étoiles saturées qui se
@@ -590,7 +656,8 @@ fn untangle(a: &Plane, s: &Found, scale: &Scale, map: &Plane, most: f64) -> Vec<
     for y in start(s.y)..=end(s.y, a.height) {
         for x in start(s.x)..=end(s.x, a.width) {
             let top = a.at(x, y);
-            let flat_here = top as f64 > 0.2 * most && (y - 2..=y + 2).all(|v| (x - 2..=x + 2).all(|u| (a.at(u, v) / top - 1.0).abs() < 0.15));
+            let light = top as f64 - scale.sky;
+            let flat_here = light > 0.2 * most && (y - 2..=y + 2).all(|v| (x - 2..=x + 2).all(|u| (a.at(u, v) as f64 - scale.sky - light).abs() < 0.15 * light));
             if flat_here {
                 flat.set(x - left, y - high, u16::MAX);
                 continue;
@@ -649,6 +716,8 @@ struct Scale {
     long: f64,
     /// Voir `usual_look`
     look: (f64, f64),
+    /// Fond de l'image entière
+    sky: f64,
 }
 
 /// Taille d'une étoile à retirer de `a`. Au-delà de trois fois la taille usuelle, il faut qu'elle soit saturée :
@@ -755,6 +824,7 @@ impl Survey {
             usual: middle(&|s, _| s.a),
             long: middle(&|s, _| s.a / s.b.max(0.3)),
             look,
+            sky: median(&a.every(0, 9, 0, 9).data),
         };
         let mut verdicts = judge(&found, listed.then_some((known, &tree)), &scale, &map, noise);
         if !listed {
@@ -789,7 +859,7 @@ impl Survey {
         let tree = Tree::new(&places);
         let mut spots: Vec<Spot> = found.iter().zip(verdicts)
             .filter_map(|(s, v)| Some(Spot { x: s.x, y: s.y, peak: s.peak, mag: v.mag?, size: if self.listed { s.a.min(3.0 * usual) } else { star_size(a, s, usual, most) } })).collect();
-        let huge: Vec<(f64, f64, i64)> = giants(a, found, &look_like_stars(found)).iter()
+        let huge: Vec<(f64, f64, i64)> = giants(a, found, &look_like_stars(found), usual, self.scale.sky).iter()
             .filter(|s| !self.listed || tree.near([s.x, s.y], usize::MAX, s.a).iter().any(|(_, k)| known[*k][2] < DEPTH - 6.0))
             .map(|s| (s.x, s.y, giant_reach(a, s))).collect();
         // Même posée sur un morceau de nébuleuse que l'on garde, une étoile connue part, elle seule
@@ -873,6 +943,12 @@ fn judge(found: &[Found], known: Option<(&[[f64; 3]], &Tree)>, scale: &Scale, ma
 
 const SAME: f64 = 3.0; // écart entre deux filtres pour un même objet, en pixels
 
+/// Distance au centre d'un gros objet gardé où rien n'est une étoile, sauf une pointe déjà reconnue. Contre une bande
+/// de poussière, le centre d'une galaxie bouge de quelques pixels d'un filtre à l'autre.
+fn heartland(s: &Found, usual: f64) -> f64 {
+    if s.a > 3.0 * usual { (0.3 * s.a).clamp(SAME, 10.0) } else { SAME }
+}
+
 /// Accorde les images superposées d'un projet : un même objet part de toutes, ou reste dans toutes.
 ///
 /// Une petite galaxie retirée en bleu et en rouge mais pas en vert deviendrait verte. L'image où l'objet
@@ -891,7 +967,15 @@ pub fn agree(surveys: &mut [Survey]) {
         if std::mem::replace(&mut done[n][i], true) {
             continue;
         }
-        let (own, verdict) = (surveys[n].found[i], surveys[n].verdicts[i]);
+        let (own, mut verdict) = (surveys[n].found[i], surveys[n].verdicts[i]);
+        // Un filtre plus net voit ici le milieu d'un gros objet, sans pointe : ce n'est pas une étoile
+        let inside = |m: usize| trees[m].near([own.x, own.y], usize::MAX, 10.0).into_iter().any(|(far, k)| {
+            done[m][k] && surveys[m].verdicts[k].mag.is_none() && far <= heartland(&surveys[m].found[k], surveys[m].scale.usual)
+        });
+        if !verdict.sure && verdict.mag.is_some() && (0..surveys.len()).any(|m| m != n && listed[m] == listed[n] && inside(m)) {
+            verdict.mag = None;
+            surveys[n].verdicts[i] = verdict;
+        }
         let mut same = Vec::new();
         for (m, tree) in trees.iter().enumerate().filter(|(m, _)| *m != n && listed[*m] == listed[n]) {
             match (tree.nearest([own.x, own.y], SAME), verdict.mag) {
@@ -911,7 +995,9 @@ pub fn agree(surveys: &mut [Survey]) {
     let hearts: Vec<Point> = surveys.iter().flat_map(|s| s.hearts.iter().copied()).collect();
     for s in surveys {
         s.hearts.clone_from(&hearts);
-        s.kept = kept.iter().filter(|(listed, _)| *listed == s.listed).map(|(_, own)| *own).collect();
+        // À sa place dans le filtre le plus net, et à celle d'ici
+        let own = s.found.iter().zip(&s.verdicts).filter(|(_, v)| v.mag.is_none()).map(|(s, _)| *s);
+        s.kept = kept.iter().filter(|(listed, _)| *listed == s.listed).map(|(_, own)| *own).chain(own).collect();
     }
 }
 
@@ -974,7 +1060,7 @@ pub fn remove_stars(a: &Plane, name: &str, known: &[[f64; 3]], survey: &Survey, 
                 let mut mag = v.mag;
                 if !v.sure {
                     let cell = |v: f64, n: usize| (v.round_ties_even().max(0.0) as usize).min(n - 1);
-                    if old.nearest([s.x, s.y], 3.0).is_some() {
+                    if old.near([s.x, s.y], usize::MAX, 10.0).into_iter().any(|(far, k)| far <= heartland(&kept[k], usual)) {
                         mag = None; // gardé au premier passage
                     } else if s.a < 3.0 * usual && edge.at(cell(s.x, w), cell(s.y, h)) > 0 {
                         // Contre un trou déjà rempli : une miette d'étoile
@@ -1011,7 +1097,7 @@ pub fn remove_stars(a: &Plane, name: &str, known: &[[f64; 3]], survey: &Survey, 
         } else {
             edge = cv::dilate(&hole, 3);
         }
-        result = Some(patch(now, &hole, &mut seed));
+        result = Some(patch(now, &mut hole, map, &mut seed));
         report(0.5 + 0.5 * turn as f64)?;
     }
     Ok(result.unwrap_or_else(|| a.clone()))
@@ -1042,7 +1128,6 @@ pub fn starless(images: &[(&Plane, &str)], known: &[[f64; 3]]) -> Result<Vec<Pla
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::stats::median;
 
     fn field(w: usize, h: usize) -> Plane {
         let mut seed = 3;
@@ -1106,7 +1191,7 @@ mod tests {
                 small.at(x, y) + light(math::hypot(x as f64 - 300.0, y as f64 - 250.0)) as f32
             });
             let found = catalogue(&a, 5.0).0;
-            giants(&a, &found, &look_like_stars(&found)).iter().map(|s| math::hypot(s.x - 300.0, s.y - 250.0) < 2.0).collect::<Vec<_>>()
+            giants(&a, &found, &look_like_stars(&found), 1.8, 0.05).iter().map(|s| math::hypot(s.x - 300.0, s.y - 250.0) < 2.0).collect::<Vec<_>>()
         };
         let glow = |r: f64| 0.25 * (-r / 45.0).exp();
         assert_eq!(with(&|r| (40.0 * (-r * r / 90.0).exp() + glow(r)).min(0.9)), [true]);

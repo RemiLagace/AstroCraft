@@ -202,6 +202,76 @@ def test_une_geante_d_un_seul_filtre_ne_creuse_pas_la_nebuleuse(tools):
     assert np.mean(after[1][ring] != images[1][ring]) < 0.75
 
 
+def planetary(radius, ring=False, size=500):
+    """Disque ou anneau d'une nébuleuse planétaire, au milieu."""
+    far = np.hypot(*(np.mgrid[:size, :size] - size / 2))
+    light = 0.3 * (far < radius) - (0.18 * (far < 0.55 * radius) if ring else 0)
+    return far, cv2.GaussianBlur(light, (0, 0), 1.3)
+
+
+def crowd(clear, size=500):
+    """Champ d'étoiles, sauf à moins de `clear` pixels du milieu."""
+    stars = synth.field(3, 200, size, size, peaks=(0.01, 0.6))
+    return stars[np.hypot(stars[:, 0] - size / 2, stars[:, 1] - size / 2) > clear]
+
+
+@pytest.mark.parametrize("listed", [False, True])
+def test_un_trou_n_est_jamais_plus_clair_que_la_photo(tools, sky, listed):
+    """Une étoile ne fait qu'ajouter de la lumière : derrière elle, il n'y en a jamais plus.
+
+    Au bord d'un objet vif, le trou se remplissait de sa lumière (M45, NGC 7023).
+    """
+    known = fakesky.seen(sky[0], RA, DEC, W, H, SCALE, 20)
+    yy, xx = np.mgrid[:H, :W]
+    bright = 0.3 * (np.sin(xx / 25) > 0.3)
+    image = picture(known, 0.0005, 5, cv2.GaussianBlur(bright, (0, 0), 1.5))
+    given = {"known": known[:, [0, 1, 3]]} if listed else {}
+    result = tools.image("remove_stars", image, name="L/0", **given)
+    assert (result != image).mean() > 0.02
+    more = cv2.GaussianBlur(result, (0, 0), 1.5) - cv2.GaussianBlur(image, (0, 0), 1.5)
+    assert more.max() < 0.02
+
+
+@pytest.mark.parametrize(("radius", "ring"), [(15, 0), (30, 0), (60, 0), (15, 1), (30, 1)])
+def test_une_nebuleuse_planetaire_n_est_pas_une_etoile_saturee(remove, radius, ring):
+    """Plate et ronde comme elle, mais sans lueur autour."""
+    far, light = planetary(radius, ring)
+    noise = np.random.default_rng(1).normal(0, 0.0006, far.shape)
+    image = synth.add_stars(0.05 + light + noise, crowd(radius + 40), 3.0)
+    near = far < radius
+    assert np.abs(remove(image) - image)[near].sum() < 0.05 * light[near].sum()
+
+
+def test_un_ciel_clair_ne_change_rien(remove):
+    """Sous un ciel de ville, un cœur de galaxie pâle paraissait plat, comme une étoile saturée."""
+    far = np.hypot(*(np.mgrid[:500, :500] - 250.0))
+    light = 0.03 * np.exp(-far / 9) + 0.01 * np.exp(-far / 40)
+    noise = np.random.default_rng(1).normal(0, 0.0004, far.shape)
+    stars = crowd(60)
+    stars[:, 2] *= 0.1
+    image = synth.add_stars(light + noise, stars, 3.0)
+    lost = [np.abs(remove(image + sky) - image - sky)[far < 25].sum() for sky in (0.05, 0.6)]
+    assert max(lost) < 0.05 * light[far < 25].sum()
+
+
+def test_le_filtre_le_plus_net_decide_pour_un_noyau_de_galaxie(tools):
+    """Comme NGC 4565 : à peine visible en bleu, son noyau y passait pour une étoile, à quelques
+    pixels du centre vu en rouge."""
+    yy, xx = np.mgrid[:500, :500] - 250.0
+    core = 0.03 * np.exp(-np.hypot(xx, yy) / 4)
+    disc = 0.02 * np.exp(-np.hypot((xx - 6) / 5, (yy - 4) / 2) / 6)
+    stars = crowd(60)
+    images = []
+    for n, (part, wide) in enumerate(((0.12, 0.25), (1, 1))):
+        noise = np.random.default_rng(n).normal(0, 0.0003, xx.shape)
+        image = synth.add_stars(0.05 + part * (core + wide * disc) + noise, stars, 2.6)
+        images.append(image.astype(np.float32))
+    after = [a[0] for a in tools.run("remove_stars", *images, name="B/0")[1]]
+    near = np.hypot(xx, yy) < 5
+    for image, result in zip(images, after, strict=True):
+        assert np.mean(result[near] != image[near]) < 0.05
+
+
 @pytest.mark.parametrize("sky", [0.02, 0.1])
 @pytest.mark.parametrize("fwhm", [3.0, 5.0])
 @pytest.mark.parametrize("core", [

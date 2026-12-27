@@ -41,9 +41,9 @@
   "[53.654, 52.503, 1863689954.646, -3.88, -110.37]": {"to_date": [54.2071, 52.6032], "from_date": [53.1028, 52.4015], "to_j2050": [54.5895, 52.6661], "from_j2050": [52.7237, 52.3362], "to_b1950": [52.7238, 52.3362], "from_b1950": [54.5894, 52.6661], "altaz": [-27.0163, 329.223], "hour_angle": 8.75773, "sidereal": 185.563, "sun": [303.539, -19.8649], "sun_separation": 117.806, "sun_altitude": -25.0632, "sun_on_path": 44.1764},
   "[251.464, -59.013, 1916748260.963, 56.633, -63.416]": {"to_date": [252.132, -59.0693], "from_date": [250.798, -58.9548], "to_j2050": [252.546, -59.099], "from_j2050": [250.386, -58.922], "to_b1950": [250.386, -58.922], "from_b1950": [252.546, -59.099], "altaz": [-49.1093, 128.966], "hour_angle": -6.53658, "sidereal": 154.08, "sun": [183.746, -1.62193], "sun_separation": 77.3262, "sun_altitude": 26.7221, "sun_on_path": 3.16725}
  }},
- "catalogue": {"version": [13, 7, 6], "results": {
+ "catalogue": {"version": [13, 7, 7], "results": {
   "ciel": {"stars": "catalogue", "pairs": 55, "error": 0.0482897, "ra": 39.993, "dec": 60.9983, "scale": 2.99988},
-  "sans étoiles": ["9ebda7b403f1505b", "520x700", 0.049371]
+  "sans étoiles": ["ee462ff2bb61a97e", "520x700", 0.049341]
  }},
  "champs": {"version": null, "results": {
   "info": {"auto_quit": "bool", "commit": "selon le cas", "home": "str", "locales": [{"code": "str", "name": "str"}], "quit": "bool", "version": "str"},
@@ -519,10 +519,10 @@
   "export {\"brightness\": 72, \"denoise\": 100, \"detail\": 90, \"saturation\": 90, \"degreen\": 15, \"red\": 25, \"green\": -10, \"blue\": 5, \"contrast\": 85, \"stars\": 100, \"starcolour\": 90, \"angle\": 90, \"mirror\": 1}": ["e49c09dcaae50d7a", "627x486x3", 28321.0, 6539.8, 18028.0]
  }},
  "export": {"version": null, "results": {
-  "share": ["bb6304708472bc5d", "446x586x3", 54.312, 54.356, 54.524],
-  "jpeg": ["242afd26835af0fe", "446x586x3", 54.286, 54.369, 54.491],
-  "png": ["dd6585ba1e594e66", "446x586x3", 54.294, 54.26, 54.64],
-  "tiff": ["40058850f0493283", "446x586x3", 13953.0, 13945.0, 14043.0]
+  "share": ["7cd0e0586fb7ed79", "446x586x3", 54.301, 54.35, 54.521],
+  "jpeg": ["271767900eb10a82", "446x586x3", 54.278, 54.366, 54.488],
+  "png": ["2dc61fcaa5450dce", "446x586x3", 54.289, 54.255, 54.636],
+  "tiff": ["d513be928ef7c852", "446x586x3", 13952.0, 13944.0, 14042.0]
  }},
  "images montrées": {"version": null, "results": {
   "photo": "448a638c74a30298 12073 octets",
@@ -533,9 +533,9 @@
   "pixel": "93e360426afc6bd6 4844 octets",
   "photo d'une trace": "b43fa9b21b0561ad 71264 octets",
   "trace": "7336ca18b1032211 72722 octets",
-  "aperçu": "316b49ee145eb018 33255 octets",
-  "aperçu HOO": "316b49ee145eb018 33255 octets",
-  "loupe": "b80db67edc599bc9 25925 octets"
+  "aperçu": "8dd6b95ec2b6685f 33267 octets",
+  "aperçu HOO": "8dd6b95ec2b6685f 33267 octets",
+  "loupe": "79564196e625bc91 25947 octets"
  }},
  "photos": {"version": null, "results": {
   "Ha_0.fit": ["6a78442c1b5057ba", "500x640", 0.060322],
@@ -577,9 +577,9 @@
   "Ha": ["d687e97d81fc1398", "500x640", 0.048288],
   "OIII": ["602ffb6aba057e62", "500x640", 0.046827]
  }},
- "piles, starless": {"version": [13, 7, 13], "results": {
-  "Ha": ["5f50483336cda8c2", "500x640", 0.04696],
-  "OIII": ["1906ae4ea3bb842c", "500x640", 0.045524]
+ "piles, starless": {"version": [13, 7, 14], "results": {
+  "Ha": ["78dd2b616e54987d", "500x640", 0.04696],
+  "OIII": ["efc42f6552fe8b2b", "500x640", 0.045524]
  }},
  "projet": {"version": null, "results": {
   "counts": {"light": 14, "dark": 4, "flat": 8, "bias": 4, "stacked": 0, "kept": 13},

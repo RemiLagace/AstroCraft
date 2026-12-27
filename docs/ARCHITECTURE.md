@@ -97,6 +97,10 @@ pass for a star. A tight cluster leaves with its shared glow (`Survey::measure`)
 heart of a galaxy has only one or two. Stars that touch are detected as one large object: `untangle` separates them, one per
 sharp point (`pointed`), while the core of a galaxy is a smooth bump. A cluster too tight for any star to stand out (M80 in a
 wide field) still looks like a galaxy: only the catalogue removes it.
+
+**A filled hole is never brighter than the photo** (`fill_below`): a star only adds light. Where the filling is brighter, it comes
+from a bright neighbour left on the edge of the hole, or from a nebula that would cover a dust lane: the photo is given back,
+and the rest is filled again. To judge a change, measure this added light on real photos, compared with `main`, not only by eye.
 `built[].stars` says which one was used.
 
 ## Rules to follow
