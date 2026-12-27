@@ -130,6 +130,33 @@ Project {
         tryVerify(() => !Dev.preview.busy && !Dev.zoomed.busy)
         Dev.active = false
     }
+    function test_un_petit_cercle_se_deplace_par_son_centre() {
+        Recipe.edit({ keep: [[0.5, 0.5, 0.05]], off: [] })
+        Dev.enter(false)
+        tryVerify(() => !Dev.preview.busy && Dev.place !== null)
+        Dev.select("starless")
+        const stage = createTemporaryObject(stages, test.parent)
+        const circle = () => shown(stage).find(i => i.zone !== undefined && i.width > 0)
+        tryVerify(() => circle() !== undefined && circle().width < 80)
+        const drag = (x, y) => {
+            mousePress(circle(), x, y)
+            for (let i = 1; i <= 5; i++)
+                mouseMove(stage, circle().mapToItem(stage, x, y).x + 8, circle().mapToItem(stage, x, y).y + 6)
+            mouseRelease(stage)
+        }
+        const before = Recipe.value.keep[0]
+        drag(circle().width / 2, circle().height / 2)
+        compare(Recipe.value.keep[0][2], before[2]) // la taille ne change pas
+        verify(Recipe.value.keep[0][0] > before[0] && Recipe.value.keep[0][1] > before[1])
+        const moved = Recipe.value.keep[0]
+        drag(circle().width * 0.854 + 4, circle().height * 0.854 + 4)
+        verify(Recipe.value.keep[0][2] > moved[2]) // la poignée agrandit toujours
+        fuzzyCompare(Recipe.value.keep[0][0], moved[0], 1e-9)
+        Recipe.edit({ keep: [] })
+        Dev.select("light")
+        tryVerify(() => !Dev.preview.busy && !Dev.zoomed.busy)
+        Dev.active = false
+    }
     function test_auto_propose_un_cercle() {
         Recipe.edit({ gradient: 1 })
         Dev.auto_ = null

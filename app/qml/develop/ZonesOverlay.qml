@@ -84,7 +84,10 @@ Item {
                 border { width: 2; color: "#000000" }
 
                 FrameDrag {
-                    anchors.centerIn: parent
+                    // Large pour le doigt, mais sans couvrir le centre d'un petit cercle, qui sert à le déplacer
+                    readonly property real away: Math.max(0, 22 - 0.2 * circle.width)
+                    x: (parent.width - width) / 2 + away
+                    y: (parent.height - height) / 2 + away
                     width: 44
                     height: 44
                     space: overlay
