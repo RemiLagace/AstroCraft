@@ -15,6 +15,23 @@ function touched(m, x, y, size) {
     const [u, v] = toSource(m, x, y)
     return resized([clamp(u, 0, 1), clamp(v, 0, 1)], size / m[6])
 }
+/// Partie de l'image finale montrée par la loupe, en pixels : même calcul que le moteur (`loupe`, developer.rs).
+function pane(full, x, y, width, height) {
+    const w = Math.min(width, full[0]), h = Math.min(height, full[1])
+    const start = (f, all, size) => Math.floor(Math.min(Math.max(f * all - size / 2, 0), all - size))
+    return [start(x, full[0], w), start(y, full[1], h), w, h]
+}
+/// La correspondance `m`, vue depuis cette partie seulement.
+function within(m, full, pane) {
+    const a = pane[0] / full[0], b = pane[2] / full[0], c = pane[1] / full[1], d = pane[3] / full[1]
+    const [x, y] = toSource(m, a, c)
+    return [m[0] * b, m[1] * d, x, m[3] * b, m[4] * d, y, m[6] / b]
+}
+/// Le point touché est-il déjà dans ce cercle ? `size` : largeur et hauteur de ce qui est affiché.
+function holds(m, size, zone, x, y) {
+    const [u, v] = toView(m, zone[0], zone[1])
+    return Math.hypot((x - u) * size[0], (y - v) * size[1]) < zone[2] * m[6] * size[0]
+}
 /// Nouveau cercle au milieu de ce qui est affiché.
 function fresh(m) {
     if (!m) return [0.5, 0.5, 0.15]

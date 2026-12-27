@@ -26,6 +26,7 @@ void LatestImage::clear()
     forget();
     m_waiting = {};
     m_image = {};
+    m_body.clear();
     emit imageChanged();
 }
 
@@ -45,6 +46,7 @@ void LatestImage::start(const Order &order)
             if (generation == m_generation) {
                 m_shown = order;
                 m_image = image;
+                m_body = order.body;
                 emit imageChanged();
                 emit done(headers, m_waiting.path.isEmpty() || m_waiting == order);
             }

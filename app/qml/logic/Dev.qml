@@ -55,6 +55,12 @@ QtObject {
         }
         onFailed: (status, text) => dev.error = Net.failure(status, text)
     }
+    // Ce que la loupe doit montrer, en pixels de l'image finale, et ce que montre l'image déjà reçue
+    readonly property var pane: loupe && size ? Zones.pane(size, loupe.x, loupe.y, loupeSize.width, loupeSize.height) : null
+    readonly property var paneShown: {
+        const b = size && zoomed.body ? JSON.parse(zoomed.body) : null
+        return b ? Zones.pane(size, b.x, b.y, b.width, b.height) : null
+    }
     readonly property LatestImage zoomed: LatestImage {
         onFailed: (status, text) => dev.error = Net.failure(status, text)
     }
@@ -173,6 +179,11 @@ QtObject {
         if (!preview.busy) // sinon l'aperçu en cours la demandera à la fin
             loadLoupe()
     }
+    /// Fait glisser l'image sous la loupe, à partir de `from` (une valeur de `pane`), sans dépasser ses bords.
+    function slideLoupe(from, dx, dy) {
+        const middle = (start, part, all) => (Math.min(Math.max(start, 0), all - part) + part / 2) / all
+        openLoupe(middle(from[0] - dx, from[2], size[0]), middle(from[1] - dy, from[3], size[1]))
+    }
     function loadLoupe() {
         const body = { recipe: Recipe.value, x: loupe.x, y: loupe.y, width: loupeSize.width, height: loupeSize.height }
         if (seen)
@@ -283,9 +294,9 @@ QtObject {
     function removeZone(i) { setCircles(circles.filter((_, n) => n !== i)) }
     function setZone(i, zone, key) { setCircles(circles.map((z, n) => n === i ? zone : z), key) }
     /// Garde l'objet touché, parti à tort avec les étoiles.
-    function keepAt(x, y, size) {
-        if (place && circles.length < Zones.MAX)
-            setCircles(circles.concat([Zones.touched(place, x, y, size)]))
+    function keepAt(x, y, radius, m = place, shown = size) {
+        if (m && circles.length < Zones.MAX && !circles.some(z => Zones.holds(m, shown, z, x, y)))
+            setCircles(circles.concat([Zones.touched(m, x, y, radius)]))
     }
     function setGradient(level) {
         // « Sur mesure » commence avec un cercle, sur l'objet si « auto » l'a trouvé, sinon au milieu

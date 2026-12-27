@@ -21,7 +21,7 @@ Rectangle {
         Accessible.description: Tr.t("develop.image.help")
         onTapped: (x, y) => {
             forceActiveFocus()
-            if (Dev.mask && Dev.keeping)
+            if (Dev.mask && Dev.keeping && !Dev.loupe) // loupe ouverte : l'objet se touche dedans, en grand
                 Dev.keepAt(x, y, Theme.compact ? 0.09 : 0.04) // assez grand pour le doigt
             else
                 Dev.openLoupe(x, y)

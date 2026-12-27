@@ -105,7 +105,9 @@ flat and bright as a saturated star (NGC 3242), and nebulae only a few star widt
 
 **The user has the last word**: touching an object on the star mask puts a circle on it (`keep` in the recipe), and the photo from
 before star removal comes back there (`kept` in `view.rs`, `give_back` in `developer.rs`). Only the rendering changes, not the
-stacks, so it is immediate. This is the answer to the cases no rule solves, rather than one more rule.
+stacks, so it is immediate. This is the answer to the cases no rule solves, rather than one more rule. The same gesture works in the
+magnifier: `pane` in `zones.js` repeats the engine's calculation (`loupe` in `developer.rs`) to know which pixels it shows; change
+both together, otherwise the circle lands beside the object near the edges of the photo.
 
 **A star shines in every filter, a knot of nebula in a few lines only.** `gather` lists the objects of all the filters, `probe`
 measures each of them in every filter, and `knots` compares: an object almost missing where a star this bright would show well

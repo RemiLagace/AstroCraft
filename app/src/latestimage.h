@@ -11,11 +11,13 @@ class LatestImage : public QObject {
     QML_ELEMENT
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QImage image READ image NOTIFY imageChanged) // la dernière reçue
+    Q_PROPERTY(QString body READ body NOTIFY imageChanged) // la demande de cette image
 public:
     using QObject::QObject;
 
     bool busy() const { return m_busy; }
     QImage image() const { return m_image; }
+    QString body() const { return m_body; }
 
     /// Pendant un calcul, une nouvelle demande remplace celle qui attendait.
     Q_INVOKABLE void ask(const QString &path, const QString &body);
@@ -45,6 +47,7 @@ private:
 
     Order m_shown, m_waiting;
     QImage m_image;
+    QString m_body;
     int m_generation = 0;
     bool m_busy = false;
 };

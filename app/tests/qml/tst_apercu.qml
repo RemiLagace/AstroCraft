@@ -130,6 +130,97 @@ Project {
         tryVerify(() => !Dev.preview.busy && !Dev.zoomed.busy)
         Dev.active = false
     }
+    /// Écran Embellir sur le masque des étoiles, loupe ouverte si `at` est donné.
+    function onMask(keep, at) {
+        Recipe.edit({ keep: keep, off: [] })
+        Dev.enter(false)
+        Dev.select("starless")
+        Dev.lookMask(true)
+        tryVerify(() => !Dev.preview.busy && Dev.place !== null)
+        const stage = createTemporaryObject(stages, test.parent)
+        if (at) {
+            Dev.openLoupe(at[0], at[1])
+            tryVerify(() => !Dev.zoomed.busy && Dev.paneShown !== null)
+        }
+        waitForRendering(stage)
+        return stage
+    }
+    function leave() {
+        Dev.loupe = null
+        Recipe.edit({ keep: [] })
+        Dev.select("light")
+        tryVerify(() => !Dev.preview.busy && !Dev.zoomed.busy)
+        Dev.active = false
+    }
+    function finger(stage, x, y, dx, dy) {
+        const touch = touchEvent(stage)
+        touch.press(1, stage, x, y).commit()
+        for (let i = 1; i <= 8 && (dx || dy); i++)
+            touch.move(1, stage, x + dx * i / 8, y + dy * i / 8).commit()
+        touch.release(1, stage, x + dx, y + dy).commit()
+    }
+    function test_le_doigt_deplace_un_petit_cercle_data() {
+        return [0.05, 0.02, 0.01].map(r => ({ tag: "rayon " + r, r: r }))
+    }
+    function test_le_doigt_deplace_un_petit_cercle(data) {
+        const stage = onMask([[0.5, 0.5, data.r]])
+        const circle = shown(stage).find(i => i.zone !== undefined)
+        const at = circle.mapToItem(stage, circle.width / 2, circle.height / 2)
+        finger(stage, at.x + 8, at.y + 8, 48, 32) // un doigt ne vise pas au pixel près
+        const [x, y, r] = Recipe.value.keep[0]
+        compare(Recipe.value.keep.length, 1)
+        compare(r, data.r)
+        verify(x > 0.55 && y > 0.55)
+        leave()
+    }
+    function test_toucher_un_objet_dans_la_loupe_le_garde_data() {
+        return [{ tag: "milieu", at: [0.5, 0.5] }, { tag: "coin", at: [0, 0] }, { tag: "bord", at: [1, 0.3] }]
+    }
+    function test_toucher_un_objet_dans_la_loupe_le_garde(data) {
+        const stage = onMask([], data.at)
+        const loupe = shown(stage).find(i => i.spot !== undefined)
+        const corner = [0, 1].map(i => { // coin de l'image envoyée par le moteur
+            const all = Dev.size[i], part = [loupe.wide, loupe.tall][i]
+            return Math.floor(Math.min(Math.max(data.at[i] * all - part / 2, 0), all - part))
+        })
+        const at = loupe.mapToItem(stage, 1 + 60, 1 + 40)
+        finger(stage, at.x, at.y, 0, 0)
+        compare(Recipe.value.keep.length, 1)
+        const [x, y, r] = Recipe.value.keep[0]
+        fuzzyCompare(x * Dev.size[0], corner[0] + 60, 0.6)
+        fuzzyCompare(y * Dev.size[1], corner[1] + 40, 0.6)
+        verify(r < 0.02) // plus petit que sur l'image entière
+        finger(stage, at.x + 26, at.y - 14, 0, 0) // déjà gardé : pas de second cercle dessus
+        compare(Recipe.value.keep.length, 1)
+        leave()
+    }
+    function test_glisser_dans_la_loupe_la_deplace() {
+        const stage = onMask([], [0.45, 0.5])
+        const loupe = shown(stage).find(i => i.spot !== undefined)
+        const side = loupe.x, from = Dev.pane
+        const at = loupe.mapToItem(stage, loupe.wide - 20, 40)
+        finger(stage, at.x, at.y, -160, 24)
+        compare([Dev.pane[0] - from[0], Dev.pane[1] - from[1]], [160, -24]) // l'image suit le doigt
+        verify(Dev.loupe.x > 0.5)
+        compare(loupe.x, side) // la loupe ne change pas de coin sous le doigt
+        compare(Recipe.value.keep, [])
+        tryVerify(() => !Dev.zoomed.busy)
+        compare(Dev.paneShown, Dev.pane)
+        finger(stage, at.x, at.y, 0, 0)
+        compare(Recipe.value.keep.length, 1)
+        const circle = shown(loupe).find(i => i.zone !== undefined)
+        const middle = circle.mapToItem(stage, circle.width / 2, circle.height / 2)
+        fuzzyCompare(middle.x, at.x, 1)
+        const before = Recipe.value.keep[0], pane = Dev.pane
+        finger(stage, middle.x - 6, middle.y - 6, -60, 30) // un cercle s'y glisse aussi, au pixel près
+        fuzzyCompare((Recipe.value.keep[0][0] - before[0]) * Dev.size[0], -60, 0.6)
+        fuzzyCompare((Recipe.value.keep[0][1] - before[1]) * Dev.size[1], 30, 0.6)
+        compare(Dev.pane, pane)
+        shown(stage).find(i => i.tapped !== undefined).tapped(0.2, 0.3) // sur l'image, toucher déplace la loupe ouverte
+        compare(Dev.loupe.x, 0.2)
+        compare(Recipe.value.keep.length, 1)
+        leave()
+    }
     function test_un_petit_cercle_se_deplace_par_son_centre() {
         Recipe.edit({ keep: [[0.5, 0.5, 0.05]], off: [] })
         Dev.enter(false)
