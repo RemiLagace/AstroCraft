@@ -197,11 +197,29 @@ Project {
         compare(Recipe.value.keep.length, 1)
         leave()
     }
+    function test_au_telephone_un_petit_cercle_tient_dans_la_loupe() {
+        const stage = onMask([[0.5, 0.5, 0.01]], [0.5, 0.5])
+        stage.width = 360
+        stage.height = 260 // le reste de l'écran sert aux réglages
+        const loupe = shown(stage).find(i => i.spot !== undefined)
+        loupe.density = 2 // écran très fin : 2 pixels de l'image dans un point
+        verify(loupe.wide > 280 && loupe.tall > 150)
+        verify(loupe.x >= 0 && loupe.x + loupe.width <= 360 && loupe.y + loupe.height <= 260)
+        compare([Dev.pane[2], Dev.pane[3]], [loupe.wide * 2, loupe.tall * 2])
+        const circle = shown(loupe).find(i => i.zone !== undefined)
+        fuzzyCompare(circle.width, 30, 0.1)
+        const at = loupe.mapToItem(stage, 1 + 40, 1 + 60)
+        const corner = [Dev.pane[0], Dev.pane[1]]
+        finger(stage, at.x, at.y, 0, 0)
+        fuzzyCompare(Recipe.value.keep[1][0] * Dev.size[0], corner[0] + 80, 1)
+        fuzzyCompare(Recipe.value.keep[1][1] * Dev.size[1], corner[1] + 120, 1)
+        leave()
+    }
     function test_glisser_dans_la_loupe_la_deplace() {
         const stage = onMask([], [0.45, 0.5])
         const loupe = shown(stage).find(i => i.spot !== undefined)
         const side = loupe.x, from = Dev.pane
-        const at = loupe.mapToItem(stage, loupe.wide - 20, 40)
+        const at = loupe.mapToItem(stage, loupe.wide - 20, 80) // sous le bouton de fermeture
         finger(stage, at.x, at.y, -160, 24)
         compare([Dev.pane[0] - from[0], Dev.pane[1] - from[1]], [160, -24]) // l'image suit le doigt
         verify(Dev.loupe.x > 0.5)
