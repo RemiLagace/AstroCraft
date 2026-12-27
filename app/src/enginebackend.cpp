@@ -1,13 +1,19 @@
 #include "enginebackend.h"
+#include "backup.h"
 
 #include <astrocraft.h>
 
 #include <QDir>
+#include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QStandardPaths>
 
 #include <memory>
+
+#ifdef Q_OS_IOS
+void iosMarkBackup(const QMap<QString, bool> &folders); // device_ios.mm
+#endif
 
 namespace {
 
@@ -67,7 +73,15 @@ EngineBackend::EngineBackend(QObject *parent) : Backend(parent)
     QDir().mkpath(home);
 #ifdef Q_OS_IOS
     // « Fichiers » ne montre le dossier d'une application que s'il contient quelque chose
-    QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + QStringLiteral("/FITS"));
+    const QString documents = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    QDir().mkpath(documents + QStringLiteral("/FITS"));
+    // iOS sauvegarde quand l'appareil est verrouillé : marquer en quittant l'écran suffit pour ce qui a changé entre-temps
+    const auto mark = [home, documents] { iosMarkBackup(backupMarks(home, documents)); };
+    mark();
+    connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [mark](Qt::ApplicationState state) {
+        if (state != Qt::ApplicationActive)
+            mark();
+    });
 #endif
     ac_start(home.toUtf8().constData(), localeFolder().toUtf8().constData());
 }

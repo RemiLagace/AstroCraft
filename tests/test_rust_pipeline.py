@@ -174,6 +174,14 @@ def test_vitesse_d_abord(rust, project):
     assert exact(plain) and not exact(marked)
 
 
+def test_photos_dans_la_sauvegarde(rust):
+    """Éteint d'abord : des gigaoctets de photos empêcheraient toute sauvegarde iCloud."""
+    assert rust.get("settings")["backup_photos"] is False
+    assert rust.refused("PUT", "settings", {"backup_photos": 1}) == "invalid"
+    assert rust.call("PUT", "settings", {"backup_photos": True})["backup_photos"] is True
+    rust.call("PUT", "settings", {"backup_photos": False})
+
+
 def test_options_experimentales(rust):
     """Éteintes tant que l'utilisateur ne les demande pas."""
     assert rust.get("settings")["experimental"] is False

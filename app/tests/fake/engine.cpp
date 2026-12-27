@@ -76,7 +76,7 @@ void begin()
 {
     requests = {};
     settings = json(R"({"language": null, "night": false, "latitude": 45.51, "longitude": -73.57,
-        "indi_host": "localhost", "indi_port": 7624, "auto_quit": true, "fast": false, "experimental": false})").toObject();
+        "indi_host": "localhost", "indi_port": 7624, "auto_quit": true, "fast": false, "experimental": false, "backup_photos": false})").toObject();
     job = {};
     project = json(R"({"id": "essai", "name": "Essai", "path": "/projets/essai", "folders": ["/photos"], "credits": [],
         "picky": "normal", "rejection": "normal", "pixels": {"dead": true, "isolated": true, "keep": []},

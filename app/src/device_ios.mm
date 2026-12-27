@@ -1,13 +1,26 @@
-// Ce que seul iOS demande : garder l'écran allumé, et la feuille de partage pour sortir une image de l'application.
+// Ce que seul iOS demande : garder l'écran allumé, la feuille de partage pour sortir une image de l'application, et ce que
+// la sauvegarde laisse de côté.
 #include "device.h"
 
 #include <QFile>
+#include <QMap>
 
 #import <UIKit/UIKit.h>
 
 void iosKeepScreenOn(bool on)
 {
     dispatch_async(dispatch_get_main_queue(), ^{ UIApplication.sharedApplication.idleTimerDisabled = on; });
+}
+
+void iosMarkBackup(const QMap<QString, bool> &folders)
+{
+    for (auto it = folders.cbegin(); it != folders.cend(); ++it) {
+        NSError *error = nil;
+        NSURL *url = [NSURL fileURLWithPath:it.key().toNSString() isDirectory:YES];
+        // Posée sur un dossier, la marque vaut pour tout son contenu, présent et à venir
+        if (![url setResourceValue:@(it.value()) forKey:NSURLIsExcludedFromBackupKey error:&error])
+            qWarning("sauvegarde : %s", error.localizedDescription.UTF8String);
+    }
 }
 
 bool iosShare(const QString &path)

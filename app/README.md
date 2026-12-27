@@ -65,6 +65,8 @@ xcrun devicectl device install app --device DEVICE build-ios/Release-iphoneos/as
 `-DCMAKE_OSX_SYSROOT=iphonesimulator`; `-DASTROCRAFT_IOS_SHOTS=ON` also builds the screenshot tool, with the real engine. With a free Apple
 account, choose your own `ASTROCRAFT_IOS_ID`, trust your account on the device (Settings, General, VPN & Device Management), and install again every 7 days.
 Photos go in the app's folder, seen in the Files app. iOS moves that folder at each update: `drives::current` repairs the paths kept by the projects.
+The device backup (iCloud or computer) leaves out what can be made again or found elsewhere: calculations, star catalogue, photos from public
+archives, and, unless the user asks for them in the settings, the photos dropped in the app's folder (`backup.cpp`). It keeps projects, settings, exports, and photos taken or copied from a telescope.
 
 ## Screenshots
 

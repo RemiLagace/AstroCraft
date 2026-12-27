@@ -69,6 +69,22 @@ AppDialog {
             }
             Txt { text: Tr.t("experimental.help"); kind: Txt.Small; Layout.fillWidth: true }
         }
+        ColumnLayout {
+            visible: Qt.platform.os === "ios" // ailleurs, aucune sauvegarde de l'appareil ne prend les photos de l'application
+            spacing: 6
+            Layout.fillWidth: true
+
+            RowLayout {
+                spacing: 12
+                Txt { text: Tr.t("backup.title"); kind: Txt.H3; Layout.fillWidth: true }
+                Toggle {
+                    text: Tr.t("backup.title")
+                    on: Store.settings.backup_photos === true
+                    onFlipped: Store.saveSettings({ backup_photos: !on })
+                }
+            }
+            Txt { text: Tr.t("backup.help"); kind: Txt.Small; Layout.fillWidth: true }
+        }
         Btn {
             visible: Store.hasProject
             text: Tr.t("project.name")

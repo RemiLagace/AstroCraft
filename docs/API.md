@@ -14,9 +14,10 @@ Translation key: `err.<code>`, with `{need}` and `{free}` replaced. A rejected f
 
 ## General
 - `GET /api/info` → `{version, commit, locales: [{code, name}], home, quit}`; `commit` = git commit of the app (`-dirty`: modified folder), `null` if unknown; `quit` and `auto_quit` are always `false`; `name` = `language.name` key of the file.
-- `GET /api/settings`, `PUT /api/settings`: `{language, night, latitude, longitude, indi_host, indi_port, auto_quit, star_method, fast, experimental}`
+- `GET /api/settings`, `PUT /api/settings`: `{language, night, latitude, longitude, indi_host, indi_port, auto_quit, star_method, fast, experimental, backup_photos}`
   (`null` = not set). Partial PUT accepted, returns the complete object. `language` stays `null`, and follows the system, until the user
   chooses one. `experimental` (off at first) only tells the interface to show what leads to the telescope.
+  `backup_photos` (off at first, iOS only): the device backup also takes the photos dropped in the app's folder.
 - `GET /api/browse?path=` → `{path, parent, folders: [{name, path}], fits, shortcuts: [{code, path, name?}], mount_first}`
   (`fits` = number of FITS files directly in the folder; shortcut codes: `home, pictures, downloads, captures`,
   and `drive` for each USB stick or other disk, with its name in `name`; `mount_first`: here, a USB stick must first be opened in the

@@ -47,6 +47,7 @@ qt_add_qml_module(astrocraftui
     SOURCES
         src/api.cpp src/api.h
         src/backend.cpp src/backend.h
+        src/backup.cpp src/backup.h
         src/courier.cpp src/courier.h
         src/device.cpp src/device.h
         src/glyph.cpp src/glyph.h

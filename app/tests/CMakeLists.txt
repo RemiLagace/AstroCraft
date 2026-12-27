@@ -33,6 +33,11 @@ target_link_libraries(tst_trash PRIVATE astrocraftui Qt6::Test)
 astrocraft_warnings(tst_trash)
 add_test(NAME trash COMMAND tst_trash)
 
+qt_add_executable(tst_backup tst_backup.cpp)
+target_link_libraries(tst_backup PRIVATE astrocraftui Qt6::Test)
+astrocraft_warnings(tst_backup)
+add_test(NAME backup COMMAND tst_backup)
+
 # Avec le vrai moteur, `shots` s'en sert : lui donner un ASTROCRAFT_HOME à part
 qt_add_executable(shots shots/main.cpp)
 target_link_libraries(shots PRIVATE $<IF:$<TARGET_EXISTS:enginebackend>,enginebackend,${fake}> astrocraftuiplugin Qt6::Test)
@@ -42,4 +47,4 @@ if(NOT TARGET enginebackend OR ASTROCRAFT_ENGINE_FAKE)
     set_tests_properties(screens PROPERTIES ENVIRONMENT "${settings}")
 endif()
 
-set_tests_properties(logic threads trash PROPERTIES ENVIRONMENT "${settings}")
+set_tests_properties(logic threads trash backup PROPERTIES ENVIRONMENT "${settings}")
