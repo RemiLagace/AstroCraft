@@ -183,6 +183,9 @@ Project {
             const all = Dev.size[i], part = [loupe.wide, loupe.tall][i]
             return Math.floor(Math.min(Math.max(data.at[i] * all - part / 2, 0), all - part))
         })
+        const frame = shown(stage).find(i => i.objectName === "pane") // sur la photo, le cadre montre la même partie
+        fuzzyCompare(frame.x / frame.parent.width * Dev.size[0], corner[0], 0.6)
+        fuzzyCompare(frame.y / frame.parent.height * Dev.size[1], corner[1], 0.6)
         const at = loupe.mapToItem(stage, 1 + 60, 1 + 40)
         finger(stage, at.x, at.y, 0, 0)
         compare(Recipe.value.keep.length, 1)

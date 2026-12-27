@@ -41,13 +41,16 @@ Rectangle {
                 event.accepted = false
         }
 
-        Rectangle { // repère de la loupe
-            visible: Dev.loupe !== null && !Dev.cropping
-            x: (Dev.loupe?.x ?? 0) * parent.width - 13
-            y: (Dev.loupe?.y ?? 0) * parent.height - 13
-            width: 26
-            height: 26
-            radius: 13
+        Rectangle { // ce que montre la loupe : un cadre, à ne pas confondre avec un cercle
+            objectName: "pane"
+            readonly property var part: Dev.pane ?? [0, 0, 1, 1]
+            readonly property var whole: Dev.size ?? [1, 1]
+            visible: Dev.pane !== null && !Dev.cropping
+            width: Math.max(14, part[2] / whole[0] * parent.width)
+            height: Math.max(10, part[3] / whole[1] * parent.height)
+            x: (part[0] + part[2] / 2) / whole[0] * parent.width - width / 2
+            y: (part[1] + part[3] / 2) / whole[1] * parent.height - height / 2
+            radius: 2
             color: "transparent"
             border { width: 2; color: Theme.accent }
         }
