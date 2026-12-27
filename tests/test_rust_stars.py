@@ -242,6 +242,29 @@ def test_une_nebuleuse_planetaire_n_est_pas_une_etoile_saturee(remove, radius, r
     assert np.abs(remove(image) - image)[near].sum() < 0.05 * light[near].sum()
 
 
+@pytest.mark.parametrize("listed", [False, True])
+@pytest.mark.parametrize(("radius", "disc", "star"), [
+    (12, 0.06, 0.6), (14, 0.1, 0.4), (7, 0.15, 0)])
+def test_une_petite_nebuleuse_vive_reste(tools, sky, listed, radius, disc, star):
+    """Comme NGC 6543 ou NGC 7009 : une étoile au milieu d'un disque, plus large qu'une étoile.
+
+    Le catalogue compte le tout pour une étoile brillante.
+    """
+    known = fakesky.seen(sky[0], RA, DEC, W, H, SCALE, 20)
+    known = known[np.hypot(known[:, 0] - 450, known[:, 1] - 350) > 45]
+    known[known[:, 2].argsort()[-6:], 2] = 0.8  # de vraies étoiles vives, qui partent
+    far = np.hypot(np.arange(W) - 450, np.arange(H)[:, None] - 350)
+    light = cv2.GaussianBlur(disc * (far < radius).astype(float), (0, 0), 1.5)
+    light = synth.add_stars(light, np.array([[450, 350, star]]), 2.6)
+    image = picture(known, 0.0004, 5, light)
+    flux = light.sum() / known[:, 2].max()
+    mag = known[known[:, 2].argmax(), 3] - 2.5 * np.log10(flux / 14)
+    given = {"known": np.vstack([known[:, [0, 1, 3]], [450, 350, mag]])} if listed else {}
+    result = tools.image("remove_stars", image, name="L/0", **given)
+    near = far < radius
+    assert np.abs(result - image)[near].sum() < 0.1 * light[near].sum()
+
+
 def test_un_ciel_clair_ne_change_rien(remove):
     """Sous un ciel de ville, un cœur de galaxie pâle paraissait plat, comme une étoile saturée."""
     far = np.hypot(*(np.mgrid[:500, :500] - 250.0))

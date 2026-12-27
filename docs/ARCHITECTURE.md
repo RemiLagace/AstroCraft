@@ -98,6 +98,11 @@ heart of a galaxy has only one or two. Stars that touch are detected as one larg
 sharp point (`pointed`), while the core of a galaxy is a smooth bump. A cluster too tight for any star to stand out (M80 in a
 wide field) still looks like a galaxy: only the catalogue removes it.
 
+A small bright nebula (NGC 6543, NGC 7009) is wider than a star but often has a star in its middle, and the catalogue lists the
+whole as one bright star. `on_disc` keeps it whole: below the level of saturation, a real star always has a sharp point (ten
+exceptions among 1373 wide objects of fifteen fields), and far from its point almost no light is left. Known limits: a disc as
+flat and bright as a saturated star (NGC 3242), and nebulae only a few star widths across.
+
 **A filled hole is never brighter than the photo** (`fill_below`): a star only adds light. Where the filling is brighter, it comes
 from a bright neighbour left on the edge of the hole, or from a nebula that would cover a dust lane: the photo is given back,
 and the rest is filled again. To judge a change, measure this added light on real photos, compared with `main`, not only by eye.

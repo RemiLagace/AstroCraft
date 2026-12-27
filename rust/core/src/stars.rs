@@ -533,6 +533,7 @@ fn pointed(a: &Plane, x: usize, y: usize, usual: f64, noise: f64) -> Option<f64>
     (steep && around && !line && peak > (0.8 * (top - ground)).max(8.0 * noise)).then_some(peak)
 }
 
+const LEVEL: f64 = 0.33; // éclat d'une étoile saturée, au moins, par rapport au plus vif de l'image
 const WIDEST: f64 = 20.0; // plus large que tant d'étoiles usuelles, c'est de la matière
 
 /// Demi-largeur d'une étoile saturée, d'après son centre. None pour une galaxie ou une nébuleuse.
@@ -557,7 +558,8 @@ fn plateau_within(a: &Plane, x: usize, y: usize, usual: f64, most: f64, far: f64
     }
     let ground = percentile_mut(&mut ring, 25.0);
     let top = a.at(x, y) as f64 - ground;
-    if top.is_nan() || top < 0.2 * most {
+    // Les étoiles saturées d'une image ont presque toutes le même éclat, après la netteté au moins 0,38 du plus vif
+    if top.is_nan() || top < LEVEL * most {
         return None;
     }
     // Où la lumière passe sous cette part du sommet, dans huit directions ; None au bord de l'image
@@ -681,6 +683,60 @@ fn untangle(a: &Plane, s: &Found, scale: &Scale, map: &Plane, most: f64) -> Vec<
         Some(Found { x: x as f64, y: y as f64, peak, a: size, b: size, flux: 6.0 * peak * size * size, flag: 0.0 })
     }));
     out
+}
+
+/// Vrai si une étoile est posée sur un disque de matière : une petite nébuleuse planétaire, si vive soit-elle. Bien
+/// au-delà de la pointe, il reste de la lumière de tous les côtés, alors qu'une étoile seule n'en a presque plus :
+/// moins de 4 % pour 98 % des étoiles larges de quinze champs, contre 10 à 47 % ici. Sans pointe nette, une étoile
+/// saturée s'étale davantage : on regarde plus loin.
+fn on_disc(a: &Plane, s: &Found, usual: f64, most: f64, map: &Plane) -> bool {
+    if s.a <= 2.3 * usual || s.a >= WIDEST * usual {
+        return false;
+    }
+    // Le sommet, qui n'est pas toujours au centre
+    let reach = s.a.ceil() as i64;
+    let (cx, cy) = (s.x.round_ties_even() as i64, s.y.round_ties_even() as i64);
+    let (mut x, mut y, mut top) = (0, 0, f32::MIN);
+    for v in (cy - reach).max(0)..(cy + reach + 1).min(a.height as i64) {
+        for u in (cx - reach).max(0)..(cx + reach + 1).min(a.width as i64) {
+            if a.at(u as usize, v as usize) > top {
+                (x, y, top) = (u as usize, v as usize, a.at(u as usize, v as usize));
+            }
+        }
+    }
+    let sharp = pointed(a, x, y, usual, 0.0).is_some();
+    // Trop peu vive pour être saturée, une étoile a toujours une pointe : dix exceptions sur 1373 objets larges
+    if !sharp && s.peak < LEVEL * most && s.peak > 100.0 * local(map, s.x, s.y) {
+        return true;
+    }
+    // Peu vive, l'étoile part seule : son trou est bien plus petit que ce qu'il y a derrière
+    if s.a <= 3.0 * usual || sharp && s.peak < 500.0 * local(map, s.x, s.y) {
+        return false;
+    }
+    let far = WIDEST * usual;
+    let reach = (far + 2.0 * usual).ceil() as usize;
+    if x < reach || y < reach || x + reach >= a.width || y + reach >= a.height {
+        return false;
+    }
+    // Une ou plusieurs étoiles saturées : leur plateau le prouve
+    let (left, high, size) = (x - reach, y - reach, 2 * reach + 1);
+    let flat = Plane::from_fn(size, size, |u, v| if a.at(left + u, high + v) >= 0.95 * top { u16::MAX } else { 0 });
+    if discs(flat).into_iter().take(4).any(|(u, v)| plateau(a, left + u, high + v, usual, most).is_some()) {
+        return false;
+    }
+    let mut rings = [Vec::new(), Vec::new(), Vec::new()];
+    for v in y - reach..=y + reach {
+        for u in x - reach..=x + reach {
+            let away = math::hypot(u as f64 - x as f64, v as f64 - y as f64);
+            if let Some(ring) = [4.0 * usual, 8.0 * usual, far].iter().position(|r| away >= *r && away < r + 2.0 * usual) {
+                rings[ring].push(a.at(u, v));
+            }
+        }
+    }
+    // Le quart le plus sombre : entre les étoiles d'un amas, il fait noir
+    let [near, wide, far] = rings.map(|mut v| percentile_mut(&mut v, 25.0));
+    let part = |light: f64| (light - far) / (top as f64 - far);
+    if sharp { part(near) > 0.05 } else { part(near) > 0.4 || part(wide) > 0.1 }
 }
 
 /// Le catalogue compte des noyaux de galaxies pour des étoiles. On les reconnaît au milieu d'un gros objet gardé,
@@ -827,11 +883,20 @@ impl Survey {
             sky: median(&a.every(0, 9, 0, 9).data),
         };
         let mut verdicts = judge(&found, listed.then_some((known, &tree)), &scale, &map, noise);
+        // Une petite nébuleuse vive reste entière, avec son étoile centrale. Le catalogue la compte pour une étoile
+        let discs: Vec<bool> = found.par_iter().map(|s| on_disc(a, s, scale.usual, most, &map)).collect();
+        let mut centres = Vec::new();
+        for ((s, v), _) in found.iter().zip(&mut verdicts).zip(&discs).filter(|(_, d)| **d) {
+            *v = Verdict { mag: None, sure: false };
+            // Une étoile bien plus faible que la nébuleuse n'est que posée dessus : elle part, elle seule
+            centres.extend(tree.near([s.x, s.y], usize::MAX, (0.5 * s.a).clamp(SAME, 20.0)).into_iter()
+                .filter(|(_, k)| math::pow(10.0, -0.4 * (known[*k][2] - scale.zero)) > 0.05 * s.flux).map(|(_, k)| places[k]));
+        }
         if !listed {
             let stars: Vec<Point> = found.iter().zip(&verdicts).filter(|(_, v)| v.mag.is_some()).map(|(s, _)| [s.x, s.y]).collect();
             let seen = Tree::new(&stars);
             let tangled: Vec<Vec<Found>> = found.par_iter().zip(&verdicts)
-                .map(|(s, v)| if v.mag.is_some() { Vec::new() } else { untangle(a, s, &scale, &map, most) }).collect();
+                .zip(&discs).map(|((s, v), disc)| if v.mag.is_some() || *disc { Vec::new() } else { untangle(a, s, &scale, &map, most) }).collect();
             // Le sommet du paquet est une étoile : il n'y a rien d'autre à garder
             let whole: Vec<bool> = tangled.iter().zip(&found).map(|(some, s)| !some.iter().any(|t| t.peak > 0.7 * s.peak)).collect();
             let (mut one, mut two) = (whole.iter(), whole.iter());
@@ -843,7 +908,8 @@ impl Survey {
             }
         }
         let kept: Vec<Found> = found.iter().zip(&verdicts).filter(|(_, v)| v.mag.is_none()).map(|(s, _)| *s).collect();
-        let hearts = if listed { hearts(a, &kept, known, &tree, &scale, &map) } else { Vec::new() };
+        let mut hearts = if listed { hearts(a, &kept, known, &tree, &scale, &map) } else { Vec::new() };
+        hearts.extend(centres);
         Some(Survey {
             listed, hearts, found, verdicts, kept, missed: Vec::new(), spots: Vec::new(), radius: Vec::new(), huge: Vec::new(),
             shape: Vec::new(), noise, map, scale,
@@ -904,7 +970,13 @@ impl Survey {
                 let other = &spots[bright[k]];
                 math::hypot(other.x - spots[i].x, other.y - spots[i].y) < halo[n] as f64
             }).count() > 5;
-            radius[i] = radius[i].max(if crowd { halo[n] } else { halo[n].min(most[n]) });
+            // Posée sur un petit objet que l'on garde, sa lueur passe pour le halo de l'étoile
+            let on_top = self.kept.iter().any(|k| {
+                k.a > 3.0 * usual && k.a < WIDEST * usual && math::hypot(k.x - spots[i].x, k.y - spots[i].y) < 2.0 * k.a
+            });
+            if !on_top {
+                radius[i] = radius[i].max(if crowd { halo[n] } else { halo[n].min(most[n]) });
+            }
         }
         (self.spots, self.radius, self.huge, self.shape) = (spots, radius, huge, shape);
     }
@@ -1058,7 +1130,9 @@ pub fn remove_stars(a: &Plane, name: &str, known: &[[f64; 3]], survey: &Survey, 
             let verdicts = judge(&found, survey.listed.then_some((known, &tree)), scale, map, noise);
             let spots: Vec<Spot> = found.iter().zip(verdicts).filter_map(|(s, v)| {
                 let mut mag = v.mag;
-                if !v.sure {
+                if v.sure && survey.hearts.iter().any(|h| math::hypot(h[0] - s.x, h[1] - s.y) < 2.0 * SAME) {
+                    mag = None;
+                } else if !v.sure {
                     let cell = |v: f64, n: usize| (v.round_ties_even().max(0.0) as usize).min(n - 1);
                     if old.near([s.x, s.y], usize::MAX, 10.0).into_iter().any(|(far, k)| far <= heartland(&kept[k], usual)) {
                         mag = None; // gardé au premier passage
