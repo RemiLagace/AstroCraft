@@ -67,6 +67,19 @@ fn look_like_stars(found: &[Found]) -> Vec<bool> {
     found.iter().map(|s| is_star(s, look)).collect()
 }
 
+/// Éclat des étoiles les plus vives. Le troisième, et non le premier : un seul point aberrant, plus vif que toutes les
+/// étoiles saturées, les ferait passer pour des étoiles trop faibles pour l'être.
+fn brightest(found: &[Found]) -> f64 {
+    let mut top = [0.0f64; 3];
+    for s in found {
+        if let Some(k) = top.iter().position(|v| s.peak > *v) {
+            top[k..].rotate_right(1);
+            top[k] = s.peak;
+        }
+    }
+    if top[2] > 0.0 { top[2] } else { top[0] }
+}
+
 fn keep(found: &[Found], good: &[bool]) -> Vec<Found> {
     found.iter().zip(good).filter(|(_, g)| **g).map(|(s, _)| *s).collect()
 }
@@ -860,7 +873,7 @@ impl Survey {
         let look = usual_look(&found);
         let places: Vec<Point> = known.iter().map(|k| [k[0], k[1]]).collect();
         let tree = Tree::new(&places);
-        let most = found.iter().map(|s| s.peak).fold(0.0, f64::max);
+        let most = brightest(&found);
         let mut clear: Vec<(&Found, f64)> = found.iter()
             .filter(|s| s.a < 5.0 && s.peak > 20.0 * noise && s.peak < 0.5 * most)
             .filter_map(|s| Some((s, tree.nearest([s.x, s.y], 2.5).map(|(_, k)| known[k][2])?))).collect();
@@ -930,7 +943,7 @@ impl Survey {
     pub fn measure(&mut self, a: &Plane, known: &[[f64; 3]]) {
         let Survey { found, verdicts, map, noise, .. } = &*self;
         let (noise, Scale { zero, ratio, usual, .. }) = (*noise, self.scale);
-        let most = found.iter().map(|s| s.peak).fold(0.0, f64::max);
+        let most = brightest(found);
         let places: Vec<Point> = known.iter().map(|k| [k[0], k[1]]).collect();
         let tree = Tree::new(&places);
         let mut spots: Vec<Spot> = found.iter().zip(verdicts)
@@ -1085,7 +1098,7 @@ fn knots(surveys: &[Survey]) -> Vec<bool> {
     let places = &surveys[0].places;
     let mut plain = vec![false; count];
     let tree = Tree::new(places);
-    let tops: Vec<f64> = surveys.iter().map(|s| LEVEL * s.found.iter().map(|f| f.peak).fold(0.0, f64::max)).collect();
+    let tops: Vec<f64> = surveys.iter().map(|s| LEVEL * brightest(&s.found)).collect();
     for (s, &top) in surveys.iter().zip(&tops) {
         for (f, v) in s.found.iter().zip(&s.verdicts) {
             if v.mag.is_some() && f.a < 1.3 * s.scale.usual && f.peak < top && f.peak > 20.0 * local(&s.map, f.x, f.y) {

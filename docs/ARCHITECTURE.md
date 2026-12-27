@@ -113,6 +113,9 @@ is not a star. The threshold comes from the stars of the photo itself, very red 
 an object bright enough to be saturated (cut at the ceiling of each filter, it has lost its colour), and one no wider than a
 star (hot pixel, cosmic ray). It mostly serves Ha, OIII and SII; in red, green and blue it changes almost nothing.
 
+The level of saturation comes from the third brightest object (`brightest`), not the first: a single stray pixel brighter than all the
+saturated stars made them look too faint to be saturated, and they stayed.
+
 **A filled hole is never brighter than the photo** (`fill_below`): a star only adds light. Where the filling is brighter, it comes
 from a bright neighbour left on the edge of the hole, or from a nebula that would cover a dust lane: the photo is given back,
 and the rest is filled again. To judge a change, measure this added light on real photos, compared with `main`, not only by eye.

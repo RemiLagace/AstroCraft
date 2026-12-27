@@ -316,6 +316,20 @@ def test_une_etoile_saturee_n_a_pas_de_couleur(tools):
         assert np.abs(image[y, x] - 0.05).max() < 0.01
 
 
+def test_un_point_aberrant_ne_cache_pas_les_etoiles_saturees(remove):
+    """Bien plus vif qu'elles, il les faisait passer pour trop faibles pour être saturées."""
+    stars = crowd(200)
+    giants = np.array([[x, y, 60.0] for x in (120.0, 250.0, 380.0) for y in (150.0, 350.0)])
+    stars = stars[cKDTree(giants[:, :2]).query(stars[:, :2])[0] > 45]
+    image = np.minimum(synth.add_stars(np.zeros((500, 500)), np.vstack([stars, giants]), 3.0, 2.5),
+                       0.9)
+    image += 0.05 + np.random.default_rng(1).normal(0, 0.0005, image.shape)
+    x, y = giants[:, :2].astype(int).T
+    assert np.abs(remove(image.astype(np.float32))[y, x] - 0.05).max() < 0.02
+    image[30:33, 30:33] = 5.0
+    assert np.abs(remove(image.astype(np.float32))[y, x] - 0.05).max() < 0.02
+
+
 def test_un_ciel_clair_ne_change_rien(remove):
     """Sous un ciel de ville, un cœur de galaxie pâle paraissait plat, comme une étoile saturée."""
     far = np.hypot(*(np.mgrid[:500, :500] - 250.0))
