@@ -46,6 +46,10 @@ TestCase {
         fuzzyCompare(back[1], 0.7, 1e-9)
         compare(Zones.moved(m, [0.5, 0.5, 0.1], 9, 9)[0], 1)
         compare(Zones.resized([0, 0, 0.1], 0), [0, 0, 0.01])
+        const small = Zones.touched(m, 0.3, 0.7, 0.04)
+        fuzzyCompare(small[0], x, 1e-9)
+        fuzzyCompare(small[1], y, 1e-9)
+        verify(small[2] > 0.01 && small[2] < 0.05)
     }
     function test_le_fond_d_ecran_ne_sort_pas_de_l_image() {
         const p = Screen.part([1000, 2000], 1.5, 1)

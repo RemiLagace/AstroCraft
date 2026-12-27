@@ -6,7 +6,7 @@ QtObject {
     id: recipe
 
     property string projectId: ""
-    property var value: ({ off: [], zones: [], vivid: {}, optics: 50 })
+    property var value: ({ off: [], zones: [], keep: [], vivid: {}, optics: 50 })
     property var undone: []
     property var done: []
     readonly property bool canUndo: done.length > 0
@@ -23,7 +23,7 @@ QtObject {
 
     function defaults() {
         const p = Store.project
-        const out = { palette: p.palettes[0] || null, mix: null, base: null, vivid: {}, zones: [], off: [], optics: 50 }
+        const out = { palette: p.palettes[0] || null, mix: null, base: null, vivid: {}, zones: [], keep: [], off: [], optics: 50 }
         for (const step of p.steps)
             for (const [name, limits] of Object.entries(step.params))
                 if (limits)

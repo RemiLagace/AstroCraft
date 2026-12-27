@@ -249,6 +249,8 @@ pub struct Recipe {
     pub vivid: Vec<(&'static str, f64)>,
     /// Cercles protégés (x, y, rayon), en parts de l'image d'origine
     pub zones: Vec<[f64; 3]>,
+    /// Cercles où rien n'est retiré avec les étoiles, dans le même repère
+    pub keep: Vec<[f64; 3]>,
     pub off: Vec<&'static str>,
     pub optics: f64,
 }
@@ -301,6 +303,7 @@ impl Recipe {
                 .map(|(h, _)| (*h, number(raw.get("vivid").and_then(|v| v.get(h)), 0.0).clamp(-100.0, 100.0)))
                 .filter(|(_, v)| *v != 0.0).collect(),
             zones: clean_zones(&list("zones")),
+            keep: clean_zones(&list("keep")),
             off: CAN_SKIP.into_iter().filter(|s| off.iter().any(|v| v.as_str() == Some(s))).collect(),
             optics: number(raw.get("optics"), 50.0).clamp(0.0, 100.0),
         }
@@ -344,6 +347,7 @@ impl Recipe {
         out.insert("base".into(), json!(self.base));
         out.insert("vivid".into(), Value::Object(vivid));
         out.insert("zones".into(), json!(self.zones));
+        out.insert("keep".into(), json!(self.keep));
         out.insert("off".into(), json!(self.off));
         out.insert("optics".into(), json!(self.optics));
         Value::Object(out)
@@ -355,7 +359,8 @@ impl Recipe {
             return if step == "gradient" { "gradient 0".into() } else { "off".into() };
         }
         match step {
-            "crop" => format!("{}", self.get("autocrop")), // l'angle et le cadre n'agissent qu'à la fin
+            "crop" if self.keep.is_empty() => format!("{}", self.get("autocrop")), // l'angle et le cadre n'agissent qu'à la fin
+            "crop" => format!("{} {:?}", self.get("autocrop"), self.keep),
             "gradient" => {
                 let zones: &[[f64; 3]] = if self.get("gradient") == 4.0 { &self.zones } else { &[] };
                 format!("gradient {} {zones:?}", self.get("gradient"))
@@ -431,12 +436,14 @@ mod tests {
     #[test]
     fn n_importe_quoi_devient_valide() {
         let r = sanitize(&json!({"angle": 270, "stars": "abc", "gradient": 9, "off": ["tone", "light", 3],
-                                 "zones": [[0.5, 0.5, 0.1], [2, 0, 1], "x"], "mix": {"Ha": [9, 0, "1"], "x": 3}}));
+                                 "zones": [[0.5, 0.5, 0.1], [2, 0, 1], "x"],
+                                 "keep": [[0.25, 0.5, 0.001], [0.5, -1, 1], 3], "mix": {"Ha": [9, 0, "1"], "x": 3}}));
         assert_eq!(r["angle"], json!(-90.0));
         assert_eq!(r["stars"], json!(70.0));
         assert_eq!(r["gradient"], json!(5));
         assert_eq!(r["off"], json!(["tone"]));
         assert_eq!(r["zones"], json!([[0.5, 0.5, 0.1]]));
+        assert_eq!(r["keep"], json!([[0.25, 0.5, 0.01]]));
         assert_eq!(r["mix"], json!({"Ha": [4.0, 0.0, 1.0]}));
         assert_eq!(sanitize(&json!([1, 2])), sanitize(&json!({})));
     }

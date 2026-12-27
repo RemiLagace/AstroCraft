@@ -103,6 +103,10 @@ whole as one bright star. `on_disc` keeps it whole: below the level of saturatio
 exceptions among 1373 wide objects of fifteen fields), and far from its point almost no light is left. Known limits: a disc as
 flat and bright as a saturated star (NGC 3242), and nebulae only a few star widths across.
 
+**The user has the last word**: touching an object on the star mask puts a circle on it (`keep` in the recipe), and the photo from
+before star removal comes back there (`kept` in `view.rs`, `give_back` in `developer.rs`). Only the rendering changes, not the
+stacks, so it is immediate. This is the answer to the cases no rule solves, rather than one more rule.
+
 **A star shines in every filter, a knot of nebula in a few lines only.** `gather` lists the objects of all the filters, `probe`
 measures each of them in every filter, and `knots` compares: an object almost missing where a star this bright would show well
 is not a star. The threshold comes from the stars of the photo itself, very red and very blue ones included. Two exceptions:

@@ -41,6 +41,10 @@ QtObject {
     readonly property int autoSky: 5
     readonly property bool doubtful: hasGlow && Recipe.value.gradient === autoSky && auto_ !== null && auto_[0] !== 0
     readonly property bool circling: node === "gradient" && Recipe.value.gradient === customSky && !Recipe.isOff("gradient")
+    readonly property bool keeping: node === "starless"
+    // Cercles de l'étape choisie : objets protégés du fond du ciel, ou gardés au retrait des étoiles
+    readonly property string circleList: keeping ? "keep" : "zones"
+    readonly property var circles: Recipe.value[circleList] ?? []
 
     readonly property LatestImage preview: LatestImage {
         onDone: (headers, last) => dev.received(headers, last)
@@ -185,7 +189,7 @@ QtObject {
             return
         }
         const same = {}
-        for (const k of ["palette", "mix", "base", "optics"].concat(Object.keys(Recipe.stepOf("crop").params)))
+        for (const k of ["palette", "mix", "base", "optics", "keep"].concat(Object.keys(Recipe.stepOf("crop").params)))
             same[k] = Recipe.value[k]
         const recipe = Object.assign(Recipe.defaults(), same, { off: Store.steps.filter(s => s.can_skip).map(s => s.id) })
         before.ask(Store.path("/preview"), JSON.stringify({ recipe: cropping ? Object.assign(recipe, Frame.ZERO) : recipe }))
@@ -274,9 +278,15 @@ QtObject {
 
     // ----------------------------------------------------------- cercles
 
-    function addZone() { Recipe.edit({ zones: Recipe.value.zones.concat([Zones.fresh(place)]) }) }
-    function removeZone(i) { Recipe.edit({ zones: Recipe.value.zones.filter((_, n) => n !== i) }) }
-    function setZone(i, zone, key) { Recipe.edit({ zones: Recipe.value.zones.map((z, n) => n === i ? zone : z) }, key) }
+    function setCircles(next, key) { Recipe.edit({ [circleList]: next }, key) }
+    function addZone() { setCircles(circles.concat([Zones.fresh(place)])) }
+    function removeZone(i) { setCircles(circles.filter((_, n) => n !== i)) }
+    function setZone(i, zone, key) { setCircles(circles.map((z, n) => n === i ? zone : z), key) }
+    /// Garde l'objet touché, parti à tort avec les étoiles.
+    function keepAt(x, y, size) {
+        if (place && circles.length < Zones.MAX)
+            setCircles(circles.concat([Zones.touched(place, x, y, size)]))
+    }
     function setGradient(level) {
         // « Sur mesure » commence avec un cercle, sur l'objet si « auto » l'a trouvé, sinon au milieu
         if (level === customSky && !Recipe.value.zones.length)

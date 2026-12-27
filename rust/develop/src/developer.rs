@@ -14,7 +14,7 @@ use crate::settings::{self, available_palettes, palette_mix, part, place, start_
 use crate::settings::{CAN_SKIP, DUO_SOURCES, GLOW, HEAVY, MASK, STEPS};
 use crate::stages::{self, names, packets, pixel_noise, shares, star_light, Colour, Curve, Linear, Stack, Surfaces, Units};
 use crate::surface::advise;
-use crate::view::{Area, Region, View};
+use crate::view::{kept, Area, Region, View};
 use astrocraft_core::fits::{self, FitsImage};
 use astrocraft_core::{cv, stats, Error, Plane, Result, Value};
 use rayon::prelude::*;
@@ -334,6 +334,32 @@ impl Developer {
         Ok(small.insert(Arc::new(stacks)).clone())
     }
 
+    /// Piles réduites ; dans les cercles de l'utilisateur, la photo d'avant le retrait des étoiles.
+    fn small_kept(&self, r: &Recipe) -> Result<Vec<Stack>> {
+        let mut stacks = self.small()?.to_vec();
+        if let Some(part) = kept(&r.keep, &self.small_area()) {
+            for (s, source) in stacks.iter_mut().zip(&self.sources) {
+                give_back(s, &*self.entire(source)?, &part);
+            }
+        }
+        Ok(stacks)
+    }
+
+    /// Toute l'image, réduite.
+    fn small_area(&self) -> Area {
+        let s = self.scale;
+        Area { region: [0, self.height / s, 0, self.width / s], step: s, width: self.width, height: self.height }
+    }
+
+    /// Pile réduite, étoiles comprises.
+    fn entire(&self, source: &Source) -> Result<Arc<Plane>> {
+        self.cache.get(&format!("entire {}", source.name), || {
+            let full = self.reduced(source, "entiere", || Ok(vec![self.shrink(&source.optics)?]))?.remove(0);
+            let size = full.data.len() * 4;
+            Ok((full, size))
+        })
+    }
+
     /// Lumière des étoiles prise à pleine taille, comme à l'export, puis rangée en paquets.
     fn packets(&self, source: &Source, view: &str) -> Result<Vec<Plane>> {
         let ((full, k), (starless, c)) = (source.at(view), &source.starless);
@@ -423,11 +449,17 @@ impl Developer {
             let area = self.preview_area(r)?;
             let before = if at > 0 { Some(self.state(STEPS[at - 1], r)?) } else { None };
             let after = match &before {
-                None => State::Linear(Linear::whole(self.small()?.to_vec()).cut(area.region)),
+                None => State::Linear(Linear::whole(self.small_kept(r)?).cut(area.region)),
                 Some(before) => self.apply(step, r, before, &area)?,
             };
             lock(&self.computed).push(STEPS[at]);
-            let size = after.size(before.as_deref());
+            let size = match &after {
+                // Copies propres à ces cercles
+                State::Linear(x) if before.is_none() && !r.keep.is_empty() => {
+                    x.stacks.iter().map(|s| 4 * s.sky.data.len() * (1 + s.lights.len())).sum()
+                }
+                _ => after.size(before.as_deref()),
+            };
             Ok((after, size))
         })
     }
@@ -534,12 +566,19 @@ impl Developer {
     fn region_colour(&self, r: &Recipe, region: Region, m: &Measures, last: &str) -> Result<Colour> {
         let area = Area { region, step: 1, width: self.width, height: self.height };
         let [y0, y1, x0, x1] = region;
+        let part = kept(&r.keep, &area);
         let stacks = m.noise.iter().map(|(name, noise)| {
             let source = self.source(name)?;
             let read = |(im, c): &Channel| im.read_part(*c, y0, y1, x0, x1);
             let sky = read(&source.starless)?;
-            let light = star_light(&sky, read(&source.optics)?, *noise);
-            Ok(Stack { name: name.clone(), sky: Arc::new(sky), lights: Arc::new(vec![light]), unit: 1.0 })
+            let full = read(&source.optics)?;
+            let copy = part.as_ref().map(|part| (full.clone(), part));
+            let light = star_light(&sky, full, *noise);
+            let mut stack = Stack { name: name.clone(), sky: Arc::new(sky), lights: Arc::new(vec![light]), unit: 1.0 };
+            if let Some((full, part)) = copy {
+                give_back(&mut stack, &full, part);
+            }
+            Ok(stack)
         }).collect::<Result<Vec<_>>>()?;
         let x = stages::gradient(Linear::whole(stacks), &m.gradient, &area);
         let x = stages::palette(x, r, &m.palette, &self.names);
@@ -569,7 +608,10 @@ impl Developer {
         let wide = [a, (y1 + OVERLAP).min(self.height), c, (x1 + OVERLAP).min(self.width)];
         let sky = match view {
             Some(GLOW) => self.glow(r, &Area { region: wide, step: 1, width: self.width, height: self.height })?,
-            Some(MASK) => self.mask(r, |source| self.mask_part(source, wide, 1))?,
+            Some(MASK) => {
+                let area = Area { region: wide, step: 1, width: self.width, height: self.height };
+                self.mask(r, &area, |source| self.mask_part(source, wide, 1))?
+            }
             Some(view) => self.heavy_region(r, view, wide, m)?,
             None => self.region_colour(r, wide, m, "stars")?.sky,
         };
@@ -582,18 +624,23 @@ impl Developer {
 
     fn heavy_region(&self, r: &Recipe, view: &str, region: Region, m: &Measures) -> Result<Arc<Rgb>> {
         let [y0, y1, x0, x1] = region;
+        let area = Area { region, step: 1, width: self.width, height: self.height };
+        let part = kept(&r.keep, &area);
         let stacks = m.noise.iter().map(|(name, _)| {
             let source = self.source(name)?;
             let read = |(im, c): &Channel| im.read_part(*c, y0, y1, x0, x1);
             let full = read(source.at(view))?;
             if view == "starless" {
-                return Ok(Stack { name: name.clone(), sky: Arc::new(full), lights: Arc::default(), unit: 1.0 });
+                let mut stack = Stack { name: name.clone(), sky: Arc::new(full), lights: Arc::default(), unit: 1.0 };
+                if let Some(part) = &part {
+                    give_back(&mut stack, &read(&source.optics)?, part);
+                }
+                return Ok(stack);
             }
             let light = star_light(&read(&source.starless)?, full.clone(), self.noise(name, view)?);
             let sky = Arc::new(full.zip(&light, |a, b| a - b));
             Ok(Stack { name: name.clone(), sky, lights: Arc::new(vec![light]), unit: 1.0 })
         }).collect::<Result<Vec<_>>>()?;
-        let area = Area { region, step: 1, width: self.width, height: self.height };
         Ok(self.finish_heavy(r, Linear::whole(stacks), &area, m))
     }
 
@@ -605,13 +652,18 @@ impl Developer {
 
     /// Aperçu d'une étape lourde.
     fn heavy_preview(&self, r: &Recipe, view: &str) -> Result<Arc<Rgb>> {
+        let part = kept(&r.keep, &self.small_area()).filter(|_| view == "starless");
         let stacks = names(r, &self.names).iter().map(|n| {
             let small = self.cache.get(&format!("small {view} {n}"), || {
                 let stack = self.heavy_small(self.source(n)?, view)?;
                 let size = stack.sky.data.len() * 4 * (1 + if view == "stack" { stack.lights.len() } else { 0 });
                 Ok((stack, size))
             })?;
-            Ok((*small).clone())
+            let mut stack = (*small).clone();
+            if let Some(part) = &part {
+                give_back(&mut stack, &*self.entire(self.source(n)?)?, part);
+            }
+            Ok(stack)
         }).collect::<Result<Vec<_>>>()?;
         let area = self.preview_area(r)?;
         Ok(self.finish_heavy(r, Linear::whole(stacks).cut(area.region), &area, &self.measures(r, "light")?))
@@ -688,8 +740,8 @@ impl Developer {
     // ------------------------------------------------- masque des étoiles
 
     /// Ce qui a été retiré avec les étoiles, dans un filtre au moins : noir, rien ; gris, la zone refaite autour
-    /// d'une étoile ; blanc, sa lumière.
-    fn mask(&self, r: &Recipe, one: impl Fn(&Source) -> Result<Plane>) -> Result<Arc<Rgb>> {
+    /// d'une étoile ; blanc, sa lumière. Noir aussi dans les cercles de l'utilisateur : rien n'y est retiré.
+    fn mask(&self, r: &Recipe, area: &Area, one: impl Fn(&Source) -> Result<Plane>) -> Result<Arc<Rgb>> {
         let mut most: Option<Plane> = None;
         for name in names(r, &self.names) {
             let own = one(self.source(&name)?)?;
@@ -698,13 +750,17 @@ impl Developer {
                 None => own,
             });
         }
-        let most = most.ok_or_else(|| Error::data("pile absente"))?;
+        let mut most = most.ok_or_else(|| Error::data("pile absente"))?;
+        if let Some(part) = kept(&r.keep, area) {
+            most = most.zip(&part, |a, w| a * (1.0 - w));
+        }
         Ok(Arc::new([most.clone(), most.clone(), most]))
     }
 
     fn mask_preview(&self, r: &Recipe) -> Result<Arc<Rgb>> {
-        let [y0, y1, x0, x1] = self.preview_area(r)?.region;
-        self.mask(r, |source| {
+        let area = self.preview_area(r)?;
+        let [y0, y1, x0, x1] = area.region;
+        self.mask(r, &area, |source| {
             let small = self.cache.get(&format!("mask {}", source.name), || {
                 let made = self.reduced(source, MASK, || Ok(vec![self.small_mask(source)?]))?.remove(0);
                 let size = made.data.len() * 4;
@@ -988,6 +1044,19 @@ fn block_mean(a: &[f32], width: usize, s: usize) -> f32 {
     sum * (1.0 / (s * s) as f32)
 }
 
+/// Rend à une pile la photo d'avant le retrait des étoiles, dans la part voulue. Là, plus d'étoiles à part : tout est du ciel.
+fn give_back(s: &mut Stack, full: &Plane, part: &Plane) {
+    let blend = |a: &mut Plane, f: &(dyn Fn(f32, usize, f32) -> f32 + Sync)| {
+        a.data.par_iter_mut().zip(&part.data).enumerate().with_min_len(1 << 14).filter(|(_, (_, w))| **w > 0.0)
+            .for_each(|(i, (v, w))| *v = f(*v, i, *w));
+    };
+    // Une part entière redonne la photo au bit près
+    blend(Arc::make_mut(&mut s.sky), &|v, i, w| if w == 1.0 { full.data[i] } else { v + w * (full.data[i] - v) });
+    if !s.lights.is_empty() {
+        Arc::make_mut(&mut s.lights).iter_mut().for_each(|a| blend(a, &|v, _, w| v * (1.0 - w)));
+    }
+}
+
 /// Étoiles telles quelles : étape sautée.
 fn plain_stars(x: Colour, step: usize) -> Colour {
     stages::stars(x, 100.0, 50.0, step)
@@ -1191,6 +1260,51 @@ mod tests {
         let none = Developer::new(&built, &folder).unwrap().preview(&recipe, Some(MASK)).unwrap().image;
         assert!(none.data.iter().all(|v| *v == 0));
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// Dans un cercle, l'objet effacé revient entier, à l'aperçu comme à l'export ; le reste ne change pas.
+    #[test]
+    fn un_cercle_garde_un_objet() {
+        for (name, width, height) in [("garder", 900, 600), ("garder-reduit", 1800, 1200)] {
+            let (folder, built) = sample_of(name, width, height);
+            // L'étoile du modèle est en (60, 50) ; un « objet » plus large, retiré à tort, au milieu
+            let (cx, cy) = (width as f32 / 2.0, height as f32 / 2.0);
+            let read = |kind: &str| FitsImage::open(&folder.join(format!("{kind}.fit"))).unwrap().read(0).unwrap();
+            let full = read("full");
+            let full = Plane::from_fn(width, height, |x, y| {
+                full.at(x, y) + 0.1 * (-((x as f32 - cx).powi(2) + (y as f32 - cy).powi(2)) / 200.0).exp()
+            });
+            fits::write(&folder.join("full.fit"), std::slice::from_ref(&full), &[]).unwrap();
+            let dev = Developer::new(&built, &folder).unwrap();
+            // Même fond, sans quoi il se remesure autour de l'objet revenu ; ni étoiles
+            let usual = json!({"autocrop": 0, "gradient": 0, "stars": 0});
+            let mut kept = usual.clone();
+            kept["keep"] = json!([[0.5, 0.5, 0.06]]);
+            let at = |image: &Image, x: f64, y: f64| {
+                let (u, v) = ((x * image.width as f64) as usize, (y * image.height as f64) as usize);
+                image.data[3 * (v * image.width + u)] as i32
+            };
+            let small = |r: &Value, view: Option<&str>| dev.preview(r, view).unwrap().image;
+            let large = |r: &Value, view: Option<&str>| dev.loupe(r, 0.5, 0.5, width, height, view).unwrap();
+            for view in [None, Some("starless")] {
+                for look in [&small as &dyn Fn(&Value, Option<&str>) -> Image, &large] {
+                    let (before, after) = (look(&usual, view), look(&kept, view));
+                    assert!(at(&after, 0.5, 0.5) > at(&before, 0.5, 0.5) + 40, "{name} {view:?}");
+                    assert!((at(&after, 0.8, 0.8) - at(&before, 0.8, 0.8)).abs() < 25, "{name} {view:?}");
+                }
+            }
+            // Le masque ne montre plus rien dans le cercle
+            for look in [&small as &dyn Fn(&Value, Option<&str>) -> Image, &large] {
+                assert_eq!(at(&look(&usual, Some(MASK)), 0.5, 0.5), 255);
+                assert_eq!(at(&look(&kept, Some(MASK)), 0.5, 0.5), 0);
+            }
+            // L'aperçu et l'export se ressemblent, objet compris
+            let (a, b) = (small(&kept, None), large(&kept, None));
+            assert!((at(&a, 0.5, 0.5) - at(&b, 0.5, 0.5)).abs() < 12);
+            // Un cercle ailleurs, puis plus de cercle : l'image d'avant revient
+            assert!(small(&usual, None).data == Developer::new(&built, &folder).unwrap().preview(&usual, None).unwrap().image.data);
+            std::fs::remove_dir_all(folder).unwrap();
+        }
     }
 
     #[test]

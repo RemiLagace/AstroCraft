@@ -21,7 +21,10 @@ Rectangle {
         Accessible.description: Tr.t("develop.image.help")
         onTapped: (x, y) => {
             forceActiveFocus()
-            Dev.openLoupe(x, y)
+            if (Dev.mask && Dev.keeping)
+                Dev.keepAt(x, y, Theme.compact ? 0.09 : 0.04) // assez grand pour le doigt
+            else
+                Dev.openLoupe(x, y)
         }
         Keys.onPressed: event => {
             const d = { [Qt.Key_Left]: [-1, 0], [Qt.Key_Right]: [1, 0], [Qt.Key_Up]: [0, -1], [Qt.Key_Down]: [0, 1] }[event.key]
@@ -53,7 +56,7 @@ Rectangle {
             anchors.fill: parent
         }
         ZonesOverlay {
-            visible: Dev.circling && !Dev.comparing && view.ready
+            visible: (Dev.circling || Dev.keeping) && !Dev.comparing && view.ready
             anchors.fill: parent
         }
     }

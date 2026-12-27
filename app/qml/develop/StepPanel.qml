@@ -54,6 +54,13 @@ ColumnLayout {
                 Layout.fillWidth: true
                 onFlipped: Dev.lookMask(!Dev.mask)
             }
+            CirclesPanel {
+                visible: panel.node === "starless"
+                title: Tr.t("develop.keep")
+                help: Tr.t("develop.keep.help")
+                add: Tr.t("develop.keep.add")
+                Layout.fillWidth: true
+            }
             Btn {
                 readonly property string where: panel.node === "photos" ? "sort" : "stack"
                 text: Tr.t(where === "sort" ? "develop.gosort" : "develop.gostack2")

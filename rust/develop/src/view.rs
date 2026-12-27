@@ -2,6 +2,7 @@
 
 use crate::filters::Affine;
 use crate::settings::Recipe;
+use astrocraft_core::Plane;
 use astrocraft_native::math;
 
 /// Haut, bas, gauche, droite (y0, y1, x0, x1).
@@ -25,6 +26,32 @@ impl Area {
         };
         (axis(x0, x1, self.width), axis(y0, y1, self.height))
     }
+}
+
+/// Part de l'image rendue telle qu'avant le retrait des étoiles : 1 dans les cercles, 0 dehors, en pente douce au bord.
+/// None : aucun cercle ne touche cette zone.
+pub fn kept(circles: &[[f64; 3]], area: &Area) -> Option<Plane> {
+    const EDGE: f64 = 0.12; // largeur du bord, en part du rayon
+    let [y0, y1, x0, x1] = area.region;
+    let (step, width, height) = (area.step as f64, area.width as f64, area.height as f64);
+    let mut out: Option<Plane> = None;
+    for [x, y, r] in circles {
+        // Dans la grille de la zone
+        let (x, y, r) = (x * width / step - x0 as f64, y * height / step - y0 as f64, r * width / step);
+        let span = |at: f64, size: usize| (((at - r).floor().max(0.0) as usize).min(size), ((at + r).ceil().max(0.0) as usize).min(size));
+        let ((left, right), (top, bottom)) = (span(x, x1 - x0), span(y, y1 - y0));
+        if left >= right || top >= bottom {
+            continue;
+        }
+        let out = out.get_or_insert_with(|| Plane::new(x1 - x0, y1 - y0));
+        for v in top..bottom {
+            for (u, w) in out.row_mut(v)[left..right].iter_mut().enumerate() {
+                let far = math::hypot((left + u) as f64 + 0.5 - x, v as f64 + 0.5 - y) / r;
+                *w = w.max(((1.0 - far) / EDGE).clamp(0.0, 1.0) as f32);
+            }
+        }
+    }
+    out
 }
 
 /// Rectangle tourné, placé dans la zone utile de l'image.

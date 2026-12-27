@@ -7,6 +7,7 @@ Project {
     property int answers: 0
 
     Component { id: steps; StepPanel { width: 360 } }
+    Component { id: stages; PhotoStage { width: 600; height: 400 } }
     LatestImage { id: latest; onDone: test.answers++ }
     LatestImage { id: broken; property int status: 0; onFailed: s => status = s }
 
@@ -96,6 +97,38 @@ Project {
         Dev.select("stack")
         compare(button(), undefined)
         Dev.select("light")
+    }
+    function test_toucher_le_masque_garde_l_objet() {
+        Recipe.edit({ zones: [[0.5, 0.5, 0.1]], keep: [], off: [] })
+        Dev.enter(false)
+        tryVerify(() => !Dev.preview.busy && Dev.place !== null)
+        Dev.select("starless")
+        const stage = createTemporaryObject(stages, test.parent)
+        const view = shown(stage).find(i => i.tapped !== undefined)
+        view.tapped(0.25, 0.5)
+        compare(Recipe.value.keep.length, 0) // l'image finale : toucher ouvre la loupe
+        verify(Dev.loupe !== null)
+        Dev.loupe = null
+        Dev.lookMask(true)
+        view.tapped(0.25, 0.5)
+        compare(Recipe.value.keep.length, 1)
+        compare(Dev.loupe, null)
+        Dev.setZone(0, [0.4, 0.4, 0.05])
+        compare(Recipe.value.keep, [[0.4, 0.4, 0.05]])
+        compare(Recipe.value.zones, [[0.5, 0.5, 0.1]]) // ceux du fond du ciel ne bougent pas
+        compare(JSON.parse(Dev.asked(Recipe.value)).recipe.keep, [[0.4, 0.4, 0.05]])
+        const panel = createTemporaryObject(steps, test.parent)
+        const button = name => shown(panel).find(i => i.text === Tr.t(name) && i.clicked)
+        tryVerify(() => button("develop.keep.add") !== undefined)
+        button("zones.remove").clicked()
+        compare(Recipe.value.keep, [])
+        button("develop.keep.add").clicked()
+        compare(Recipe.value.keep.length, 1)
+        Recipe.undo()
+        compare(Recipe.value.keep, [])
+        Dev.select("light")
+        tryVerify(() => !Dev.preview.busy && !Dev.zoomed.busy)
+        Dev.active = false
     }
     function test_auto_propose_un_cercle() {
         Recipe.edit({ gradient: 1 })

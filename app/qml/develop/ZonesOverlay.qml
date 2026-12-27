@@ -3,19 +3,19 @@ import QtQuick
 import QtQuick.Shapes
 import "../logic/zones.js" as Zones
 
-// Cercles posés sur les objets à protéger.
+// Cercles posés sur les objets à protéger ou à garder.
 Item {
     id: overlay
     property int picked: 0
     property int gesture: 0
 
     Repeater {
-        model: Recipe.value.zones.length
+        model: Dev.circles.length
 
         Item {
             id: circle
             required property int index
-            readonly property var zone: Recipe.value.zones[index] ?? [0.5, 0.5, 0.1]
+            readonly property var zone: Dev.circles[index] ?? [0.5, 0.5, 0.1]
             readonly property var centre: Dev.place ? Zones.toView(Dev.place, zone[0], zone[1]) : [0.5, 0.5]
             readonly property bool on: overlay.picked === index
             property var from
