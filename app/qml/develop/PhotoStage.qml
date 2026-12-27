@@ -71,14 +71,18 @@ Rectangle {
         busy: Dev.preview.busy
     }
     ViewNote {
-        anchors { top: parent.top; topMargin: 12; horizontalCenter: parent.horizontalCenter }
+        id: note
+        anchors { top: parent.top; topMargin: brief ? 6 : 12; horizontalCenter: parent.horizontalCenter }
         most: parent.width - 24
+        brief: loupe.visible && loupe.narrow
     }
     PhotoTools {
         anchors { left: parent.left; bottom: parent.bottom; margins: Theme.compact ? 6 : 12 }
     }
     Loupe {
+        id: loupe
         visible: Dev.loupe !== null && !Dev.cropping
         room: Qt.size(stage.width, stage.height)
+        above: note.visible ? note.y + note.height : 0
     }
 }

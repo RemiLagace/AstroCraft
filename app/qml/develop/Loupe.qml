@@ -5,10 +5,15 @@ import "../logic/zones.js" as Zones
 Rectangle {
     id: loupe
     property size room: Qt.size(1000, 700)
+    property real above: 0 // place prise en haut par le message, dont le lien doit rester à portée
+    readonly property real below: room.height - above - 6 - 58 // ce qui reste sous lui, au-dessus des outils
     readonly property bool standing: room.height > room.width * 0.9
     readonly property bool narrow: room.width < 600 // au téléphone, presque toute la largeur : un cercle doit y tenir à l'aise
     readonly property real wide: Math.round(Math.min(560, room.width * (narrow ? 0.82 : 0.45)))
-    readonly property real tall: Math.round(Math.min(400, wide * (standing ? 0.9 : 0.7), room.height * (narrow ? 0.62 : 0.5)))
+    readonly property bool high: atTop || room.height < 420
+    readonly property real best: Math.min(400, wide * (standing ? 0.9 : 0.7), room.height * (narrow ? 0.62 : 0.5))
+    readonly property bool under: high && above > 0 && below >= best * 0.85 // sinon, elle y perdrait trop : elle le couvre
+    readonly property real tall: Math.round(under ? Math.min(best, below) : best)
     // Un écran très fin montre plus de pixels de l'image dans la même place, sans les rapetisser jusqu'à l'illisible
     property real density: Math.min(Math.max(Screen.devicePixelRatio / 1.5, 1), 2)
     property point spot // endroit qui décide du coin : la loupe ne saute pas sous le doigt pendant un glissement
@@ -17,7 +22,7 @@ Rectangle {
     readonly property bool keeps: Dev.mask && Dev.keeping
 
     x: atLeft ? 12 : room.width - width - 12
-    y: atTop || room.height < 420 ? 12 : room.height - height - (atLeft || standing ? 68 : 12)
+    y: high ? (under ? above + 6 : 12) : room.height - height - (atLeft || standing ? 68 : 12)
     width: wide + 2
     height: tall + 2
     radius: Theme.radius

@@ -203,7 +203,7 @@ Project {
         stage.height = 260 // le reste de l'écran sert aux réglages
         const loupe = shown(stage).find(i => i.spot !== undefined)
         loupe.density = 2 // écran très fin : 2 pixels de l'image dans un point
-        verify(loupe.wide > 280 && loupe.tall > 150)
+        verify(loupe.wide > 280 && loupe.tall >= 150)
         verify(loupe.x >= 0 && loupe.x + loupe.width <= 360 && loupe.y + loupe.height <= 260)
         compare([Dev.pane[2], Dev.pane[3]], [loupe.wide * 2, loupe.tall * 2])
         const circle = shown(loupe).find(i => i.zone !== undefined)
@@ -213,6 +213,22 @@ Project {
         finger(stage, at.x, at.y, 0, 0)
         fuzzyCompare(Recipe.value.keep[1][0] * Dev.size[0], corner[0] + 80, 1)
         fuzzyCompare(Recipe.value.keep[1][1] * Dev.size[1], corner[1] + 120, 1)
+        leave()
+    }
+    function test_au_telephone_la_loupe_laisse_le_lien_du_message() {
+        const stage = onMask([], [0.5, 0.5])
+        stage.width = 360
+        const loupe = shown(stage).find(i => i.spot !== undefined)
+        const link = shown(stage).find(i => i.text === Tr.t("develop.viewfinal"))
+        for (const [height, room] of [[260, 140], [300, 170], [700, 200]]) {
+            stage.height = height
+            waitForRendering(stage)
+            const at = link.mapToItem(stage, link.width / 2, link.height / 2);
+            verify(!loupe.contains(loupe.mapFromItem(stage, at.x, at.y)))
+            verify(loupe.tall >= room && loupe.y + loupe.height <= height - 56) // toujours utile, et les outils restent libres
+        }
+        finger(stage, link.mapToItem(stage, 20, 8).x, link.mapToItem(stage, 20, 8).y, 0, 0)
+        verify(!Dev.mask)
         leave()
     }
     function test_glisser_dans_la_loupe_la_deplace() {
