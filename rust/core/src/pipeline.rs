@@ -27,7 +27,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 pub const OPTICS_VERSION: i64 = 7;
-pub const STARLESS_VERSION: i64 = 15; // retrait d'après la forme ; d'après le catalogue : `skymap::VERSION`
+pub const STARLESS_VERSION: i64 = 16; // retrait d'après la forme ; d'après le catalogue : `skymap::VERSION`
 const STEPS: [&str; 3] = ["stack", "optics", "starless"];
 
 /// Photos lues et mesurées, gardées dans photos.json.
@@ -568,17 +568,25 @@ fn build_star_steps(plan: &Plan, nodes: &[&Node], tell: Tell) -> Result<()> {
             report(1.0)?;
             Ok(None)
         }, &|_, _| Ok(()))?;
+        // Chaque filtre relit son image pour compléter son avis
+        let visit = |from: f64, work: &(dyn Fn(&mut stars::Survey, &Plane) + Sync)| {
+            every(&all, "stars.remove", from, 0.05, &|n| &n.optics, &|a, n, c, report| {
+                let name = format!("{}/{c}", n.filter);
+                let own = surveys.lock().unwrap().remove(&name);
+                if let Some(mut survey) = own {
+                    work(&mut survey, a);
+                    surveys.lock().unwrap().insert(name, survey);
+                }
+                report(1.0)?;
+                Ok(None)
+            }, &|_, _| Ok(()))
+        };
+        if surveys.lock().unwrap().len() > 1 {
+            together(&surveys, stars::gather);
+            visit(0.5, &|s, a| s.probe(a))?;
+        }
         together(&surveys, stars::agree);
-        every(&all, "stars.remove", 0.5, 0.1, &|n| &n.optics, &|a, n, c, report| {
-            let name = format!("{}/{c}", n.filter);
-            let own = surveys.lock().unwrap().remove(&name);
-            if let Some(mut survey) = own {
-                survey.measure(a, listed);
-                surveys.lock().unwrap().insert(name, survey);
-            }
-            report(1.0)?;
-            Ok(None)
-        }, &|_, _| Ok(()))?;
+        visit(0.55, &|s, a| s.measure(a, listed))?;
         together(&surveys, stars::widen);
     }
     let surveys = surveys.into_inner().unwrap();

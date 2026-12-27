@@ -103,6 +103,12 @@ whole as one bright star. `on_disc` keeps it whole: below the level of saturatio
 exceptions among 1373 wide objects of fifteen fields), and far from its point almost no light is left. Known limits: a disc as
 flat and bright as a saturated star (NGC 3242), and nebulae only a few star widths across.
 
+**A star shines in every filter, a knot of nebula in a few lines only.** `gather` lists the objects of all the filters, `probe`
+measures each of them in every filter, and `knots` compares: an object almost missing where a star this bright would show well
+is not a star. The threshold comes from the stars of the photo itself, very red and very blue ones included. Two exceptions:
+an object bright enough to be saturated (cut at the ceiling of each filter, it has lost its colour), and one no wider than a
+star (hot pixel, cosmic ray). It mostly serves Ha, OIII and SII; in red, green and blue it changes almost nothing.
+
 **A filled hole is never brighter than the photo** (`fill_below`): a star only adds light. Where the filling is brighter, it comes
 from a bright neighbour left on the edge of the hole, or from a nebula that would cover a dust lane: the photo is given back,
 and the rest is filled again. To judge a change, measure this added light on real photos, compared with `main`, not only by eye.

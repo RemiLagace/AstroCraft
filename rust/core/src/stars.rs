@@ -14,6 +14,7 @@ use crate::tree::{Point, Tree};
 use crate::{cv, Plane, Result};
 use astrocraft_native::math;
 use rayon::prelude::*;
+use std::sync::Arc;
 
 const TILE: usize = 768;
 const PAD: usize = 48;
@@ -819,7 +820,7 @@ struct Verdict {
 
 /// Ce qu'une image dit de ses étoiles, avant d'en retirer une seule.
 ///
-/// Dans l'ordre : `Survey::new` pour chaque filtre, `agree`, `Survey::measure` pour chaque filtre, `widen`, puis
+/// Dans l'ordre : `Survey::new` pour chaque filtre, `gather`, `Survey::probe` pour chaque filtre, `agree`, `Survey::measure` pour chaque filtre, `widen`, puis
 /// `remove_stars`. `known` : x, y et magnitude des étoiles du champ (`skymap::locate`), ou rien.
 pub struct Survey {
     /// D'après le catalogue ; sinon, d'après la forme
@@ -830,6 +831,9 @@ pub struct Survey {
     kept: Vec<Found>,
     /// De même, les noyaux de galaxies que le catalogue prend pour des étoiles
     hearts: Vec<Point>,
+    /// Objets de tous les filtres, les mêmes pour tous, puis leur lumière et leur largeur dans celui-ci
+    places: Arc<Vec<Point>>,
+    lights: Vec<(f32, f32)>,
     /// Étoiles qu'une autre image a détectées, et pas celle-ci : x, y et magnitude
     missed: Vec<[f64; 3]>,
     /// Étoiles à retirer au premier passage, et rayon à remplir autour de chacune
@@ -911,9 +915,15 @@ impl Survey {
         let mut hearts = if listed { hearts(a, &kept, known, &tree, &scale, &map) } else { Vec::new() };
         hearts.extend(centres);
         Some(Survey {
-            listed, hearts, found, verdicts, kept, missed: Vec::new(), spots: Vec::new(), radius: Vec::new(), huge: Vec::new(),
+            listed, hearts, found, verdicts, kept, places: Arc::default(), lights: Vec::new(), missed: Vec::new(), spots: Vec::new(), radius: Vec::new(), huge: Vec::new(),
             shape: Vec::new(), noise, map, scale,
         })
+    }
+
+    /// Mesure dans `a` les objets de tous les filtres.
+    pub fn probe(&mut self, a: &Plane) {
+        let usual = self.scale.usual;
+        self.lights = self.places.par_iter().map(|p| probe(a, p[0], p[1], usual).unwrap_or((f32::NAN, 0.0))).collect();
     }
 
     /// Choisit les étoiles à retirer de `a` et mesure jusqu'où va la lumière de chacune.
@@ -1021,6 +1031,101 @@ fn heartland(s: &Found, usual: f64) -> f64 {
     if s.a > 3.0 * usual { (0.3 * s.a).clamp(SAME, 10.0) } else { SAME }
 }
 
+/// Lumière d'un point au-dessus de son entourage, et rayon où elle tombe de moitié.
+fn probe(a: &Plane, x: f64, y: f64, usual: f64) -> Option<(f32, f32)> {
+    let reach = (6.0 * usual).ceil().max(6.0) as usize;
+    let (x, y) = (x.round_ties_even(), y.round_ties_even());
+    let edge = reach as f64;
+    if !(x >= edge && y >= edge && x + edge < a.width as f64 && y + edge < a.height as f64) {
+        return None;
+    }
+    let (x, y) = (x as usize, y as usize);
+    let top = (y - 1..=y + 1).map(|v| a.row(v)[x - 1..=x + 1].iter().sum::<f32>()).sum::<f32>() / 9.0;
+    let mut ring = Vec::new();
+    for v in y - reach..=y + reach {
+        for u in x - reach..=x + reach {
+            let away = math::hypot(u as f64 - x as f64, v as f64 - y as f64);
+            if away >= 4.0 * usual && away < reach as f64 {
+                ring.push(a.at(u, v));
+            }
+        }
+    }
+    let ground = percentile_mut(&mut ring, 30.0) as f32;
+    let light = top - ground;
+    let half = (y - reach..=y + reach).map(|v| a.row(v)[x - reach..=x + reach].iter().filter(|w| **w - ground > 0.5 * light).count()).sum::<usize>();
+    Some((light, (half as f64 / std::f64::consts::PI).sqrt() as f32))
+}
+
+/// Rassemble les objets de tous les filtres, pour que chacun les mesure.
+pub fn gather(surveys: &mut [Survey]) {
+    let mut places: Vec<Point> = Vec::new();
+    for s in surveys.iter() {
+        let new: Vec<Point> = {
+            let tree = Tree::new(&places);
+            s.found.iter().map(|f| [f.x, f.y]).filter(|p| tree.nearest(*p, 1.5).is_none()).collect()
+        };
+        places.extend(new);
+    }
+    let places = Arc::new(places);
+    surveys.iter_mut().for_each(|s| s.places = places.clone());
+}
+
+/// Objets d'une seule couleur, parmi ceux de `gather` : des nœuds de nébuleuse, pas des étoiles.
+///
+/// Une étoile brille dans tous les filtres, à peu près dans les proportions des autres étoiles. Un nœud ne brille que
+/// dans quelques raies : vif en hydrogène, il peut manquer en oxygène. Un pixel chaud ou un rayon cosmique n'est, lui
+/// aussi, que dans un filtre, mais il n'est pas plus large qu'une étoile.
+fn knots(surveys: &[Survey]) -> Vec<bool> {
+    let count = surveys.first().map_or(0, |s| s.places.len());
+    let none = vec![false; count];
+    if surveys.len() < 2 || surveys.iter().any(|s| s.lights.len() != count) {
+        return none;
+    }
+    // Des étoiles ordinaires, vues par tous les filtres, donnent les proportions usuelles
+    let places = &surveys[0].places;
+    let mut plain = vec![false; count];
+    let tree = Tree::new(places);
+    let tops: Vec<f64> = surveys.iter().map(|s| LEVEL * s.found.iter().map(|f| f.peak).fold(0.0, f64::max)).collect();
+    for (s, &top) in surveys.iter().zip(&tops) {
+        for (f, v) in s.found.iter().zip(&s.verdicts) {
+            if v.mag.is_some() && f.a < 1.3 * s.scale.usual && f.peak < top && f.peak > 20.0 * local(&s.map, f.x, f.y) {
+                if let Some((_, k)) = tree.nearest([f.x, f.y], 1.5) {
+                    plain[k] = true;
+                }
+            }
+        }
+    }
+    let grain = |s: &Survey, k: usize| local(&s.map, places[k][0], places[k][1]);
+    let mut stars: Vec<usize> = (0..count).filter(|&k| plain[k] && surveys.iter().all(|s| s.lights[k].0 as f64 > 3.0 * grain(s, k))).collect();
+    if stars.len() < 100 {
+        return none;
+    }
+    let first: Vec<f64> = stars.iter().map(|&k| surveys[0].lights[k].0 as f64).collect();
+    let scale: Vec<f64> = surveys.iter().map(|s| median64(&stars.iter().zip(&first).map(|(&k, f)| s.lights[k].0 as f64 / f).collect::<Vec<_>>())).collect();
+    let wide: Vec<f64> = surveys.iter().map(|s| median64(&stars.iter().map(|&k| s.lights[k].1 as f64).collect::<Vec<_>>())).collect();
+    // Part du filtre le plus faible, là où une étoile de cet éclat se verrait bien ; et le filtre le plus fort
+    let weakest = |k: usize| -> Option<(f64, usize)> {
+        // Peut-être saturé : coupé au même plafond partout, un objet n'a plus les proportions de sa couleur
+        if surveys.iter().zip(&tops).any(|(s, top)| s.lights[k].0 as f64 > *top) {
+            return None;
+        }
+        let light: Vec<f64> = surveys.iter().zip(&scale).map(|(s, c)| s.lights[k].0 as f64 / c).collect();
+        let best = (0..light.len()).filter(|&n| light[n].is_finite()).max_by(|a, b| light[*a].total_cmp(&light[*b]))?;
+        let least = (0..light.len()).filter(|&n| light[n].is_finite() && light[best] * scale[n] > 8.0 * grain(&surveys[n], k))
+            .map(|n| light[n].max(0.0) / light[best]).fold(f64::INFINITY, f64::min);
+        (surveys[best].lights[k].0 as f64 > 8.0 * grain(&surveys[best], k)).then_some((least, best))
+    };
+    stars.retain(|&k| weakest(k).is_some());
+    let mut parts: Vec<f64> = stars.iter().filter_map(|&k| weakest(k)).map(|w| w.0).collect();
+    if parts.is_empty() {
+        return none;
+    }
+    parts.sort_by(f64::total_cmp);
+    // Sous cette part, presque aucune étoile de cette image, même très rouge ou très bleue
+    let limit = (0.8 * parts[parts.len() / 200]).min(0.2);
+    (0..count).into_par_iter().map(|k| weakest(k).is_some_and(|(part, best)| part < limit && surveys[best].lights[k].1 as f64 > 1.4 * wide[best])).collect()
+}
+
 /// Accorde les images superposées d'un projet : un même objet part de toutes, ou reste dans toutes.
 ///
 /// Une petite galaxie retirée en bleu et en rouge mais pas en vert deviendrait verte. L'image où l'objet
@@ -1034,6 +1139,9 @@ pub fn agree(surveys: &mut [Survey]) {
     let trees: Vec<Tree> = places.iter().map(|p| Tree::new(p)).collect();
     let mut done: Vec<Vec<bool>> = surveys.iter().map(|s| vec![false; s.found.len()]).collect();
     let listed: Vec<bool> = surveys.iter().map(|s| s.listed).collect();
+    let knots = knots(surveys);
+    let all = surveys.first().map(|s| s.places.clone()).unwrap_or_default();
+    let objects = Tree::new(&all);
     let mut kept = Vec::new();
     for (_, n, i) in order {
         if std::mem::replace(&mut done[n][i], true) {
@@ -1044,7 +1152,8 @@ pub fn agree(surveys: &mut [Survey]) {
         let inside = |m: usize| trees[m].near([own.x, own.y], usize::MAX, 10.0).into_iter().any(|(far, k)| {
             done[m][k] && surveys[m].verdicts[k].mag.is_none() && far <= heartland(&surveys[m].found[k], surveys[m].scale.usual)
         });
-        if !verdict.sure && verdict.mag.is_some() && (0..surveys.len()).any(|m| m != n && listed[m] == listed[n] && inside(m)) {
+        if !verdict.sure && verdict.mag.is_some() && ((0..surveys.len()).any(|m| m != n && listed[m] == listed[n] && inside(m))
+            || objects.nearest([own.x, own.y], 1.5).is_some_and(|(_, k)| knots[k])) {
             verdict.mag = None;
             surveys[n].verdicts[i] = verdict;
         }
@@ -1186,6 +1295,12 @@ pub fn starless(images: &[(&Plane, &str)], known: &[[f64; 3]]) -> Result<Vec<Pla
         let survey = Survey::new(a, known);
         place.push(survey.as_ref().map(|_| surveys.len()));
         surveys.extend(survey);
+    }
+    gather(&mut surveys);
+    for ((a, _), place) in images.iter().zip(&place) {
+        if let Some(n) = place {
+            surveys[*n].probe(a);
+        }
     }
     agree(&mut surveys);
     for ((a, _), place) in images.iter().zip(&place) {

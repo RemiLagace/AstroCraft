@@ -265,6 +265,57 @@ def test_une_petite_nebuleuse_vive_reste(tools, sky, listed, radius, disc, star)
     assert np.abs(result - image)[near].sum() < 0.1 * light[near].sum()
 
 
+def test_un_noeud_d_une_seule_couleur_n_est_pas_une_etoile(tools):
+    """Vif en hydrogène, absent en oxygène : une étoile brille dans tous les filtres.
+
+    Un rayon cosmique n'est, lui aussi, que dans un filtre ; plus fin qu'une étoile, il part.
+    """
+    rng = np.random.default_rng(6)
+    stars = synth.field(3, 400, 900, 700, peaks=(0.02, 0.6))
+    tries = rng.uniform((60, 60), (840, 640), (500, 2))
+    tries = tries[cKDTree(stars[:, :2]).query(tries)[0] > 25]
+    spots = np.array([p for i, p in enumerate(tries)
+                      if np.hypot(*(tries[:i] - p).T).min(initial=99) > 40][:20])
+    knots, rays = spots[:12], np.rint(spots[12:20]).astype(int)
+    assert len(rays) >= 5
+    images = []
+    for n, (part, faint) in enumerate(((1, 1), (0.6, 0.03), (0.8, 0.08))):
+        mine = stars.copy()
+        mine[:, 2] *= part * rng.uniform(0.7, 1.4, len(stars))
+        image = synth.add_stars(np.full((700, 900), 0.05), mine, 2.8)
+        image += np.random.default_rng(n).normal(0, 0.0005, image.shape)
+        image = synth.add_stars(image, np.column_stack([knots, np.full(len(knots), 0.05 * faint)]),
+                                5.0)
+        if n == 0:
+            image[rays[:, 1], rays[:, 0]] += 0.1
+        images.append(image.astype(np.float32))
+    after = [a[0] for a in tools.run("remove_stars", *images, name="Ha/0")[1]]
+    x, y = np.rint(knots).astype(int).T
+    left = (after[0][y, x] - 0.05) / (images[0][y, x] - 0.05)
+    assert np.mean(left > 0.9) > 0.8
+    assert np.abs(after[0][rays[:, 1], rays[:, 0]] - 0.05).max() < 0.01
+    x, y = np.rint(stars[stars[:, 2] > 0.05][:, :2]).astype(int).T
+    inside = (x > 5) & (y > 5) & (x < 895) & (y < 695)
+    assert np.abs(after[0][y[inside], x[inside]] - 0.05).max() < 0.01
+
+
+def test_une_etoile_saturee_n_a_pas_de_couleur(tools):
+    """Coupée au plafond de chaque filtre, une étoile vive semblait n'exister que dans un seul."""
+    stars = synth.field(3, 400, 900, 700, peaks=(0.005, 0.1))
+    giants = np.array([[200.0, 200, 8], [650, 250, 12], [430, 520, 6]])
+    near = cKDTree(giants[:, :2]).query(stars[:, :2])[0] < 40
+    images = []
+    for n, top in enumerate((1.0, 0.1)):
+        image = synth.add_stars(np.zeros((700, 900)), np.vstack([stars[~near], giants]), 2.8)
+        image = np.minimum(image, top) + 0.05
+        image += np.random.default_rng(n).normal(0, 0.0005, image.shape)
+        images.append(image.astype(np.float32))
+    after = [a[0] for a in tools.run("remove_stars", *images, name="Ha/0")[1]]
+    x, y = giants[:, :2].astype(int).T
+    for image in after:
+        assert np.abs(image[y, x] - 0.05).max() < 0.01
+
+
 def test_un_ciel_clair_ne_change_rien(remove):
     """Sous un ciel de ville, un cœur de galaxie pâle paraissait plat, comme une étoile saturée."""
     far = np.hypot(*(np.mgrid[:500, :500] - 250.0))
