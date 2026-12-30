@@ -12,11 +12,12 @@ Everything happens on your phone or computer, and your original files are never 
 |---|---|
 | Android phone or tablet | [App](#on-an-android-phone) |
 | Linux computer | [App](#on-a-linux-computer) |
-| Windows computer | [App](#on-a-windows-computer) |
+| Windows 11 computer | [App](#on-a-windows-computer) |
 | Mac | [App](#on-a-mac) |
 | iPhone or iPad | Only from a Mac with Xcode, see [app/README.md](app/README.md) |
 
-There is no ready-made download yet: each version is made with one command.
+Ready-made files are on the [Releases](https://github.com/RemiLagace/AstroCraft/releases) page, with what to do the first time you open them. You
+can also make each version yourself, with one command.
 
 There are two ways to begin: a folder of FITS photos, or real photos from public archives. The “Experimental options” setting, off by
 default, adds three more: the photos kept in a Seestar, a telescope to control, and a simulated telescope to try it without any equipment.
@@ -48,7 +49,8 @@ home folder.
 
 `powershell -ExecutionPolicy Bypass -File packaging\windows\build-qt.ps1` makes `dist\AstroCraft-qt-…-windows-x86_64.zip`, for 64-bit
 (x86) Windows. The tools it needs are listed in [app/README.md](app/README.md). Extract the whole zip file, then open
-`astrocraft.exe` in the `AstroCraft` folder: there is nothing else to install. The program is not signed: Windows may show a
+`astrocraft.exe` in the `AstroCraft` folder: there is nothing else to install. The `.msi` of the Releases page adds AstroCraft to the Start menu
+instead, and does not ask for an administrator. The program is not signed: Windows may show a
 warning the first time. Your projects are in the `AstroCraft` folder of your home folder.
 
 ### On a Mac
@@ -110,8 +112,8 @@ kept, in the `AstroCraft` folder of your home folder.
 | Star removal with the catalogue | Five objects from real telescopes (M42, M31, NGC 5078, IC 4605, Sh2-124), on a computer. On one phone only (Galaxy S9): the download and Sh2-124. From a smart telescope: five objects from a single Seestar S50 Pro, on a computer |
 | App, Linux | From the photo folder to the export, with real photos, including those of the Seestar S50 Pro. Telescope control: simulator only. AppImage: opened on Ubuntu 22.04 and Debian 12 in containers, and under Wayland |
 | App, Android | One real phone only, a Galaxy S9 (Android 10, 4 GB): 90 photos of 61 MP, from the folder to the Gallery, including 16 minutes of stacking. Also M42 from the Seestar S50 Pro, stacked and exported. Never used to control a real telescope |
-| App, Windows | One computer only (Windows 11, virtual machine): photos of M42 and M106 from a Seestar S50 Pro, sorted and stacked by the engine outside the window, then M42 opened in the app and exported. Never used to control a real telescope |
-| App, macOS | One Mac only (Apple silicon, macOS 27), with Homebrew's Qt: 159 photos of 4 MP from a mono camera (NGC 6946), from the photo folder to the export. Also M42 and M106 from the Seestar S50 Pro, looked at in screenshots. Never used to control a real telescope. No Intel Mac, no other Mac |
+| App, Windows | One computer only (Windows 11, virtual machine): photos of M42 and M106 from a Seestar S50 Pro, sorted and stacked by the engine outside the window, then M42 opened in the app and exported. Installer (`.msi`) tried there too. Never used to control a real telescope |
+| App, macOS | One Mac only (Apple silicon, macOS 27), with Homebrew's Qt: 159 photos of 4 MP from a mono camera (NGC 6946), from the photo folder to the export. Also M42 and M106 from the Seestar S50 Pro, looked at in screenshots. The `.dmg` made with Qt from qt.io: M51 opened and exported. Never used to control a real telescope. No Intel Mac, no other Mac |
 | App, iOS | One iPad Pro (2nd generation, iPadOS 27) and one iPhone 15 Pro Max (iOS 27), with real photos from a mono camera: 23 photos on both, and 90 photos of 61 MP on the iPhone, from the folder to the export. Same images as on a Mac, down to the pixel. Also M42 from the Seestar S50 Pro, stacked and exported on the iPhone. Built and installed from a Mac only, never through the App Store. Never used to control a real telescope |
 
 The first time you use a real telescope, stay beside it and keep the stop button within reach.

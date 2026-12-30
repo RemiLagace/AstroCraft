@@ -1,6 +1,6 @@
 """Prépare une release sur GitHub, en brouillon : c'est l'utilisateur qui la publie, à la main.
 
-    uv run --no-project packaging/release.py draft    # une fois : le brouillon, au commit de main
+    uv run --no-project packaging/release.py draft    # le brouillon, au commit de main
     uv run --no-project packaging/release.py send     # sur chaque système, après check.py
     uv run --no-project packaging/release.py finish   # une fois : tout vérifier, SHA256SUMS.txt
 
@@ -126,7 +126,16 @@ def draft(tag: str) -> None:
         raise Refused("il faut être exactement sur main, comme sur GitHub")
     if tell("git", "ls-remote", "--tags", "origin", tag):
         raise Refused(f"{tag} existe déjà : augmenter la version dans app/CMakeLists.txt")
-    tell("gh", "release", "create", tag, "--draft", "--target", commit, "--title",
+    known = json.loads(tell("gh", "release", "list", "--json", "tagName,isDraft"))
+    if {"tagName": tag, "isDraft": True} in known:
+        # Le même brouillon, au nouveau commit : ses explications restent, ses fichiers partent
+        found = json.loads(tell("gh", "release", "view", tag, "--json", "assets"))
+        for old in found["assets"]:
+            tell("gh", "release", "delete-asset", tag, old["name"], "--yes")
+        tell("gh", "release", "edit", tag, "--draft", "--target", commit)
+        print(f"Brouillon {tag} vidé, et placé au commit {commit[:7]}")
+        return
+    tell("gh", "release", "create", tag, "--draft", "--prerelease", "--target", commit, "--title",
          f"AstroCraft {tag[1:]}", "--generate-notes")
     print(f"Brouillon {tag} créé, au commit {commit[:7]}")
 

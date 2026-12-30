@@ -37,7 +37,9 @@ fi
     -keyalg RSA -keysize 2048 -validity 10000 -dname CN=AstroCraft
 out="$root/dist/AstroCraft-$version-android-$abi.apk"
 tools=$(ls -d "$dev"/sdk/build-tools/* | sort -V | tail -1)
-"$tools/apksigner" sign --ks "$key" --ks-pass "$pass" --out "$out" \
-    "$(find "$work/android-build" -name '*release-unsigned.apk' | head -1)"
+made=$(find "$work/android-build" -name '*release-unsigned.apk' | head -1)
+# Publié, le programme ne doit pas porter le nom de l'utilisateur : voir app/cmake/Engine.cmake
+! unzip -p "$made" 'lib/*/libastrocraft*.so' | grep -qaF "$HOME/" || { echo "chemins personnels dans l'APK" >&2; exit 1; }
+"$tools/apksigner" sign --ks "$key" --ks-pass "$pass" --out "$out" "$made"
 rm -f "$out.idsig"
 echo "$out"

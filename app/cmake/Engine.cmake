@@ -44,12 +44,32 @@ elseif(IOS)
     endif()
 endif()
 
+# Rust écrit dans le programme le chemin des fichiers compilés, donc le nom de l'utilisateur : ils sont abrégés. Le dernier
+# qui convient l'emporte. Un fichier de réglages, et non RUSTFLAGS, qui coupe aux espaces.
+set(home "$ENV{HOME}")
+if(CMAKE_HOST_WIN32)
+    set(home "$ENV{USERPROFILE}")
+endif()
+set(tools_home "$ENV{CARGO_HOME}")
+get_filename_component(source ${CMAKE_CURRENT_SOURCE_DIR} DIRECTORY)
+set(flags)
+foreach(pair "${home}|~" "${tools_home}|cargo" "${source}|astrocraft")
+    string(REGEX MATCH "^(.*)[|](.*)$" pair "${pair}")
+    if(CMAKE_MATCH_1)
+        set(short ${CMAKE_MATCH_2})
+        file(TO_NATIVE_PATH "${CMAKE_MATCH_1}" long)
+        string(APPEND flags "    '--remap-path-prefix=${long}=${short}',\n")
+    endif()
+endforeach()
+set(settings ${CMAKE_CURRENT_BINARY_DIR}/cargo-chemins.toml)
+file(CONFIGURE OUTPUT ${settings} CONTENT "[build]\nrustflags = [\n@flags@]\n" @ONLY)
+
 set(folder ${CMAKE_CURRENT_BINARY_DIR}/cargo)
 set(library ${folder}/${triple}/release/${CMAKE_STATIC_LIBRARY_PREFIX}astrocraft_engine${CMAKE_STATIC_LIBRARY_SUFFIX})
 # Toujours en version optimisée : le calcul serait des dizaines de fois plus lent autrement
 add_custom_target(cargo_engine
     COMMAND ${CMAKE_COMMAND} -E env ${environment} ${CARGO} build --release -p astrocraft-bridge
-        --target-dir ${folder} "$<$<BOOL:${triple}>:--target;${triple}>"
+        --config ${settings} --target-dir ${folder} "$<$<BOOL:${triple}>:--target;${triple}>"
     WORKING_DIRECTORY ${rust}
     BYPRODUCTS ${library}
     COMMAND_EXPAND_LISTS

@@ -1,6 +1,7 @@
 """Une release refuse un fichier que personne n'a vérifié. GitHub n'est jamais appelé."""
 
 import importlib.util
+import json
 import re
 import zipfile
 from pathlib import Path
@@ -85,6 +86,28 @@ def test_apk_a_refuser(folder, change):
     apk(folder / release.names("1.2.3")["android"], **change)
     with pytest.raises(release.Refused, match="android"):
         release.check_all(folder, "1.2.3", COMMIT)
+
+
+@pytest.mark.parametrize("exists", [False, True])
+def test_brouillon_cree_ou_repris(monkeypatch, exists):
+    """Un second brouillon du même nom mélangerait les fichiers : l'ancien est vidé et déplacé."""
+    said = []
+
+    def tell(*command):
+        said.append(" ".join(command))
+        return {"git rev-parse": COMMIT, "gh release list": json.dumps(
+            [{"tagName": "v1.2.3", "isDraft": True}] if exists else []),
+            "gh release view": json.dumps({"assets": [{"name": "vieux.zip"}]}),
+        }.get(" ".join(command[:2 if command[0] == "git" else 3]), "")
+
+    monkeypatch.setattr(release, "tell", tell)
+    release.draft("v1.2.3")
+    written = [s for s in said if re.match("gh release (?!list|view)", s)]
+    if exists:
+        assert written == ["gh release delete-asset v1.2.3 vieux.zip --yes",
+                           f"gh release edit v1.2.3 --draft --target {COMMIT}"]
+    else:
+        assert len(written) == 1 and "create v1.2.3 --draft --prerelease" in written[0]
 
 
 def test_noms_des_scripts():

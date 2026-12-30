@@ -78,6 +78,12 @@ try {
     $unknown = Get-ChildItem "$app\*.dll" | Where-Object { $_.Name -notmatch '^(Qt6|msvcp140|vcruntime140|vccorlib140|concrt140)' }
     if ($unknown) { throw "bibliothèques sans licence dans le zip : $($unknown.Name)" }
 
+    # Publié, le programme ne doit pas porter le nom de l'utilisateur : voir app\cmake\Engine.cmake
+    $text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes("$app\astrocraft.exe"))
+    foreach ($path in "$env:USERPROFILE\", "$env:USERPROFILE/".Replace('\', '/')) {
+        if ($text.IndexOf($path, [StringComparison]::OrdinalIgnoreCase) -ge 0) { throw 'chemins personnels dans astrocraft.exe' }
+    }
+
     # Licences : AstroCraft, SEP, Qt (LGPL) et chaque bibliothèque Rust
     Copy-Item LICENSE "$app\licences\AstroCraft.txt"
     Copy-Item native\sep\LGPL_LICENSE.txt "$app\licences\SEP.txt"

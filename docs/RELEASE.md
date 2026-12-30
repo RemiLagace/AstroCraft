@@ -46,6 +46,7 @@ another value would make another app, installed next to the first. A test in `te
 1. **Version.** Raise it in `app/CMakeLists.txt`, `rust/Cargo.toml`, `native/Cargo.toml` and `pyproject.toml`, with their lock files. Android's
    number follows by itself: 1.2.3 gives 10203. Merge into `main` as usual, after three “RÉUSSI”.
 2. **Draft**, once, on `main`: `uv run --no-project packaging/release.py draft`. It notes the commit; every file must come from it.
+   Run again after a correction, it empties the draft and moves it to the new commit; the notes stay.
 3. **On each system**, exactly at that commit: `uv run --no-project packaging/check.py`, then
    - on Windows, `powershell -ExecutionPolicy Bypass -File packaging\windows\build-msi.ps1`;
    - on Linux, the APK with the release key, as above;
@@ -75,7 +76,7 @@ same windows.
   touching the projects. Not yet: a file downloaded with a browser, or an update while the app is open. Its progress window is in English.
 - The `.dmg` made with Qt from qt.io, on one Mac with macOS 27: it asks for macOS 14.4, opens in a real window, finds the user's
   projects again and exports a JPEG. Never tried on an older macOS. The version that only keeps the code for Apple silicon, about half the size, has not been opened in a window yet.
-- The APK with its new name, signed with a throwaway key: made and checked, never installed on a phone.
-- `release.py`: its checks only. It has never sent anything to GitHub.
+- The APK signed with the release key, on a Galaxy S9: M42 stacked and exported to the Gallery.
+- `release.py`: the whole path, up to a complete draft. Nothing has been published yet.
 
 A published release never changes: to correct something, raise the version and start again.

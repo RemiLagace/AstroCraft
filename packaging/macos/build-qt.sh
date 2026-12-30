@@ -98,6 +98,10 @@ outside=$(tr '\n' '\0' <"$work/binaries" | xargs -0 otool -L | sed -n 's/^\t\([^
     grep -Ev '^(@|/usr/lib/|/System/)' || true)
 [ -z "$outside" ] || { echo "bibliothèques hors de l'app : $outside" >&2; exit 1; }
 
+# Publié, le programme ne doit pas porter le nom de l'utilisateur : voir app/cmake/Engine.cmake
+strip -S "$inside/MacOS/astrocraft"  # renvois vers les fichiers de compilation de ce Mac : inutiles ailleurs
+! grep -qaF "$HOME/" "$inside/MacOS/astrocraft" || { echo "chemins personnels dans le programme" >&2; exit 1; }
+
 cp packaging/macos/astrocraft.icns "$inside/Resources/"
 for language in fr en; do cp -R "packaging/macos/$language.lproj" "$inside/Resources/"; done
 set_info() { plutil -replace "$1" -string "$2" "$inside/Info.plist"; }

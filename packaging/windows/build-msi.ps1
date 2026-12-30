@@ -31,7 +31,9 @@ if (-not (Test-Path "$wix\wix.exe")) {
 $work = "$root\dist\cache\msi"
 if (Test-Path $work) { Remove-Item $work -Recurse -Force }
 New-Item -ItemType Directory -Force $work | Out-Null
-Expand-Archive $zip "$work\zip"
+# Pas Expand-Archive : lancé depuis PowerShell 7, Windows PowerShell prend parfois le module de l'autre, qui échoue
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::ExtractToDirectory($zip, "$work\zip")
 
 Invoke-Tool "$wix\wix.exe" @('build', "$PSScriptRoot\astrocraft.wxs", '-arch', 'x64', '-d', "Version=$version",
                              '-d', "Source=$work\zip\AstroCraft", '-d', "Icon=$PSScriptRoot\astrocraft.ico",
