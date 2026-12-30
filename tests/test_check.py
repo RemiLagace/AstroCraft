@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -98,6 +99,16 @@ def test_refuse_une_branche_en_retard_sur_la_branche_commune(copy):
 @pytest.mark.parametrize("build, name", [(19045, "Windows 10"), (26200, "Windows 11")])
 def test_nom_de_windows(build, name):
     assert check.windows(build).startswith(name)
+    assert check.windows(build, server=True) == f"Windows Server (build {build})"
+
+
+def test_machines_de_github():
+    """La même version de Rust qu'ici, et aucun secret : ce fichier et ses résultats sont publics."""
+    text = (ROOT / ".github" / "workflows" / "check.yml").read_text(encoding="utf-8")
+    assert f"rustup toolchain install {check.RUST} " in text
+    assert "secrets." not in text and "pull_request_target" not in text
+    assert "permissions:\n  contents: read\n" in text
+    assert all(re.search(r"@[0-9a-f]{40}\b", line) for line in text.splitlines() if "uses:" in line)
 
 
 def test_aucun_fichier_de_tests_oublie():

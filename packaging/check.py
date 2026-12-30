@@ -258,8 +258,10 @@ def latest(folder: Path, started: float) -> Path | None:
     return max(made, key=lambda p: p.stat().st_mtime, default=None)
 
 
-def windows(build: int) -> str:
+def windows(build: int, server: bool = False) -> str:
     """Windows 11 se dit encore version 10.0 : seul le numéro de build le distingue."""
+    if server:  # les machines de GitHub
+        return f"Windows Server (build {build})"
     return f"Windows {11 if build >= 22000 else 10} (build {build})"
 
 
@@ -269,7 +271,8 @@ def system() -> str:
     elif sys.platform == "linux":
         name = platform.freedesktop_os_release().get("PRETTY_NAME", "Linux")
     else:
-        name = windows(sys.getwindowsversion().build)
+        found = sys.getwindowsversion()
+        name = windows(found.build, found.product_type == 3)
     return f"{name}, {platform.machine()}"
 
 

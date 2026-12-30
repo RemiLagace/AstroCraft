@@ -109,7 +109,8 @@ again after an intended change. Tools (Qt, Android SDK, Rust, `s9` emulator): `~
 
 ## Three systems
 
-One session per computer (Linux, Windows, macOS), without GitHub Actions.
+One session per computer (Linux, Windows, macOS). GitHub Actions also runs `packaging/check.py` on the three systems for each branch pushed
+(`.github/workflows/check.yml`). It is an extra: it replaces neither the three reports below nor the files of a release. Never a secret there.
 
 - The common branch is `main` (`BASE` in `packaging/check.py`).
   Nobody pushes to it directly: one short branch per topic.
