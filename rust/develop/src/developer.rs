@@ -12,7 +12,7 @@ use crate::filters::{resize, warp, Resize, Rgb};
 use crate::output::{jpeg, Image, Image16};
 use crate::settings::{self, available_palettes, palette_mix, part, place, start_mix, Recipe};
 use crate::settings::{BURNT, CAN_SKIP, DUO_SOURCES, GLOW, HEAVY, MASK, STEPS};
-use crate::stages::{self, names, packets, pixel_noise, shares, star_light, Colour, Curve, Linear, Stack, Surfaces, Units};
+use crate::stages::{self, names, packets, pixel_noise, shares, star_light, Together, Colour, Curve, Linear, Stack, Surfaces, Units};
 use crate::surface::advise;
 use crate::view::{kept, Area, Region, View};
 use astrocraft_core::fits::{self, FitsImage};
@@ -326,8 +326,9 @@ impl Developer {
         let stacks = self.sources.iter().map(|s| {
             let mut lights = self.reduced(s, "apercu", || {
                 let (sky, full) = (self.shrink(&s.starless)?, self.shrink(&s.optics)?);
-                let noise = pixel_noise((0..full.height).step_by(5).map(|y| full.row(y)));
-                let light = star_light(&sky, full, noise);
+                let noise = |a: &Plane| pixel_noise((0..a.height).step_by(5).map(|y| a.row(y)));
+                let own = noise(&full);
+                let light = self.star_layer(s, "optics", &sky, full, own, |c| self.shrink(c), |_, full| Ok(noise(full)))?;
                 let mut out = vec![sky, light];
                 if self.scale > 1 {
                     out.extend(self.packets(s, "optics")?);
@@ -349,6 +350,24 @@ impl Developer {
             }
         }
         Ok(stacks)
+    }
+
+    /// Lumière des étoiles d'une pile. Les trois couleurs d'une caméra décident ensemble de ce qui est une étoile.
+    /// `read` lit la même zone dans une autre couleur, et `noise` en donne le bruit.
+    #[allow(clippy::too_many_arguments)]
+    fn star_layer(&self, source: &Source, view: &str, sky: &Plane, full: Plane, own: f64, read: impl Fn(&Channel) -> Result<Plane>,
+                  noise: impl Fn(&Source, &Plane) -> Result<f64>) -> Result<Plane> {
+        let camera: Vec<&Source> = self.sources.iter().filter(|s| s.files == source.files).collect();
+        let together = if camera.len() > 1 {
+            Some(Together::new(camera.into_iter().map(|s| {
+                let full = read(s.at(view))?;
+                let noise = noise(s, &full)?;
+                Ok((read(&s.starless)?, full, noise))
+            }).collect::<Result<_>>()?))
+        } else {
+            None
+        };
+        Ok(star_light(sky, full, own, together))
     }
 
     /// Toute l'image, réduite.
@@ -378,7 +397,9 @@ impl Developer {
             let (yy, xx) = ((y + side).min(height), (x + side).min(width));
             let (y0, x0) = ((y * s).saturating_sub(REACH), (x * s).saturating_sub(REACH));
             let (y1, x1) = ((yy * s + REACH).min(self.height), (xx * s + REACH).min(self.width));
-            let light = star_light(&starless.read_part(*c, y0, y1, x0, x1)?, full.read_part(*k, y0, y1, x0, x1)?, noise);
+            let read = |(im, c): &Channel| im.read_part(*c, y0, y1, x0, x1);
+            let (sky, full) = (starless.read_part(*c, y0, y1, x0, x1)?, full.read_part(*k, y0, y1, x0, x1)?);
+            let light = self.star_layer(source, view, &sky, full, noise, read, |s, _| self.noise(&s.name, view))?;
             let mut out = vec![Plane::new(xx - x, yy - y); sizes.len()];
             let (mut block, mut means) = (vec![0.0f32; s * s], vec![0.0f32; sizes.len()]);
             for v in y..yy {
@@ -579,7 +600,7 @@ impl Developer {
             let sky = read(&source.starless)?;
             let full = read(&source.optics)?;
             let copy = part.as_ref().map(|part| (full.clone(), part));
-            let light = star_light(&sky, full, *noise);
+            let light = self.star_layer(source, "optics", &sky, full, *noise, read, |s, _| self.noise(&s.name, "optics"))?;
             let mut stack = Stack { name: name.clone(), sky: Arc::new(sky), lights: Arc::new(vec![light]), unit: 1.0 };
             if let Some((full, part)) = copy {
                 give_back(&mut stack, &full, part);
@@ -648,7 +669,8 @@ impl Developer {
                 }
                 return Ok(stack);
             }
-            let light = star_light(&read(&source.starless)?, full.clone(), self.noise(name, view)?);
+            let light = self.star_layer(source, view, &read(&source.starless)?, full.clone(), self.noise(name, view)?, read,
+                                        |s, _| self.noise(&s.name, view))?;
             let sky = Arc::new(full.zip(&light, |a, b| a - b));
             Ok(Stack { name: name.clone(), sky, lights: Arc::new(vec![light]), unit: 1.0 })
         }).collect::<Result<Vec<_>>>()?;
@@ -692,7 +714,8 @@ impl Developer {
         }
         if self.scale == 1 {
             let sky = self.shrink(source.at(view))?;
-            let light = star_light(&self.shrink(&source.starless)?, sky.clone(), self.noise(&source.name, view)?);
+            let light = self.star_layer(source, view, &self.shrink(&source.starless)?, sky.clone(), self.noise(&source.name, view)?,
+                                        |c| self.shrink(c), |s, _| self.noise(&s.name, view))?;
             return done(sky.zip(&light, |a, b| a - b), Arc::new(vec![light]));
         }
         // Le ciel avec son grain, puis la lumière des étoiles en paquets

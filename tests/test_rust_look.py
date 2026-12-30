@@ -559,3 +559,33 @@ def test_pas_de_points_sombres_dans_un_ciel_lisse(tools, tmp_path):
                        for x in range(50, 850)]) for a in (raw, done)]
     assert line[1] > 0.85 * line[0]
     tools.run("close", id=dev.id)
+
+
+def test_etoile_vue_dans_une_seule_couleur(tools, tmp_path):
+    """Trop faible, elle devient grise, sans disparaître ; une vraie étoile rouge le reste."""
+    yy, xx = np.mgrid[:500, :600]
+    sky = 0.03 + np.random.default_rng(4).normal(0, 4e-4, (3, 500, 600))
+
+    def spot(x, y, light):
+        return light * np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / 2.5)
+
+    full = sky.copy()
+    lonely = [(60 + 60 * i, 80 + 60 * i % 180, i % 3) for i in range(9)]
+    for x, y, colour in lonely:
+        full[colour] += spot(x, y, 0.0036)
+    for colour, light in enumerate((0.040, 0.012, 0.006)):
+        full[colour] += spot(300, 400, light)
+    built = {"filter": "RGB", "count": 4, "exposure": 480, "margin": 0}
+    for key, data in (("stack", full), ("full", full), ("starless", sky)):
+        built[key] = f"{key}.fit"
+        synth.write(tmp_path / built[key], data, floating=True)
+    dev = Look(tools, tmp_path, [built])
+    recipe = {"palette": "RGB", "autocrop": 0, "gradient": 0, "stars": 100}
+    for image in (dev.full(recipe), dev.loupe(recipe), dev.preview(recipe)[0]):
+        assert image.shape[:2] == (500, 600)
+        around = np.median(image, axis=(0, 1))
+        for x, y, _ in lonely:
+            point = image[y, x] - around
+            assert np.ptp(point) < 0.12 and point.mean() > 0.04, (x, y, point)
+        assert np.ptp(image[398:403, 297:304].reshape(-1, 3), axis=1).max() > 0.12
+    tools.run("close", id=dev.id)

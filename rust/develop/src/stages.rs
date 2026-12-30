@@ -120,14 +120,16 @@ fn zip_rows(a: &mut Plane, b: &Plane, f: impl Fn(&mut f32, f32) + Sync) {
 
 /// Lumière des étoiles sans le grain : seul ce qui dépasse du bruit compte. Chaque pixel dépend de ses
 /// voisins jusqu'à 24 pixels. `full` : image avec étoiles.
-pub fn star_light(sky: &Plane, full: Plane, noise: f64) -> Plane {
+///
+/// `together` : l'avis des trois couleurs, pour une caméra ; sinon, chaque pile décide seule.
+pub fn star_light(sky: &Plane, full: Plane, noise: f64, together: Option<Together>) -> Plane {
     let mut light = full;
     zip_rows(&mut light, sky, |a, b| *a -= b);
     let limits = |low: f64, high: f64| between(low * noise, high * noise);
-    let mut sure = gaussian(&light, 0.9);
-    let (near, far) = (limits(0.8, 3.0), limits(0.15, 1.5));
-    // Un halo est pâle mais étendu : vu plus large, il sort du bruit et s'éteint en douceur
-    zip_rows(&mut sure, &gaussian(&light, 4.0), |a, b| *a = ramp(*a, near.0, near.1).max(ramp(b, far.0, far.1)));
+    let (sure, faint) = match together {
+        Some(t) => (t.sure, Some((t.alone, t.grey))),
+        None => (star_share(&light, noise), None),
+    };
     // Dans les halos, le grain se verrait autour de l'étoile une fois celui du ciel adouci : la
     // lumière n'y garde que les détails qui dépassent nettement du bruit
     let mut soft = median5(&light); // une médiane : un flou ferait déborder le cœur en anneau
@@ -145,6 +147,13 @@ pub fn star_light(sky: &Plane, full: Plane, noise: f64) -> Plane {
     zip_rows(&mut light, &size, |a, b| *a *= ramp(b.abs(), low, scale));
     drop(size);
     zip_rows(&mut light, &smooth, |a, b| *a += b);
+    if let Some((mut alone, grey)) = faint {
+        // La part grise d'abord, puis celle qui garde sa couleur
+        let kept = noise as f32;
+        zip_rows(&mut light, &alone, |a, b| *a *= 1.0 - b);
+        zip_rows(&mut alone, &grey, |a, b| *a *= kept * b);
+        zip_rows(&mut light, &alone, |a, b| *a += b);
+    }
     zip_rows(&mut light, &sure, |a, b| *a *= b);
     light
 }
@@ -865,6 +874,72 @@ fn split<T: Copy + Default>(a: &mut [Plane<T>; 3]) -> impl Iterator<Item = [&mut
     r.data.chunks_mut(width).zip(g.data.chunks_mut(width)).zip(b.data.chunks_mut(width)).map(|((r, g), b)| [r, g, b])
 }
 
+/// Ce que les trois couleurs d'une caméra disent ensemble des étoiles.
+///
+/// Une étoile brillante se voit dans les trois. Vue dans une seule, c'est une étoile très faible ou un grain pris pour une
+/// étoile : sa couleur ne veut rien dire, et ferait un point rouge, vert ou bleu. Elle devient grise.
+pub struct Together {
+    /// Part de la lumière qui vient bien d'une étoile
+    sure: Plane,
+    /// 1 là où une seule couleur a de la lumière, 0 ailleurs
+    alone: Plane,
+    /// Lumière moyenne des couleurs, comptée en bruits
+    grey: Plane,
+}
+
+impl Together {
+    /// `colours` : ciel, image avec étoiles et bruit de chaque couleur.
+    pub fn new(colours: Vec<(Plane, Plane, f64)>) -> Together {
+        let lights: Vec<Plane> = colours.into_iter().map(|(sky, mut full, noise)| {
+            let k = (1.0 / noise.max(1e-12)) as f32;
+            zip_rows(&mut full, &sky, |a, b| *a = (*a - b) * k);
+            full
+        }).collect();
+        let sum = |all: &[Plane], k: f64| {
+            let mut out = all[0].clone();
+            all[1..].iter().for_each(|b| zip_rows(&mut out, b, |a, b| *a += b));
+            out.data.par_chunks_mut(1 << 14).for_each(|a| a.iter_mut().for_each(|v| *v *= k as f32));
+            out
+        };
+        let count = lights.len() as f64;
+        let soft: Vec<Plane> = lights.iter().map(|a| gaussian(a, 0.9)).collect();
+        let mut alone = Plane::new(soft[0].width, soft[0].height);
+        let width = alone.width.max(1);
+        alone.data.par_chunks_mut(width).enumerate().with_min_len(8).for_each(|(y, out)| {
+            for (x, out) in out.iter_mut().enumerate() {
+                let (mut first, mut second) = (0.0f32, 0.0f32);
+                for a in &soft {
+                    let v = a.at(x, y);
+                    second = second.max(v.min(first));
+                    first = first.max(v);
+                }
+                // Ce qu'une couleur peut avoir de plus que la suivante. Très forte, elle existe vraiment : un nœud de
+                // nébuleuse, par exemple
+                let most = 0.4 + 2.5 * second + (first - 12.0).max(0.0);
+                *out = ramp((first - most) / first.max(1e-6), 0.2, 2.0);
+            }
+        });
+        // Divisé par la racine du nombre de couleurs, leur bruit reste de 1
+        let level = 1.0 / count.sqrt();
+        let wide = gaussian(&sum(&lights, level), 4.0);
+        Together { sure: share(sum(&soft, level), &wide, 1.0), alone, grey: sum(&lights, 1.0 / count) }
+    }
+}
+
+/// De 0 (du bruit) à 1 (une étoile, ou son halo).
+fn star_share(light: &Plane, noise: f64) -> Plane {
+    share(gaussian(light, 0.9), &gaussian(light, 4.0), noise)
+}
+
+/// `close`, `wide` : la lumière, un peu et beaucoup floutée.
+fn share(mut close: Plane, wide: &Plane, noise: f64) -> Plane {
+    let limits = |low: f64, high: f64| between(low * noise, high * noise);
+    let (near, far) = (limits(0.8, 3.0), limits(0.15, 1.5));
+    // Un halo est pâle mais étendu : vu plus large, il sort du bruit et s'éteint en douceur
+    zip_rows(&mut close, wide, |a, b| *a = ramp(*a, near.0, near.1).max(ramp(b, far.0, far.1)));
+    close
+}
+
 /// Applique `f` à chaque ligne, sur tous les fils.
 fn each_row(a: &mut Rgb, f: impl Fn(usize, [&mut [f32]; 3]) + Sync) {
     split(a).collect::<Vec<_>>().into_par_iter().enumerate().with_min_len(8).for_each(|(y, rgb)| f(y, rgb));
@@ -1367,7 +1442,7 @@ mod tests {
             let r = far(x, y);
             sky.at(x, y) + (3.0 * math::exp(-r * r / 60.0) + halo(r)) as f32
         });
-        let light = star_light(&other, full, force as f64);
+        let light = star_light(&other, full, force as f64, None);
         let smooth = gaussian(&light, 2.0);
         let (mut grain, mut gap) = (Vec::new(), Vec::new());
         for y in 0..size {
