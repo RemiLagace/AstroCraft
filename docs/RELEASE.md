@@ -56,18 +56,18 @@ another value would make another app, installed next to the first. A test in `te
 
 ## What to tell Mac users
 
-The app is not checked by Apple, which costs 99 USD a year. The first time, macOS 27 blocks it with this message (seen in French on one Mac):
+The app is not checked by Apple, which costs 99 USD a year, so macOS blocks it the first time. This path was tried on one Mac (macOS 27.3, in
+French), with an app marked as downloaded. **Both windows highlight “Placer dans la corbeille”, which throws the app away**, and the right
+button is not the same twice. The notes of the release must say so:
 
-> Élément « AstroCraft.app » non ouvert. Apple n'a pas pu vérifier que « AstroCraft.app » ne contient pas de logiciels malveillants […]
+1. Open AstroCraft. “Élément « AstroCraft.app » non ouvert”: click **OK**.
+2. Open System Settings → Privacy & Security, scroll down to Security, and allow AstroCraft (“Ouvrir quand même”). Apple says the button stays
+   for about an hour.
+3. “Ouvrir « AstroCraft.app »?”: this time, click **Ouvrir quand même**. macOS may ask for the password.
 
-The highlighted button, “Placer dans la corbeille”, throws the app away, and nothing in this window opens it. The notes of the release must say so:
-
-1. Click **OK**, not the highlighted button.
-2. Open System Settings → Privacy & Security, scroll down, and click **Open Anyway** next to AstroCraft (“Ouvrir quand même”).
-3. Confirm with your password. This is only needed once.
-
-Steps 2 and 3 come from [Apple's guide](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unidentified-developer-mh40616/mac): they have not
-been tried with AstroCraft yet. Try them, and note the English message, before publishing.
+This is only needed once. Not known yet: the English texts (“Open Anyway” in
+[Apple's guide](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unidentified-developer-mh40616/mac)), and whether macOS 14 to 26 show the
+same windows.
 
 ## What has been tried
 
