@@ -11,7 +11,7 @@ use crate::cache::{lock, Cache};
 use crate::filters::{resize, warp, Resize, Rgb};
 use crate::output::{jpeg, Image, Image16};
 use crate::settings::{self, available_palettes, palette_mix, part, place, start_mix, Recipe};
-use crate::settings::{CAN_SKIP, DUO_SOURCES, GLOW, HEAVY, MASK, STEPS};
+use crate::settings::{BURNT, CAN_SKIP, DUO_SOURCES, GLOW, HEAVY, MASK, STEPS};
 use crate::stages::{self, names, packets, pixel_noise, shares, star_light, Colour, Curve, Linear, Stack, Surfaces, Units};
 use crate::surface::advise;
 use crate::view::{kept, Area, Region, View};
@@ -27,6 +27,8 @@ const PREVIEW: usize = 1600; // plus grand côté de l'aperçu
 const OVERLAP: usize = 96; // recouvrement des tuiles : plus que la portée du plus grand filtre
 const REACH: usize = 24; // portée de `star_light`
 const TILE: usize = 1024; // côté d'une tuile de l'export
+const WHITE: f32 = 0.97; // éclat, moyenne des trois couleurs, où l'œil ne distingue plus rien
+const BURNT_SHARE: f64 = 0.0005; // part de l'image blanchie par une étape, à partir de laquelle on le signale
 const HALO: f32 = 0.35; // gris du masque là où l'étoile elle-même ne se voit pas
 
 /// Image FITS et numéro de sa couleur.
@@ -153,7 +155,7 @@ fn total_memory() -> usize {
 
 /// Vue calculée à part, et non l'image après une étape légère.
 fn apart(view: &str) -> bool {
-    [GLOW, MASK].contains(&view) || HEAVY.contains(&view)
+    [GLOW, MASK, BURNT].contains(&view) || HEAVY.contains(&view)
 }
 
 fn is_neutral(step: &str) -> bool {
@@ -612,6 +614,10 @@ impl Developer {
                 let area = Area { region: wide, step: 1, width: self.width, height: self.height };
                 self.mask(r, &area, |source| self.mask_part(source, wide, 1))?
             }
+            Some(BURNT) => {
+                let x = self.region_colour(r, wide, m, "tone")?;
+                Arc::new(paint_burnt(&x.sky, &self.apply_stars(r, x.clone(), 1).sky))
+            }
             Some(view) => self.heavy_region(r, view, wide, m)?,
             None => self.region_colour(r, wide, m, "stars")?.sky,
         };
@@ -821,6 +827,41 @@ impl Developer {
         }))
     }
 
+    // ------------------------------------------------- zones brûlées
+
+    fn apply_stars(&self, r: &Recipe, x: Colour, step: usize) -> Colour {
+        if r.is_off("stars") { plain_stars(x, step) } else { stages::stars(x, r.get("stars"), r.get("starcolour"), step) }
+    }
+
+    /// Étape à baisser, si elle a rendu toute blanche une zone bien visible de l'objet.
+    ///
+    /// Les étoiles ont leur couche à part : il est normal qu'elles soient blanches, elles ne comptent pas.
+    pub fn burnt(&self, raw: &Value) -> Result<Option<&'static str>> {
+        let r = self.recipe(raw);
+        let _turn = lock(&self.turn);
+        let white = |step: &str| Ok::<_, Error>(whiteness(&*self.state(step, &r)?.colour()?.sky));
+        let last = white("tone")?;
+        let total = last.data.iter().filter(|v| **v > 0.0).count();
+        if total == 0 {
+            return Ok(None);
+        }
+        // Dans le cadre choisi : une zone coupée ne gêne plus
+        let shown = self.frame_small(&r, Arc::new([last.clone(), last.clone(), last.clone()]))?;
+        let visible = largest_spot(&shown[0]) as f64 / shown[0].data.len() as f64;
+        let (mut before, mut worst) = (0, (0, None));
+        // À la moitié de sa valeur de départ, un réglage est déjà bas : ne plus insister
+        for (step, setting, low) in [("light", "brightness", 25.0), ("detail", "detail", 17.0), ("tone", "contrast", 17.0)] {
+            // Ce qui est blanc à la fin et l'était déjà ici
+            let now = white(step)?.data.iter().zip(&last.data).filter(|(a, b)| **a > 0.0 && **b > 0.0).count();
+            let gain = now.saturating_sub(before);
+            if gain > worst.0 && !r.is_off(step) && r.get(setting) > low {
+                worst = (gain, Some(step));
+            }
+            before = now;
+        }
+        Ok(worst.1.filter(|_| visible * worst.0 as f64 / total as f64 >= BURNT_SHARE))
+    }
+
     // ------------------------------------------------- sorties
 
     /// Pour voir l'image à une étape : les étapes suivantes sont neutralisées.
@@ -836,9 +877,18 @@ impl Developer {
         let image = match view.filter(|v| apart(v)) {
             Some(GLOW) => self.glow(r, &self.preview_area(r)?)?,
             Some(MASK) => self.mask_preview(r)?,
+            Some(BURNT) => {
+                let done = self.state("stars", r)?.colour()?.sky;
+                Arc::new(paint_burnt(&*self.state("tone", r)?.colour()?.sky, &done))
+            }
             Some(view) => self.heavy_preview(r, view)?,
             None => self.state("stars", r)?.colour()?.sky,
         };
+        self.frame_small(r, image)
+    }
+
+    /// Image réduite dans le cadre et l'angle choisis.
+    fn frame_small(&self, r: &Recipe, image: Arc<Rgb>) -> Result<Arc<Rgb>> {
         let zone = self.useful(r)?;
         let (out, s) = (View::build(r, zone), self.scale as f64);
         let size = |n: usize| ((n as f64 / s).round_ties_even() as usize).max(1);
@@ -967,7 +1017,7 @@ impl Developer {
         };
         let (x, y) = (start(fx, out.width, width), start(fy, out.height, height));
         let view = view.filter(|v| apart(v));
-        let m = self.measures(&r, if view.is_some() { "light" } else { "stars" })?;
+        let m = self.measures(&r, if view.is_some_and(|v| v != BURNT) { "light" } else { "stars" })?;
         Ok(Image::from_rgb(&self.framed(&r, &out, [y, y + height, x, x + width], &m, view)?))
     }
 
@@ -1055,6 +1105,34 @@ fn give_back(s: &mut Stack, full: &Plane, part: &Plane) {
     if !s.lights.is_empty() {
         Arc::make_mut(&mut s.lights).iter_mut().for_each(|a| blend(a, &|v, _, w| v * (1.0 - w)));
     }
+}
+
+/// 1 là où l'objet est tout blanc, 0 ailleurs.
+fn whiteness(sky: &Rgb) -> Plane {
+    let [r, g, b] = sky;
+    Plane::from_fn(r.width, r.height, |x, y| {
+        let light = (r.at(x, y).min(1.0) + g.at(x, y).min(1.0) + b.at(x, y).min(1.0)) / 3.0;
+        (light >= WHITE) as u8 as f32
+    })
+}
+
+/// Pixels de la plus grande tache d'un seul tenant, sans les points ni les fils.
+fn largest_spot(white: &Plane) -> usize {
+    let mask = Plane::from_fn(white.width, white.height, |x, y| (white.at(x, y) > 0.5) as u8);
+    let (labels, count) = cv::components(&cv::dilate(&cv::erode(&mask, 1), 1), false);
+    let mut sizes = vec![0usize; count + 1];
+    labels.data.iter().for_each(|l| sizes[*l as usize] += 1);
+    sizes.into_iter().skip(1).max().unwrap_or(0)
+}
+
+/// La photo en gris sombre, et les zones brûlées en orange.
+fn paint_burnt(sky: &Rgb, done: &Rgb) -> Rgb {
+    const ORANGE: [f32; 3] = [1.0, 0.45, 0.0];
+    let white = whiteness(sky);
+    std::array::from_fn(|c| Plane::from_fn(white.width, white.height, |x, y| {
+        let grey = done.iter().map(|a| a.at(x, y).clamp(0.0, 1.0)).sum::<f32>() / 3.0;
+        if white.at(x, y) > 0.0 { ORANGE[c] } else { 0.6 * grey }
+    }))
 }
 
 /// Étoiles telles quelles : étape sautée.

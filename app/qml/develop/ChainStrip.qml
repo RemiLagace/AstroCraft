@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls.Basic
 
 // Les étapes sur un téléphone : une bande qui défile sous le pouce.
 Rectangle {
@@ -36,5 +37,21 @@ Rectangle {
             width: 100
             height: ListView.view.height
         }
+    }
+    AbstractButton { // l'étape à corriger est hors de l'écran : le « ! » attend au bord, de son côté
+        id: alert
+        objectName: "alertEdge"
+        readonly property int at: Dev.burntStep === "" ? -1 : list.model.indexOf(Dev.burntStep)
+        readonly property real from: at * (100 + list.spacing) - list.contentX // les tuiles ont toutes la même largeur
+        readonly property bool before: from < -50
+        visible: at >= 0 && (before || from > list.width - 50)
+        anchors.verticalCenter: list.verticalCenter
+        x: before ? 0 : strip.width - width
+        width: 48
+        height: 48
+        text: Dev.title(Dev.burntStep || "tone") + ", " + Tr.t("develop.burnt.short")
+        Accessible.name: text
+        onClicked: Dev.select(Dev.burntStep)
+        background: AlertMark { anchors.centerIn: parent; width: 34; height: 34 }
     }
 }

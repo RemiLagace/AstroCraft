@@ -53,6 +53,19 @@ click Essai
 until Store.project !== null
 wait 600
 shot embellir
+eval Recipe.edit({ contrast: 90 })
+until Dev.burntStep === "tone"
+eval Dev.select("tone")
+wait 300
+shot alerte
+eval Dev.lookBurnt(true)
+wait 300
+shot zones-blanches
+eval Dev.lookBurnt(false)
+eval Recipe.undo()
+until Dev.burntStep === ""
+eval Dev.select("light")
+wait 200
 click Palette
 click Mon mélange
 wait 300

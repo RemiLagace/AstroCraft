@@ -11,13 +11,14 @@ AbstractButton {
     readonly property bool on: Dev.node === node
     readonly property string state_: Dev.stateOf(node)
     readonly property string value: Dev.valueOf(node)
+    readonly property bool burnt: Dev.burntStep !== "" && Dev.burntStep === node
     readonly property bool heavy: Dev.heavy.includes(node)
 
     text: Dev.title(node)
     opacity: Dev.later(node) ? 0.4 : 1
     focusPolicy: Qt.StrongFocus
     Accessible.role: Accessible.Button
-    Accessible.name: [text, value, node === "styles" ? "" : Tr.t("state." + state_)].filter(Boolean).join(", ")
+    Accessible.name: [text, value, node === "styles" ? "" : Tr.t("state." + state_), burnt ? Tr.t("develop.burnt.short") : ""].filter(Boolean).join(", ")
     Accessible.checked: on
     onClicked: Dev.select(node)
 
@@ -74,12 +75,19 @@ AbstractButton {
             border { width: 2; color: card.state_ === "fresh" || card.state_ === "todo" ? Theme.accent : Theme.muted }
         }
     }
+    AlertMark { // une partie de l'objet est toute blanche
+        objectName: "alert"
+        z: 1
+        visible: card.burnt
+        x: 22
+        y: 4
+    }
     background: Rectangle {
         radius: 5
         color: card.hovered || card.down ? Theme.hover : card.heavy ? Theme.bg : Theme.raised
         border {
             width: card.on ? 2 : 1
-            color: card.on ? Theme.text : card.state_ === "fresh" || card.state_ === "todo" ? Theme.accent : Theme.line
+            color: card.on ? Theme.text : card.burnt ? Theme.warn : card.state_ === "fresh" || card.state_ === "todo" ? Theme.accent : Theme.line
         }
         FocusRing { shown: card.visualFocus; gap: 2 }
     }

@@ -421,3 +421,53 @@ def test_lueur_enlevee(look, level):
 def test_aucune_lueur_enlevee(look, recipe):
     image, _ = look("Ha", "OIII").preview(recipe, "glow")
     assert np.ptp(image) == 0
+
+
+def core(folder, light) -> list[dict]:
+    """Un objet au cœur `light` fois plus vif que son halo, et une étoile saturée loin de lui."""
+    yy, xx = np.mgrid[:H, :W]
+    far = (xx - 300) ** 2 + (yy - 350) ** 2
+    noise = np.random.default_rng(3).normal(0, synth.NOISE, (H, W))
+    sky = 0.03 + noise + 0.02 * np.exp(-far / 20000) * (1 + light * np.exp(-far / 1500))
+    star = np.exp(-((xx - 700) ** 2 + (yy - 150) ** 2) / 300)
+    for kind, data in (("starless", sky), ("full", sky + star), ("stack", sky + star)):
+        synth.write(folder / f"{kind}.fit", data, floating=True)
+    return [{"filter": "Ha", "count": 4, "exposure": 480, "margin": 8, "stack": "stack.fit",
+             "full": "full.fit", "starless": "starless.fit"}]
+
+
+@pytest.fixture
+def bright(tools, tmp_path):
+    dev = Look(tools, tmp_path, core(tmp_path, 60))
+    yield dev
+    tools.run("close", id=dev.id)
+
+
+STRONG = {"brightness": 60, "contrast": 90, "autocrop": 0}
+
+
+def test_coeur_tout_blanc_signale(bright):
+    assert bright.ask("burnt", STRONG)[0] == "tone"
+    assert bright.ask("burnt", {**STRONG, "contrast": 0, "brightness": 0})[0] is None
+    assert bright.ask("burnt", {**STRONG, "off": ["tone"]})[0] != "tone"
+    # Le cœur coupé par le cadre ne gêne plus
+    assert bright.ask("burnt", {**STRONG, "crop_left": 45})[0] is None
+
+
+def test_objet_pale_ou_etoile_saturee_sans_alerte(tools, tmp_path):
+    dev = Look(tools, tmp_path, core(tmp_path, 0))
+    assert dev.preview({**STRONG, "stars": 100})[0].max() > 0.99  # l'étoile, elle, est bien blanche
+    assert dev.ask("burnt", STRONG)[0] is None
+    tools.run("close", id=dev.id)
+
+
+def test_vue_des_zones_toutes_blanches(bright):
+    """L'orange couvre le cœur, jamais l'étoile, en réduit comme à la loupe."""
+    for image in (bright.preview(STRONG, "burnt")[0], bright.loupe(STRONG, view="burnt")):
+        orange = (image[..., 0] > 0.9) & (image[..., 2] < 0.1)
+        dy, dx = (H - image.shape[0]) // 2, (W - image.shape[1]) // 2
+        assert orange[350 - dy, 300 - dx] and not orange[150 - dy, 700 - dx]
+        assert 100 < orange.sum() < 0.05 * orange.size
+        grey = image[~orange]
+        assert np.abs(grey - grey.mean(axis=1, keepdims=True)).max() < 0.02
+    assert bright.preview({**STRONG, "brightness": 0, "contrast": 0}, "burnt")[1]["computed"]

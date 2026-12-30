@@ -6,13 +6,14 @@ RowLayout {
     id: note
     property string text
     property string glyph: "warn"
+    property color color: Theme.accent
 
     spacing: 10
 
     Icon {
         name: note.glyph
         size: 18
-        color: Theme.accent
+        color: note.color
         Layout.alignment: Qt.AlignTop
     }
     Txt {

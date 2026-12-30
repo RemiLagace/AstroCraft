@@ -176,6 +176,10 @@ Answer route(const QString &method, const QString &path, const QUrlQuery &query,
         QJsonArray out;
         for (const QString &id : ids)
             out << QJsonObject { { u"id"_s, id }, { u"image"_s, inlined(int(out.size()) * 40) } };
+        const double contrast = body[u"recipe"_s][u"contrast"_s].toDouble();
+        for (qsizetype i = 0; rest == "/steps"_L1 && contrast > 80 && i < out.size(); ++i) // un contraste fort brûle l'objet
+            if (out[i][u"id"_s] == "tone"_L1)
+                out[i] = QJsonObject { { u"id"_s, u"tone"_s }, { u"image"_s, out[i][u"image"_s] }, { u"burnt"_s, true } };
         return text(out);
     }
     if (rest == "/exports"_L1) // ces fichiers n'existent pas : la corbeille les refuse

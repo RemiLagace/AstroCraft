@@ -168,6 +168,7 @@ fn embellish(name: &str, args: &Value) -> Answer {
                                "auto": p.auto.map(|(doubt, circle)| json!({"doubt": doubt, "circle": circle}))});
             (about, vec![shown(p.image.width, p.image.height, |i| p.image.data[i] as f32 / 255.0)])
         }
+        "burnt" => (json!(dev.burnt(recipe)?), Vec::new()),
         "loupe" => {
             let (x, y) = (number(args, "x")?, number(args, "y")?);
             let a = dev.loupe(recipe, x, y, whole(args, "width")?, whole(args, "height")?, view)?;
@@ -280,7 +281,7 @@ fn run(name: &str, args: &Value, images: &[Picture]) -> Answer {
         "available_palettes" => said(json!(develop::available_palettes(&strings(args, "filters")?))),
         "start_mix" => said(develop::mix_value(&develop::start_mix(&strings(args, "names")?))),
         "palette_mix" => said(develop::mix_value(&develop::palette_mix(text(args, "palette")?, &strings(args, "names")?))),
-        "open" | "close" | "recipe" | "preview" | "loupe" | "full" => embellish(name, args),
+        "open" | "close" | "recipe" | "preview" | "burnt" | "loupe" | "full" => embellish(name, args),
         other => Err(Error::data(format!("outil inconnu : {other}"))),
     }
 }

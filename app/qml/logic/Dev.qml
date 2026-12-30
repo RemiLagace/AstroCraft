@@ -16,6 +16,8 @@ QtObject {
     property string view: "" // étape dont on regarde le résultat ; vide : image finale
     property bool glow: false // regarder la lueur enlevée plutôt que l'image
     property bool mask: false // regarder le masque des étoiles plutôt que l'image
+    property bool burnt: false // regarder les zones toutes blanches plutôt que l'image
+    property string burntStep: "" // étape qui les a blanchies, d'après le moteur ; vide : aucune
     property var auto_: null // fond « auto » : doute, puis cercle à proposer ; gardé pour « sur mesure »
     property var states: ({})
     property int ms: -1
@@ -36,7 +38,8 @@ QtObject {
     readonly property bool cropping: node === "crop"
     // La lueur se regarde depuis l'étape « Fond du ciel », si celle-ci enlève quelque chose
     readonly property bool hasGlow: node === "gradient" && Recipe.value.gradient > 0 && !Recipe.isOff("gradient")
-    readonly property string seen: glow && hasGlow ? "glow" : mask && node === "starless" ? "mask" : view
+    readonly property string seen: glow && hasGlow ? "glow" : mask && node === "starless" ? "mask" : burnt && canBurn ? "burnt" : view
+    readonly property bool canBurn: ["light", "detail", "tone"].includes(node)
     readonly property int customSky: 4
     readonly property int autoSky: 5
     readonly property bool doubtful: hasGlow && Recipe.value.gradient === autoSky && auto_ !== null && auto_[0] !== 0
@@ -90,6 +93,8 @@ QtObject {
             view = ""
             glow = false
             mask = false
+            burnt = false
+            burntStep = ""
             auto_ = null
             states = {}
             ms = -1
@@ -126,6 +131,8 @@ QtObject {
             glow = false
         if (id !== "starless")
             mask = false
+        if (!canBurn)
+            burnt = false
         if (was !== [cropping, seen].join())
             refresh()
     }
@@ -133,6 +140,7 @@ QtObject {
         view = seen === step ? "" : step
         glow = false
         mask = false
+        burnt = false
         refresh()
     }
     function lookGlow(on) {
@@ -141,6 +149,10 @@ QtObject {
     }
     function lookMask(on) {
         mask = on
+        refresh()
+    }
+    function lookBurnt(on) {
+        burnt = on
         refresh()
     }
 
@@ -227,6 +239,7 @@ QtObject {
             for (const x of found)
                 next[x.id] = x.image
             thumbs = next
+            burntStep = found.find(x => x.burnt)?.id ?? ""
         }
         // Les vignettes sont un confort : l'aperçu signale déjà les pannes
         Net.post(Store.path("/steps"), { recipe: Recipe.value, width: 160 }).then(finish, () => finish(null))
@@ -285,7 +298,7 @@ QtObject {
         }
         return Tr.num(r[id] ?? 0)
     }
-    function later(id) { return seen !== "" && chain.indexOf(id) > chain.indexOf({ glow: "gradient", mask: "starless" }[seen] ?? seen) }
+    function later(id) { return seen !== "" && chain.indexOf(id) > chain.indexOf({ glow: "gradient", mask: "starless", burnt: "stars" }[seen] ?? seen) }
 
     // ----------------------------------------------------------- cercles
 

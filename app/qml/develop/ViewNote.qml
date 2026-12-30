@@ -7,7 +7,7 @@ Rectangle {
     property real most: 600
     property bool brief: false // seulement le lien, pour laisser la place à la loupe
     readonly property string words: Dev.error ? Net.errorText(Dev.error) : Dev.comparing ? Tr.t("develop.before")
-        : ["glow", "mask"].includes(Dev.seen) ? Tr.t("develop." + Dev.seen + ".viewing") : Dev.view ? Tr.t("develop.viewing", { step: Tr.t("node." + Dev.view) }) : ""
+        : ["glow", "mask", "burnt"].includes(Dev.seen) ? Tr.t("develop." + Dev.seen + ".viewing") : Dev.view ? Tr.t("develop.viewing", { step: Tr.t("node." + Dev.view) }) : ""
 
     visible: words !== ""
     width: Math.min(row.implicitWidth + 32, most)

@@ -13,6 +13,12 @@ ColumnLayout {
 
     spacing: 16
 
+    Note {
+        visible: Dev.burntStep !== "" && Dev.burntStep === Dev.node
+        text: Tr.t("develop.burnt.warning")
+        color: Theme.warn
+        Layout.fillWidth: true
+    }
     Repeater {
         model: panel.all.filter(p => !panel.tints.includes(p.name))
         Loader {
@@ -23,6 +29,14 @@ ColumnLayout {
             Component { id: slider; ParamSlider { name: entry.modelData.name; limits: entry.modelData.limits } }
             Component { id: levels; GradientPanel { limits: entry.modelData.limits } }
         }
+    }
+    ViewSwitch {
+        visible: Dev.canBurn && (Dev.burnt || Dev.burntStep === Dev.node)
+        text: Tr.t("develop.burnt")
+        help: Tr.t("develop.burnt.help")
+        on: Dev.burnt
+        Layout.fillWidth: true
+        onFlipped: Dev.lookBurnt(!Dev.burnt)
     }
     Disclosure {
         visible: panel.extra.length > 0

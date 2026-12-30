@@ -7,6 +7,8 @@ Project {
     property int answers: 0
 
     Component { id: steps; StepPanel { width: 360 } }
+    Component { id: tiles; ChainNode { node: "tone"; width: 100; height: 90 } }
+    Component { id: strips; ChainStrip { width: 360; height: 96 } }
     Component { id: stages; PhotoStage { width: 600; height: 400 } }
     LatestImage { id: latest; onDone: test.answers++ }
     LatestImage { id: broken; property int status: 0; onFailed: s => status = s }
@@ -97,6 +99,64 @@ Project {
         Dev.select("stack")
         compare(button(), undefined)
         Dev.select("light")
+    }
+    function test_une_zone_toute_blanche_se_voit_sur_sa_tuile() {
+        const seen = () => JSON.parse(Dev.asked(Recipe.value)).view
+        Recipe.edit({ contrast: 35, off: [] })
+        Dev.enter(false)
+        Dev.select("tone")
+        const tile = createTemporaryObject(tiles, test.parent)
+        const panel = createTemporaryObject(steps, test.parent)
+        const mark = () => shown(tile).find(i => i.objectName === "alert")
+        const words = () => shown(panel).find(i => i.text === Tr.t("develop.burnt.warning"))
+        const button = () => shown(panel).find(i => i.Accessible.role === Accessible.CheckBox && i.text === Tr.t("develop.burnt"))
+        tryVerify(() => Dev.thumbKey !== "" && !Dev.thumbBusy)
+        compare([mark(), words(), button()], [undefined, undefined, undefined])
+        Recipe.edit({ contrast: 90 })
+        tryCompare(Dev, "burntStep", "tone")
+        verify(mark() !== undefined && words() !== undefined)
+        verify(tile.Accessible.name.includes(Tr.t("develop.burnt.short")))
+        tile.node = "light" // les autres tuiles n'ont rien
+        compare(mark(), undefined)
+        tile.node = "tone"
+        button().clicked()
+        compare(seen(), "burnt")
+        verify(!Dev.later("stars"))
+        Recipe.edit({ contrast: 30 }) // corrigé : plus d'alerte, mais la vue reste jusqu'à ce qu'on la quitte
+        tryCompare(Dev, "burntStep", "")
+        compare([mark(), words()], [undefined, undefined])
+        verify(button().on)
+        button().clicked()
+        compare(seen(), undefined)
+        compare(button(), undefined)
+        Dev.lookBurnt(true)
+        Dev.select("palette") // une étape qui ne blanchit rien
+        compare(seen(), undefined)
+        Dev.select("light")
+        compare(seen(), undefined)
+        tryVerify(() => !Dev.preview.busy && !Dev.thumbBusy)
+        Dev.active = false
+    }
+    function test_au_telephone_l_alerte_se_voit_sans_faire_defiler() {
+        Recipe.edit({ contrast: 90, off: [] })
+        Dev.enter(false)
+        Dev.select("styles") // la première tuile : « Contraste » est loin à droite
+        const strip = createTemporaryObject(strips, test.parent)
+        const edge = () => shown(strip).find(i => i.objectName === "alertEdge")
+        tryCompare(Dev, "burntStep", "tone")
+        tryVerify(() => edge() !== undefined)
+        verify(edge().x > 180)
+        edge().clicked()
+        compare(Dev.node, "tone")
+        tryVerify(() => edge() === undefined && shown(strip).some(i => i.objectName === "alert"))
+        Dev.select("styles")
+        tryVerify(() => edge() !== undefined)
+        Recipe.edit({ contrast: 35 })
+        tryCompare(Dev, "burntStep", "")
+        compare(edge(), undefined)
+        Dev.select("light")
+        tryVerify(() => !Dev.preview.busy && !Dev.thumbBusy)
+        Dev.active = false
     }
     function test_toucher_le_masque_garde_l_objet() {
         Recipe.edit({ zones: [[0.5, 0.5, 0.1]], keep: [], off: [] })

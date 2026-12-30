@@ -129,7 +129,12 @@ impl Engine {
             ("POST", ["steps"]) => {
                 let body = r.json()?;
                 let width = number(&body, "width", Some(180.0), 80.0, 480.0)? as usize;
-                Ok(Reply::json(&album(self.developer(p)?.steps(&recipe(&body)?, width)?)))
+                let (dev, recipe) = (self.developer(p)?, recipe(&body)?);
+                let mut all = album(dev.steps(&recipe, width)?);
+                if let Some(step) = dev.burnt(&recipe)? {
+                    all.as_array_mut().into_iter().flatten().filter(|s| s["id"] == step).for_each(|s| s["burnt"] = json!(true));
+                }
+                Ok(Reply::json(&all))
             }
             _ => Err(missing()),
         }
