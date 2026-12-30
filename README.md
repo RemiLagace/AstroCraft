@@ -87,7 +87,7 @@ kept, in the `AstroCraft` folder of your home folder.
   downloaded once, from Settings (1 GB), then works without Internet. Without it, stars are recognised by their shape.
   You can view the star mask, to check what was taken for a star. Did a nebula or a galaxy leave with them? Touch it, on the photo or up close in the magnifier: it comes back.
 - **Keep the detail in bright cores**: when a setting turns part of the object all white, a “!” appears on its step, and you can see
-  the lost areas in orange while you correct it.
+  the lost areas in orange while you correct it. A histogram shows how the light is spread, and how much is all white.
 - **Go back without redoing everything**: each step has its preview, and only the steps that depend on
   a changed setting are recalculated.
 - **Share**: JPEG, PNG, 16-bit TIFF, or wallpaper (iPhone, computer...). Every image carries its **recipe**: with the raw photos, it can

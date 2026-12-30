@@ -164,7 +164,7 @@ fn embellish(name: &str, args: &Value) -> Answer {
         "recipe" => (dev.recipe(recipe).value(), Vec::new()),
         "preview" => {
             let p = dev.preview(recipe, view)?;
-            let about = json!({"size": [p.size.0, p.size.1], "place": p.place, "computed": p.computed,
+            let about = json!({"size": [p.size.0, p.size.1], "place": p.place, "computed": p.computed, "histogram": p.histogram,
                                "auto": p.auto.map(|(doubt, circle)| json!({"doubt": doubt, "circle": circle}))});
             (about, vec![shown(p.image.width, p.image.height, |i| p.image.data[i] as f32 / 255.0)])
         }

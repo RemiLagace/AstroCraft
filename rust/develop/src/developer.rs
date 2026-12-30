@@ -27,7 +27,8 @@ const PREVIEW: usize = 1600; // plus grand côté de l'aperçu
 const OVERLAP: usize = 96; // recouvrement des tuiles : plus que la portée du plus grand filtre
 const REACH: usize = 24; // portée de `star_light`
 const TILE: usize = 1024; // côté d'une tuile de l'export
-const WHITE: f32 = 0.97; // éclat, moyenne des trois couleurs, où l'œil ne distingue plus rien
+const BARS: usize = 64; // barres de l'histogramme
+const WHITE: f32 = 62.0 / BARS as f32; // éclat, moyenne des trois couleurs, où l'œil ne distingue plus rien : deux barres
 const BURNT_SHARE: f64 = 0.0005; // part de l'image blanchie par une étape, à partir de laquelle on le signale
 const HALO: f32 = 0.35; // gris du masque là où l'étoile elle-même ne se voit pas
 
@@ -123,6 +124,8 @@ pub struct Preview {
     pub ms: u64,
     /// Fond « auto » : a-t-il pu entamer la nébuleuse ? Et le cercle à proposer
     pub auto: Option<(bool, [f64; 3])>,
+    /// Pixels de l'objet et du ciel, sans les étoiles, du noir au blanc ; vide pour une vue calculée à part
+    pub histogram: Vec<usize>,
 }
 
 /// Piles d'un projet, ouvertes et prêtes à être rendues.
@@ -914,6 +917,11 @@ impl Developer {
         let image = self.framed_preview(&r, view)?;
         let out = self.view(&r)?;
         let auto = self.advice(&r)?;
+        let histogram = if view.is_some_and(|v| v != BURNT && apart(v)) {
+            Vec::new()
+        } else {
+            histogram(&*self.frame_small(&r, self.state("tone", &r)?.colour()?.sky)?)
+        };
         let mut computed = Vec::new();
         for step in lock(&self.computed).drain(..) {
             if !computed.contains(&step) {
@@ -926,6 +934,7 @@ impl Developer {
             place: self.place(&out),
             computed,
             auto,
+            histogram,
             ms: started.elapsed().as_millis() as u64,
         })
     }
@@ -1110,10 +1119,21 @@ fn give_back(s: &mut Stack, full: &Plane, part: &Plane) {
 /// 1 là où l'objet est tout blanc, 0 ailleurs.
 fn whiteness(sky: &Rgb) -> Plane {
     let [r, g, b] = sky;
-    Plane::from_fn(r.width, r.height, |x, y| {
-        let light = (r.at(x, y).min(1.0) + g.at(x, y).min(1.0) + b.at(x, y).min(1.0)) / 3.0;
-        (light >= WHITE) as u8 as f32
-    })
+    Plane::from_fn(r.width, r.height, |x, y| (brightness([r.at(x, y), g.at(x, y), b.at(x, y)]) >= WHITE) as u8 as f32)
+}
+
+/// Éclat d'un pixel tel qu'il sera montré, de 0 à 1.
+fn brightness(rgb: [f32; 3]) -> f32 {
+    rgb.iter().map(|v| v.clamp(0.0, 1.0)).sum::<f32>() / 3.0
+}
+
+fn histogram(sky: &Rgb) -> Vec<usize> {
+    let [r, g, b] = sky;
+    let mut bars = vec![0; BARS];
+    for ((r, g), b) in r.data.iter().zip(&g.data).zip(&b.data) {
+        bars[((brightness([*r, *g, *b]) * BARS as f32) as usize).min(BARS - 1)] += 1;
+    }
+    bars
 }
 
 /// Pixels de la plus grande tache d'un seul tenant, sans les points ni les fils.
@@ -1130,7 +1150,7 @@ fn paint_burnt(sky: &Rgb, done: &Rgb) -> Rgb {
     const ORANGE: [f32; 3] = [1.0, 0.45, 0.0];
     let white = whiteness(sky);
     std::array::from_fn(|c| Plane::from_fn(white.width, white.height, |x, y| {
-        let grey = done.iter().map(|a| a.at(x, y).clamp(0.0, 1.0)).sum::<f32>() / 3.0;
+        let grey = brightness([0, 1, 2].map(|k: usize| done[k].at(x, y)));
         if white.at(x, y) > 0.0 { ORANGE[c] } else { 0.6 * grey }
     }))
 }

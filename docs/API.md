@@ -147,6 +147,8 @@ Steps, in order: `crop, gradient, palette, light, denoise, detail, colour, tone,
   the original image (the radius, as a fraction of its width). Setting `gradient: 5` = “auto”: background fitted to the calm sky. `X-Auto`
   header, in this case only: `1` if the nebula may have been affected, otherwise `0`, then the circle to suggest (x, y, radius).
   Headers: `X-Computed: tone,stars` (steps calculated again, empty = everything from the cache), `X-Ms: 94`.
+  `X-Histogram`: 64 pixel counts, from black to white, of the framed image without its stars; the last two bars are what
+  `view: "burnt"` shows. Absent for `glow`, `mask` and the heavy steps.
 - `POST /api/projects/{id}/loupe {recipe, x, y, width?, height?, view?}` → 1:1 JPEG; `x`, `y` from 0 to 1.
 - Palettes: `SHO` (Hubble), `GOLD` (golden Hubble), `FORAXX` (dynamic), `BLUEGOLD` (blue and orange), `HSO`, `HOS` (Canada-France-Hawaii),
   `OHS`, `NATURAL` (colours close to reality), `HOO` (bicolour), `HALRGB`, `LRGB`, `HARGB`, `RGB3` (R+G+B),

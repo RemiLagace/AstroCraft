@@ -112,6 +112,9 @@ impl Engine {
                 if let Some((doubt, [x, y, r])) = made.auto {
                     headers["X-Auto"] = json!(joined(&[doubt as u8 as f64, x, y, r]));
                 }
+                if !made.histogram.is_empty() {
+                    headers["X-Histogram"] = json!(joined(&made.histogram));
+                }
                 Ok(Reply { headers, ..Reply::jpeg(jpeg(&made.image, 90)?) })
             }
             ("POST", ["loupe"]) => {

@@ -87,7 +87,7 @@ AbstractButton {
         color: card.hovered || card.down ? Theme.hover : card.heavy ? Theme.bg : Theme.raised
         border {
             width: card.on ? 2 : 1
-            color: card.on ? Theme.text : card.burnt ? Theme.warn : card.state_ === "fresh" || card.state_ === "todo" ? Theme.accent : Theme.line
+            color: card.on ? Theme.text : card.burnt ? Theme.alert : card.state_ === "fresh" || card.state_ === "todo" ? Theme.accent : Theme.line
         }
         FocusRing { shown: card.visualFocus; gap: 2 }
     }

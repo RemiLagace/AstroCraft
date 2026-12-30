@@ -13,10 +13,8 @@ ColumnLayout {
 
     spacing: 16
 
-    Note {
-        visible: Dev.burntStep !== "" && Dev.burntStep === Dev.node
-        text: Tr.t("develop.burnt.warning")
-        color: Theme.warn
+    Histogram {
+        visible: Dev.canBurn && Dev.histogram !== null
         Layout.fillWidth: true
     }
     Repeater {
@@ -29,6 +27,12 @@ ColumnLayout {
             Component { id: slider; ParamSlider { name: entry.modelData.name; limits: entry.modelData.limits } }
             Component { id: levels; GradientPanel { limits: entry.modelData.limits } }
         }
+    }
+    Note { // sous le curseur : sur un téléphone, il doit rester à portée du pouce
+        visible: Dev.burntStep !== "" && Dev.burntStep === Dev.node
+        text: Tr.t("develop.burnt.warning")
+        color: Theme.alert
+        Layout.fillWidth: true
     }
     ViewSwitch {
         visible: Dev.canBurn && (Dev.burnt || Dev.burntStep === Dev.node)

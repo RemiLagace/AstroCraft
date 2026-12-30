@@ -28,6 +28,8 @@ QtObject {
     readonly property color accentSoft: night ? "#360000" : "#4a3a24"
     readonly property color inkOnAccent: night ? "#000000" : "#1d1408"
     readonly property color warn: night ? "#ff0000" : "#ee8a6c"
+    readonly property color alert: night ? "#ff0000" : "#ffd83d" // « ! » : à corriger
+    readonly property color burnt: night ? "#ff0000" : "#ff7300" // les zones toutes blanches, comme sur la photo
     readonly property color shade: "#9e000000"
     readonly property color glass: "#c8000000" // posé sur une image
 

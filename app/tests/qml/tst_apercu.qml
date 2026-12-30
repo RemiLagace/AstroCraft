@@ -108,13 +108,20 @@ Project {
         const tile = createTemporaryObject(tiles, test.parent)
         const panel = createTemporaryObject(steps, test.parent)
         const mark = () => shown(tile).find(i => i.objectName === "alert")
+        const white = () => shown(panel).find(i => i.objectName === "white").text
         const words = () => shown(panel).find(i => i.text === Tr.t("develop.burnt.warning"))
         const button = () => shown(panel).find(i => i.Accessible.role === Accessible.CheckBox && i.text === Tr.t("develop.burnt"))
         tryVerify(() => Dev.thumbKey !== "" && !Dev.thumbBusy)
         compare([mark(), words(), button()], [undefined, undefined, undefined])
+        compare(white(), Tr.t("histogram.none"))
+        const bars = shown(panel).filter(i => i.objectName === "bar") // les dernières, vides, gardent leur place
+        compare(bars.length, 64)
+        fuzzyCompare(bars[63].x + bars[63].width, bars[63].parent.width, 0.5)
+        fuzzyCompare(bars[32].x, bars[32].parent.width / 2, 0.5)
         Recipe.edit({ contrast: 90 })
         tryCompare(Dev, "burntStep", "tone")
         verify(mark() !== undefined && words() !== undefined)
+        verify(/[1-9]/.test(white())) // l'histogramme dit combien
         verify(tile.Accessible.name.includes(Tr.t("develop.burnt.short")))
         tile.node = "light" // les autres tuiles n'ont rien
         compare(mark(), undefined)

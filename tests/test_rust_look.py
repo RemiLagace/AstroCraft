@@ -471,3 +471,15 @@ def test_vue_des_zones_toutes_blanches(bright):
         grey = image[~orange]
         assert np.abs(grey - grey.mean(axis=1, keepdims=True)).max() < 0.02
     assert bright.preview({**STRONG, "brightness": 0, "contrast": 0}, "burnt")[1]["computed"]
+
+
+def test_histogramme_et_vue_disent_la_meme_chose(bright):
+    """Les deux dernières barres comptent les pixels montrés en orange ; l'étoile n'y est pas."""
+    image, info = bright.preview(STRONG, "burnt")
+    bars = info["histogram"]
+    orange = (image[..., 0] > 0.9) & (image[..., 2] < 0.1)
+    assert len(bars) == 64 and sum(bars) == orange.size
+    assert sum(bars[-2:]) == pytest.approx(orange.sum(), abs=3)
+    assert bright.preview(STRONG)[1]["histogram"] == bars
+    assert sum(bright.preview({**STRONG, "contrast": 0, "brightness": 0})[1]["histogram"][-2:]) == 0
+    assert bright.preview(STRONG, "glow")[1]["histogram"] == []

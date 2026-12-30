@@ -14,6 +14,8 @@
 #include <QUrl>
 #include <QUrlQuery>
 
+#include <cmath>
+
 using namespace Qt::StringLiterals;
 
 namespace {
@@ -165,6 +167,10 @@ Answer route(const QString &method, const QString &path, const QUrlQuery &query,
             return failure(400, u"invalid"_s);
         Answer out = picture(600, 400, int(brightness) * 3);
         out.headers = R"({"X-Size": "3000,2000", "X-Place": "1,0,0,0,1,0,1", "X-Computed": "light, stars", "X-Ms": "12"})";
+        QStringList bars; // un ciel sombre, un objet, et du blanc si le contraste est fort
+        for (int i = 0; i < 64; ++i)
+            bars << QString::number(i < 62 ? int(900000 * std::exp(-i / 4.0)) : body[u"recipe"_s][u"contrast"_s].toDouble() > 80 ? 9000 : 0);
+        out.headers.replace("}", R"(, "X-Histogram": ")" + bars.join(u',').toLatin1() + "\"}");
         if (body[u"recipe"_s][u"gradient"_s].toInt() == 5)
             out.headers.replace("}", R"(, "X-Auto": "1,0.3,0.6,0.2"})");
         return out;

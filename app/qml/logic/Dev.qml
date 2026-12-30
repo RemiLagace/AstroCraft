@@ -18,6 +18,7 @@ QtObject {
     property bool mask: false // regarder le masque des étoiles plutôt que l'image
     property bool burnt: false // regarder les zones toutes blanches plutôt que l'image
     property string burntStep: "" // étape qui les a blanchies, d'après le moteur ; vide : aucune
+    property var histogram: null // pixels du noir au blanc, sans les étoiles
     property var auto_: null // fond « auto » : doute, puis cercle à proposer ; gardé pour « sur mesure »
     property var states: ({})
     property int ms: -1
@@ -95,6 +96,7 @@ QtObject {
             mask = false
             burnt = false
             burntStep = ""
+            histogram = null
             auto_ = null
             states = {}
             ms = -1
@@ -176,6 +178,7 @@ QtObject {
         size = numbers(headers["x-size"], 2)
         place = numbers(headers["x-place"], 7)
         auto_ = numbers(headers["x-auto"], 4) ?? auto_
+        histogram = numbers(headers["x-histogram"], 64) ?? histogram
         const next = {}
         for (const s of Store.steps)
             next[s.id] = computed.includes(s.id) ? "fresh" : "reused"
