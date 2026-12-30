@@ -54,6 +54,21 @@ another value would make another app, installed next to the first. A test in `te
    removes the reports.
 5. **Read the draft again, install each file once, then publish it by hand.** GitHub creates the tag at that moment.
 
+## What to tell Mac users
+
+The app is not checked by Apple, which costs 99 USD a year. The first time, macOS 27 blocks it with this message (seen in French on one Mac):
+
+> Élément « AstroCraft.app » non ouvert. Apple n'a pas pu vérifier que « AstroCraft.app » ne contient pas de logiciels malveillants […]
+
+The highlighted button, “Placer dans la corbeille”, throws the app away, and nothing in this window opens it. The notes of the release must say so:
+
+1. Click **OK**, not the highlighted button.
+2. Open System Settings → Privacy & Security, scroll down, and click **Open Anyway** next to AstroCraft (“Ouvrir quand même”).
+3. Confirm with your password. This is only needed once.
+
+Steps 2 and 3 come from [Apple's guide](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unidentified-developer-mh40616/mac): they have not
+been tried with AstroCraft yet. Try them, and note the English message, before publishing.
+
 ## What has been tried
 
 - The `.msi`, on one Windows 11 virtual machine: installing without an administrator, updating, refusing an older version, uninstalling without
