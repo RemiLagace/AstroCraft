@@ -54,4 +54,11 @@ another value would make another app, installed next to the first. A test in `te
    removes the reports.
 5. **Read the draft again, install each file once, then publish it by hand.** GitHub creates the tag at that moment.
 
+## What has been tried
+
+- The `.msi`, on one Windows 11 virtual machine: installing without an administrator, updating, refusing an older version, uninstalling without
+  touching the projects. Not yet: a file downloaded with a browser, or an update while the app is open. Its progress window is in English.
+- The APK with its new name, signed with a throwaway key: made and checked, never installed on a phone.
+- `release.py`: its checks only. It has never sent anything to GitHub.
+
 A published release never changes: to correct something, raise the version and start again.

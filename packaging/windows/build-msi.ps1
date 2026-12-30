@@ -20,6 +20,10 @@ $zip = "$root\dist\$name.zip"
 if (-not (Test-Path $zip)) { throw "dist\$name.zip est introuvable : lancer d'abord build-qt.ps1" }
 if (-not (Get-Command dotnet -ErrorAction Ignore)) { throw 'dotnet est introuvable : installer le SDK .NET' }
 
+# « dotnet » : ni message d'accueil, ni certificat de développement, ni statistiques envoyées à Microsoft
+$env:DOTNET_NOLOGO = '1'
+$env:DOTNET_GENERATE_ASPNET_CERTIFICATE = 'false'
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $wix = "$root\dist\cache\wix\$wixVersion"
 if (-not (Test-Path "$wix\wix.exe")) {
     Invoke-Tool dotnet @('tool', 'install', 'wix', '--version', $wixVersion, '--tool-path', $wix)
