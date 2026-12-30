@@ -127,3 +127,17 @@ def test_sans_qt_la_verification_echoue(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr(check, "visual_studio", lambda env: env)
     fine, _ = check.test_app({"ASTROCRAFT_DEV": str(tmp_path), "PATH": ""})
     assert not fine and "Qt" in capsys.readouterr().out
+
+
+def test_dossier_regle_avec_un_autre_qt(tmp_path):
+    """CMake garderait l'ancien Qt : sur un Mac, l'app demanderait alors un macOS trop récent."""
+    qt, folder = tmp_path / "qt" / "6.12.1" / "macos", tmp_path / "fabrication"
+    folder.mkdir()
+    assert not check.other_qt(folder, qt)  # jamais réglé
+    cache = folder / "CMakeCache.txt"
+    cache.write_text(f"A:STRING=1\nQt6_DIR:PATH={(qt / 'lib/cmake/Qt6').as_posix()}\nB:BOOL=ON\n")
+    assert not check.other_qt(folder, qt)
+    cache.write_text("Qt6_DIR:PATH=/opt/homebrew/lib/cmake/Qt6\n")
+    assert check.other_qt(folder, qt)
+    cache.write_text("A:STRING=1\n")
+    assert check.other_qt(folder, qt)

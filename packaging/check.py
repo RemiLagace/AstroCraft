@@ -200,6 +200,15 @@ def find_qt(env: dict) -> Path | None:
     return Path(tool).parent.parent if tool else None
 
 
+def other_qt(folder: Path, qt: Path) -> bool:
+    """Dossier réglé avec un autre Qt ? CMake garderait celui-là sans rien dire."""
+    cache = folder / "CMakeCache.txt"
+    if not cache.exists():
+        return False
+    found = re.search(r"^Qt6_DIR:\w+=(.+)$", cache.read_text(encoding="utf-8"), re.M)
+    return not found or not Path(found[1]).is_relative_to(qt)
+
+
 def test_app(env: dict) -> tuple[bool, dict[str, int]]:
     """L'interface avec le moteur factice : logique, fils de calcul et écrans."""
     if sys.platform == "win32":
@@ -213,6 +222,8 @@ def test_app(env: dict) -> tuple[bool, dict[str, int]]:
         return False, {}
     env = {**env, "PATH": f"{qt / 'bin'}{os.pathsep}{env['PATH']}"}  # bibliothèques, sous Windows
     folder, report = WORK / "qt", WORK / "qt" / "resultat.xml"
+    if other_qt(folder, qt):
+        shutil.rmtree(folder)
     report.unlink(missing_ok=True)
     fine = (run("qt-reglages", [tools["cmake"], "-S", ROOT / "app", "-B", folder, "-G", "Ninja",
                                 f"-DCMAKE_MAKE_PROGRAM={tools['ninja']}",

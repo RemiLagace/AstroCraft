@@ -59,7 +59,7 @@ last three. Open the file and drag AstroCraft to Applications; if the old Python
 kept, in the `AstroCraft` folder of your home folder.
 
 - **Which Macs**: those with the same processor (Apple silicon or Intel) as the one that made the app. With Homebrew's Qt, macOS must
-  also be as recent; Qt from [qt.io](https://www.qt.io) may suit older Macs.
+  also be as recent; with Qt from [qt.io](https://www.qt.io), the app asks for macOS 14.4 or later (tried on macOS 27 only).
 - **First launch**: the app is not signed by a developer known to Apple. On another Mac, you must allow it once in System Settings →
   Privacy & Security.
 

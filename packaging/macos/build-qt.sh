@@ -12,7 +12,7 @@ work=$root/dist/cache/macos-qt
 dev=${ASTROCRAFT_DEV:-$HOME/.local/share/astrocraft-dev}
 found=$(ls -d "$dev"/qt/6.*/macos/bin 2>/dev/null | sort -V | tail -1)
 [ -z "$found" ] || export PATH="$found:$PATH"
-for tool in qt-cmake qtpaths6 macdeployqt ninja cargo codesign hdiutil vtool; do
+for tool in qt-cmake qtpaths6 macdeployqt ninja cargo codesign hdiutil lipo vtool; do
     command -v $tool >/dev/null || { echo "$tool est introuvable" >&2; exit 1; }
 done
 # Même version de Rust que pour Linux, sans changer celle que l'utilisateur a par défaut
@@ -40,6 +40,9 @@ export ASTROCRAFT_COMMIT  # lu par cargo (rust/bridge)
 mkdir -p "$work"
 for name in image home licences; do rm -rf "${work:?}/$name"; done  # fabrication précédente
 quiet() { "$@" >"$work/log.txt" 2>&1 || { tail -40 "$work/log.txt" >&2; exit 1; }; }
+# Réglé avec un autre Qt, le dossier de fabrication le garderait sans rien dire, avec du code compilé pour son macOS
+cache=$work/build/CMakeCache.txt
+[ ! -f "$cache" ] || grep -qxF "Qt6_DIR:PATH=$libs/cmake/Qt6" "$cache" || rm -rf "${work:?}/build"
 quiet qt-cmake -S app -B "$work/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DASTROCRAFT_ENGINE=ON \
     -DBUILD_TESTING=OFF "-DCMAKE_OSX_DEPLOYMENT_TARGET=$MACOSX_DEPLOYMENT_TARGET"
 quiet ninja -C "$work/build"
@@ -83,6 +86,13 @@ for file in "$inside"/PlugIns/*/*.dylib; do chmod u+w "$file"; set -- "$@" "-exe
 quiet macdeployqt "$app" -no-plugins "-libpath=$libs" -verbose=1 "$@"
 
 find "$app" -type f \( -name '*.dylib' -o -perm -100 \) >"$work/binaries"
+# Le Qt de qt.io contient aussi le code des Mac Intel : ne garder que celui de l'app divise presque le .dmg par deux
+arch=$(lipo -archs "$inside/MacOS/astrocraft")
+while read -r file; do
+    [ "$(lipo -archs "$file")" = "$arch" ] || lipo "$file" -thin "$arch" -output "$file"
+done <"$work/binaries"
+# Modifié, chaque fichier doit être signé de nouveau, avant l'app qui les contient
+for file in "$inside"/PlugIns/*/*.dylib "$inside"/Frameworks/*; do quiet codesign --force --sign - "$file"; done
 # Un chemin de ce Mac marcherait ici, et nulle part ailleurs
 outside=$(tr '\n' '\0' <"$work/binaries" | xargs -0 otool -L | sed -n 's/^\t\([^ ]*\) (.*/\1/p' | sort -u |
     grep -Ev '^(@|/usr/lib/|/System/)' || true)
