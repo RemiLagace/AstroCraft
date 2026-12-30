@@ -538,6 +538,9 @@ def test_pas_de_points_sombres_dans_un_ciel_lisse(tools, tmp_path):
     yy, xx = np.mgrid[:700, :900]
     thread = 0.0022 * np.exp(-((yy - 350 - 12 * np.sin(xx / 60)) ** 2) / 4.5)
     sky = 0.03 + thread + np.random.default_rng(8).normal(0, 4e-4, yy.shape)
+    spots = [(40 + 70 * i, 460 + 50 * j) for i in range(12) for j in range(4)]  # très faibles
+    for x, y in spots:
+        sky += 0.0014 * np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / 2)
     built = {"filter": "Ha", "count": 4, "exposure": 480, "margin": 0}
     for key in ("stack", "full", "starless"):
         built[key] = f"{key}.fit"
@@ -547,7 +550,11 @@ def test_pas_de_points_sombres_dans_un_ciel_lisse(tools, tmp_path):
                  for off in (["denoise", "detail", "tone"], []))
     calm = done[20:280, 20:880]
     gap = calm - cv2.medianBlur(calm.astype(np.float32), 5)
-    assert (np.abs(gap) > 8 / 255).sum() < 300  # 3600 quand chaque grain est jugé seul
+    assert (gap < -8 / 255).sum() < 100  # 1800 quand chaque grain est jugé seul
+    assert (gap > 8 / 255).sum() < 400
+    seen = [done[y - 1 : y + 2, x - 1 : x + 2].max()
+            - np.median(done[y - 9 : y + 10, x - 9 : x + 10]) > 12 / 255 for x, y in spots]
+    assert np.mean(seen) > 0.8
     line = [np.median([a[350 + round(12 * np.sin(x / 60)), x] - np.median(a[:280, x])
                        for x in range(50, 850)]) for a in (raw, done)]
     assert line[1] > 0.85 * line[0]

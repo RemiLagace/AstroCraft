@@ -907,8 +907,8 @@ fn neighbours(layer: &Plane, gap: usize, k: f32) -> Plane {
     out
 }
 
-/// Seuil et force de chaque taille ; force nulle = détail gardé tel quel.
-type Limits = [(f32, f32); LAYERS];
+/// Seuil et force de chaque taille ; force nulle = détail gardé tel quel. Puis le bruit de cette taille.
+type Limits = [(f32, f32, f32); LAYERS];
 
 #[inline(always)]
 fn denoise_body(layers: &[&[f32]; LAYERS], around: &[&[f32]; LAYERS], limits: &Limits, y: &mut [f32]) {
@@ -918,12 +918,14 @@ fn denoise_body(layers: &[&[f32]; LAYERS], around: &[&[f32]; LAYERS], limits: &L
     for i in 0..n {
         let bright = ramp(y[i], 0.12, 1.0 / 0.33);
         for j in 0..LAYERS {
-            let (limit, strength) = limits[j];
+            let (limit, strength, noise) = limits[j];
             // Seuil progressif : un détail net dépasse le bruit et reste intact
-            let (v, limit) = (layers[j][i], limit * (1.0 - 0.5 * bright));
-            // Un vrai détail a des voisins qui lui ressemblent ; un grain plus fort que les autres est seul. Gardé, il
-            // ferait un point sombre ou clair sur un ciel devenu lisse
-            let size = v.abs().min(around[j][i]);
+            let (v, limit, noise) = (layers[j][i], limit * (1.0 - 0.5 * bright), noise * (1.0 - 0.5 * bright));
+            // Un vrai détail a des voisins qui lui ressemblent ; un grain plus fort que les autres est seul. Gardé, il ferait
+            // un point sur un ciel devenu lisse. Une étoile très faible est seule aussi : un point clair assez fort
+            // reste. Il n'y a pas d'étoile noire : un point sombre, lui, est toujours du grain
+            let star = 2.5 * (v - 2.5 * noise);
+            let size = v.abs().min(around[j][i].max(star));
             let keep = clip((size - limit) / size.max(1e-9));
             let calm = if size < 2.0 * limit { 1.0 - 0.5 * strength } else { 1.0 };
             y[i] += v * keep * calm;
@@ -942,7 +944,8 @@ pub fn denoise(mut x: Colour, r: &Recipe, noise: &[f64], step: usize) -> Colour 
     }
     let limits: Limits = std::array::from_fn(|j| {
         let strength = amount * (1.5 - math::log2(((1 << j) * step) as f64) / 4.0).clamp(0.0, 1.0);
-        ((3.5 * strength * noise.get(j).copied().unwrap_or(0.0)) as f32, strength as f32)
+        let noise = noise.get(j).copied().unwrap_or(0.0);
+        ((3.5 * strength * noise) as f32, strength as f32, noise as f32)
     });
     let mut layers = Vec::with_capacity(LAYERS);
     let mut y = wavelet(y, |_, layer| layers.push(layer));
