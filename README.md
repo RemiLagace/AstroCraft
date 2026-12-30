@@ -86,7 +86,8 @@ kept, in the `AstroCraft` folder of your home folder.
 - **Remove stars without erasing the nebula**: a catalogue (205 million stars, derived from Gaia) tells what is a star and what is not. It is
   downloaded once, from Settings (1 GB), then works without Internet. Without it, stars are recognised by their shape.
   You can view the star mask, to check what was taken for a star. Did a nebula or a galaxy leave with them? Touch it, on the photo or up close in the magnifier: it comes back.
-- **Keep the detail in bright cores**: when a setting turns part of the object all white, a “!” appears on its step, and you can see
+- **Keep the detail in bright cores**: “Protect the core” holds back the light in the heart of a nebula like M42, and leaves the rest and
+  the stars alone. When a setting turns part of the object all white, a “!” appears on its step, and you can see
   the lost areas in orange while you correct it. A histogram shows how the light is spread, and how much is all white.
 - **Go back without redoing everything**: each step has its preview, and only the steps that depend on
   a changed setting are recalculated.

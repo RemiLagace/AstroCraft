@@ -447,9 +447,11 @@ STRONG = {"brightness": 60, "contrast": 90, "autocrop": 0}
 
 
 def test_coeur_tout_blanc_signale(bright):
-    assert bright.ask("burnt", STRONG)[0] == "tone"
+    assert bright.ask("burnt", STRONG)[0] == ["light", "core"]  # le protéger d'abord
+    assert bright.ask("burnt", {**STRONG, "core": 50})[0] in (None, ["light", "core"])
     assert bright.ask("burnt", {**STRONG, "contrast": 0, "brightness": 0})[0] is None
-    assert bright.ask("burnt", {**STRONG, "off": ["tone"]})[0] != "tone"
+    faded = bright.ask("burnt", {**STRONG, "core": 95, "contrast": 100, "brightness": 100})[0]
+    assert faded is None or faded[1] != "core"  # déjà à fond : un autre réglage, ou plus rien
     # Le cœur coupé par le cadre ne gêne plus
     assert bright.ask("burnt", {**STRONG, "crop_left": 45})[0] is None
 
@@ -483,3 +485,49 @@ def test_histogramme_et_vue_disent_la_meme_chose(bright):
     assert bright.preview(STRONG)[1]["histogram"] == bars
     assert sum(bright.preview({**STRONG, "contrast": 0, "brightness": 0})[1]["histogram"][-2:]) == 0
     assert bright.preview(STRONG, "glow")[1]["histogram"] == []
+
+
+def test_proteger_le_coeur(bright):
+    """Moins de blanc, le cœur reste le plus clair ; le ciel et l'étoile ne changent pas."""
+    recipe = {**STRONG, "stars": 100, "contrast": 35, "detail": 0, "denoise": 0}
+    made = [bright.preview({**recipe, "core": c}) for c in (0, 50, 100)]
+    whites = [sum(info["histogram"][-2:]) for _, info in made]
+    assert whites[0] > 2 * whites[1] > 0 and whites[2] < whites[1]
+    images = [image.mean(axis=2) for image, _ in made]
+    h, w = images[0].shape
+    y, x = 350 - (H - h) // 2, 300 - (W - w) // 2
+    for image in images:
+        row = cv2.GaussianBlur(image, (0, 0), 3)[y, x : x + 90]
+        assert np.diff(row).max() < 0.004  # toujours plus sombre vers le bord : ni anneau ni tache
+    yy, xx = np.mgrid[:h, :w]
+    away = np.hypot(yy - y, xx - x) > 200
+    assert np.array_equal(images[0][away], images[2][away])
+
+
+def test_proteger_un_objet_pale_ne_change_rien(tools, tmp_path):
+    dev = Look(tools, tmp_path, core(tmp_path, 0))
+    assert np.array_equal(dev.preview({"core": 0})[0], dev.preview({"core": 100})[0])
+    tools.run("close", id=dev.id)
+
+
+def test_coeur_protege_fidele_a_l_export(tools, tmp_path):
+    """Plusieurs tuiles et un aperçu réduit : les nuages ressortent, sans couture."""
+    yy, xx = np.mgrid[:1500, :1900]
+    far = (xx - 1020) ** 2 + (yy - 1020) ** 2  # au coin commun de quatre tuiles
+    cloud = 1 + 0.3 * np.sin(xx / 21) * np.sin(yy / 17)
+    noise = np.random.default_rng(5).normal(0, synth.NOISE, yy.shape)
+    sky = 0.03 + noise + 1.2 * cloud * np.exp(-far / 9000)
+    built = {"filter": "Ha", "count": 4, "exposure": 480, "margin": 0}
+    for key in ("stack", "full", "starless"):
+        built[key] = f"{key}.fit"
+        synth.write(tmp_path / built[key], sky, floating=True)
+    dev = Look(tools, tmp_path, [built])
+    recipe = {"core": 100, "autocrop": 0, "contrast": 35}
+    full, (preview, _) = dev.full(recipe), dev.preview(recipe)
+    assert np.abs(shrunk(full, preview) - preview).mean() < 0.01
+    loupe = dev.loupe(recipe, x=1020 / 1900, y=1020 / 1500, width=600, height=600)
+    assert np.abs(full[720:1320, 720:1320] - loupe).max() < 0.004  # arrondie à 1/255
+    middle = [a[960:1080, 960:1080].mean(axis=2) for a in (dev.full({**recipe, "core": 0}), full)]
+    relief = [(a - cv2.GaussianBlur(a, (0, 0), 25)).std() for a in middle]
+    assert relief[1] > 1.5 * relief[0], relief
+    tools.run("close", id=dev.id)

@@ -53,8 +53,11 @@ W, H = 1800, 1240  # assez grand pour un aperçu réduit de moitié
 SETS = {"gaz": ["SII", "Ha", "OIII"], "large": ["L", "R", "G", "B", "Ha"], "couleur": ["RGB"]}
 
 
-def stack(folder: Path, name: str, channels=1, width=W, height=H) -> dict:
-    """Une pile : pente du ciel, bord sombre, nébuleuse, étoiles et bruit, avec et sans étoiles."""
+def stack(folder: Path, name: str, channels=1, width=W, height=H, core=0.0) -> dict:
+    """Une pile : pente du ciel, bord sombre, nébuleuse, étoiles et bruit, avec et sans étoiles.
+
+    `core` : éclat d'un cœur très vif, plein de nuages, au milieu.
+    """
     rng = np.random.default_rng(len(name) * 100 + ord(name[-1]))
     planes = {"stack": [], "full": [], "starless": []}
     count = width * height // 6000
@@ -65,6 +68,10 @@ def stack(folder: Path, name: str, channels=1, width=W, height=H) -> dict:
         sky = 0.01 + 0.004 * k * xx / width + 0.002 * yy / height
         sky += k * synth.nebula(width, height, 0.05) + 0.01 * k * np.exp(
             -((xx - width * (0.2 + 0.2 * c)) ** 2 + (yy - height * 0.7) ** 2) / (0.1 * width) ** 2)
+        if core:
+            far = (xx - width / 2) ** 2 + (yy - height / 2) ** 2
+            clouds = 1 + 0.3 * np.sin(xx / 21 + c) * np.sin(yy / 17)
+            sky += core * (0.6 + 0.4 * k) * clouds * np.exp(-far / (0.05 * width) ** 2)
         sky[:, : width // 50] *= 0.6
         sky = sky + rng.normal(0, 0.0012, sky.shape)
         mine = stars.copy()

@@ -52,6 +52,9 @@ on its own or inside the image.
   keeps these reduced images in `cache/reduit-*.fit`, prepared at the end of stacking and made again if they are missing.
 - **Star catalogue.** `skymap.rs` (`core`) reads it and `catalogue.rs` (`archives`) downloads it:
   `catalogue/g18.zip` in the AstroCraft folder, never unpacked to disk.
+- **Bright cores.** “Protect the core” (`Shelter` in `stages.rs`) softens the top of the light curve, the same for the whole image: what is
+  brighter stays brighter, so no ring appears. It only acts on an object that would turn white; the stars keep the original curve. Check
+  it on a nebula (M42) and on smooth galaxies (M31, NGC 5078), where too much of it leaves a hard point in the middle.
 - **Randomness.** The grain added under removed stars comes from the name of the filter: nothing to record in the recipe.
 
 ## Tests

@@ -136,6 +136,8 @@ The Seestar shares its storage on the local network (SMB, no password). Nothing 
   is rejected on its own; the rest of the exposure is kept. `built[].trails`: number of exposures with a detected trail.
 
 ## Enhance
+`core` (0..100, step `light`) holds back the brightest part of the object. A recipe with a `brightness` but no `core` was made before
+this setting: it is read as 0, and gives the same image as before. Without either, the starting value (50) applies.
 A recipe is a flat object: all the parameters of `steps`, plus `palette`, `off: [skipped steps]`
 `optics` (0..100, optical sharpening: HEAVY step, a change makes `heavy.ready` false).
 Steps, in order: `crop, gradient, palette, light, denoise, detail, colour, tone, stars`.
@@ -172,8 +174,8 @@ Steps, in order: `crop, gradient, palette, light, denoise, detail, colour, tone,
 - `keep: [[x, y, radius]]`: circles, in the same frame as `zones`, where nothing is removed with the stars: the stars inside stay
   too. Only the rendering is calculated again, not the stacks. Black in the mask.
 - `POST /api/projects/{id}/steps {recipe, width?}` → `[{id, image}]`: a thumbnail of the image after
-  each step (`stack, optics, starless, crop, ... stars`), as `data:image/jpeg;base64`. `burnt: true` on one step at most (`light`,
-  `detail` or `tone`): it turned a clearly visible part of the object all white, and lowering its setting helps.
+  each step (`stack, optics, starless, crop, ... stars`), as `data:image/jpeg;base64`. `burnt` on one step at most: a clearly visible part of the object
+  is all white, and this names the setting to change: `core` (step `light`) to raise, or `brightness`, `detail` or `contrast` to lower.
 - The recipe is saved with `PATCH` (`recipe`); the interface does it when the user stops moving things.
 
 ## Export

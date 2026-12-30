@@ -50,7 +50,7 @@ pub const PARAMS: [(&str, &[(&str, Limits)]); 9] = [
                ("crop_bottom", Some((0, 45, 0)))]),
     ("gradient", &[("gradient", Some((0, 5, 5))), ("zones", None)]), // 4 : sur mesure, 5 : auto (surface.rs)
     ("palette", &[("palette", None), ("mix", None), ("base", None)]),
-    ("light", &[("brightness", Some((0, 100, 50)))]),
+    ("light", &[("brightness", Some((0, 100, 50))), ("core", Some((0, 100, 50)))]),
     ("denoise", &[("denoise", Some((0, 100, 50)))]),
     ("detail", &[("detail", Some((0, 100, 35)))]),
     ("colour", &[("saturation", Some((0, 100, 55))), ("degreen", Some((0, 100, 70))), ("red", Some((-50, 50, 0))),
@@ -281,7 +281,9 @@ impl Recipe {
         for (_, params) in PARAMS {
             for (key, limits) in params {
                 let Some((low, high, usual)) = limits else { continue };
-                let mut v = number(raw.get(key), *usual as f64);
+                // Une recette d'avant ce réglage redonne la même image : elle a déjà une luminosité, l'application écrit tout
+                let usual = if *key == "core" && raw.get(key).is_none() && raw.get("brightness").is_some() { 0 } else { *usual };
+                let mut v = number(raw.get(key), usual as f64);
                 if *key == "angle" && !(-180.0..=180.0).contains(&v) {
                     v = (v + 180.0).rem_euclid(360.0) - 180.0;
                 }
@@ -432,6 +434,15 @@ mod tests {
         assert_eq!(r["gradient"], json!(5));
         assert_eq!(r["stars"], json!(70.0));
         assert_eq!(sanitize(&r), r);
+    }
+
+    #[test]
+    fn une_recette_d_avant_ne_protege_pas_le_coeur() {
+        assert_eq!(sanitize(&json!({}))["core"], json!(50.0));
+        let mut old = sanitize(&json!({}));
+        old.as_object_mut().unwrap().remove("core");
+        assert_eq!(sanitize(&old)["core"], json!(0.0));
+        assert_eq!(sanitize(&json!({"brightness": 60, "core": 30}))["core"], json!(30.0));
     }
 
     #[test]

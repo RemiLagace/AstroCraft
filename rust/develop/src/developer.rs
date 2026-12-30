@@ -25,6 +25,7 @@ use std::time::Instant;
 
 const PREVIEW: usize = 1600; // plus grand côté de l'aperçu
 const OVERLAP: usize = 96; // recouvrement des tuiles : plus que la portée du plus grand filtre
+const WIDER: usize = 160; // le même, quand le cœur est protégé : son relief se lit de plus loin
 const REACH: usize = 24; // portée de `star_light`
 const TILE: usize = 1024; // côté d'une tuile de l'export
 const BARS: usize = 64; // barres de l'histogramme
@@ -609,8 +610,9 @@ impl Developer {
     /// Zone 1:1, calculée avec une bordure pour les filtres locaux.
     fn region(&self, r: &Recipe, zone: Region, m: &Measures, view: Option<&str>) -> Result<Rgb> {
         let [y0, y1, x0, x1] = zone;
-        let (a, c) = (y0.saturating_sub(OVERLAP), x0.saturating_sub(OVERLAP));
-        let wide = [a, (y1 + OVERLAP).min(self.height), c, (x1 + OVERLAP).min(self.width)];
+        let around = if stages::Shelter::new(r, &m.light).is_some() { WIDER } else { OVERLAP };
+        let (a, c) = (y0.saturating_sub(around), x0.saturating_sub(around));
+        let wide = [a, (y1 + around).min(self.height), c, (x1 + around).min(self.width)];
         let sky = match view {
             Some(GLOW) => self.glow(r, &Area { region: wide, step: 1, width: self.width, height: self.height })?,
             Some(MASK) => {
@@ -836,10 +838,11 @@ impl Developer {
         if r.is_off("stars") { plain_stars(x, step) } else { stages::stars(x, r.get("stars"), r.get("starcolour"), step) }
     }
 
-    /// Étape à baisser, si elle a rendu toute blanche une zone bien visible de l'objet.
+    /// Étape et réglage à changer, si une zone bien visible de l'objet est toute blanche : protéger le cœur (`core`) si
+    /// cela peut encore aider, sinon baisser le réglage qui l'a le plus blanchie.
     ///
     /// Les étoiles ont leur couche à part : il est normal qu'elles soient blanches, elles ne comptent pas.
-    pub fn burnt(&self, raw: &Value) -> Result<Option<&'static str>> {
+    pub fn burnt(&self, raw: &Value) -> Result<Option<(&'static str, &'static str)>> {
         let r = self.recipe(raw);
         let _turn = lock(&self.turn);
         let white = |step: &str| Ok::<_, Error>(whiteness(&*self.state(step, &r)?.colour()?.sky));
@@ -851,6 +854,16 @@ impl Developer {
         // Dans le cadre choisi : une zone coupée ne gêne plus
         let shown = self.frame_small(&r, Arc::new([last.clone(), last.clone(), last.clone()]))?;
         let visible = largest_spot(&shown[0]) as f64 / shown[0].data.len() as f64;
+        if visible < BURNT_SHARE {
+            return Ok(None);
+        }
+        if r.get("core") < 90.0 {
+            let mut more = r.clone();
+            more.set("core", r.get("core").max(1.0)); // à zéro, l'éclat du cœur n'est pas mesuré
+            if stages::Shelter::useful(&self.curves(&more)?) {
+                return Ok(Some(("light", "core")));
+            }
+        }
         let (mut before, mut worst) = (0, (0, None));
         // À la moitié de sa valeur de départ, un réglage est déjà bas : ne plus insister
         for (step, setting, low) in [("light", "brightness", 25.0), ("detail", "detail", 17.0), ("tone", "contrast", 17.0)] {
@@ -858,7 +871,7 @@ impl Developer {
             let now = white(step)?.data.iter().zip(&last.data).filter(|(a, b)| **a > 0.0 && **b > 0.0).count();
             let gain = now.saturating_sub(before);
             if gain > worst.0 && !r.is_off(step) && r.get(setting) > low {
-                worst = (gain, Some(step));
+                worst = (gain, Some((step, setting)));
             }
             before = now;
         }

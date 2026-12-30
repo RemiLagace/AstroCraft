@@ -109,7 +109,7 @@ Project {
         const panel = createTemporaryObject(steps, test.parent)
         const mark = () => shown(tile).find(i => i.objectName === "alert")
         const white = () => shown(panel).find(i => i.objectName === "white").text
-        const words = () => shown(panel).find(i => i.text === Tr.t("develop.burnt.warning"))
+        const words = () => shown(panel).find(i => i.text !== undefined && String(i.text).startsWith(Tr.t("develop.burnt.warning")))
         const button = () => shown(panel).find(i => i.Accessible.role === Accessible.CheckBox && i.text === Tr.t("develop.burnt"))
         tryVerify(() => Dev.thumbKey !== "" && !Dev.thumbBusy)
         compare([mark(), words()], [undefined, undefined])
@@ -142,6 +142,24 @@ Project {
         compare(seen(), undefined)
         Dev.select("light")
         compare(seen(), undefined)
+        tryVerify(() => !Dev.preview.busy && !Dev.thumbBusy)
+        Dev.active = false
+    }
+    function test_l_alerte_nomme_le_reglage_a_changer() {
+        const said = () => String(shown(panel).find(i => String(i.text ?? "").startsWith(Tr.t("develop.burnt.warning")))?.text)
+        Recipe.edit({ contrast: 90, core: 50, off: [] })
+        Dev.enter(false)
+        Dev.select("tone")
+        const panel = createTemporaryObject(steps, test.parent)
+        tryCompare(Dev, "burntStep", "tone")
+        verify(said().includes(Tr.t("param.contrast")))
+        Recipe.edit({ core: 0 }) // protéger le cœur passe avant
+        tryCompare(Dev, "burntStep", "light")
+        Dev.select("light")
+        tryVerify(() => said().includes(Tr.t("develop.burnt.core")))
+        verify(shown(panel).some(i => i.name === "core" && i.limits))
+        Recipe.edit({ core: 50, contrast: 35 })
+        tryCompare(Dev, "burntStep", "")
         tryVerify(() => !Dev.preview.busy && !Dev.thumbBusy)
         Dev.active = false
     }

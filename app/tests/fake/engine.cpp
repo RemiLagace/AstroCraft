@@ -96,7 +96,7 @@ void begin()
                 "crop_left": [0, 45, 0], "crop_right": [0, 45, 0], "crop_top": [0, 45, 0], "crop_bottom": [0, 45, 0]}},
             {"id": "gradient", "can_skip": true, "params": {"gradient": [0, 5, 5], "zones": null}},
             {"id": "palette", "can_skip": false, "params": {}},
-            {"id": "light", "can_skip": false, "params": {"brightness": [0, 100, 50]}},
+            {"id": "light", "can_skip": false, "params": {"brightness": [0, 100, 50], "core": [0, 100, 50]}},
             {"id": "denoise", "can_skip": true, "params": {"denoise": [0, 100, 50]}},
             {"id": "colour", "can_skip": true, "params": {"saturation": [0, 100, 55], "red": [-100, 100, 0]}},
             {"id": "tone", "can_skip": true, "params": {"contrast": [0, 100, 35]}},
@@ -183,9 +183,13 @@ Answer route(const QString &method, const QString &path, const QUrlQuery &query,
         for (const QString &id : ids)
             out << QJsonObject { { u"id"_s, id }, { u"image"_s, inlined(int(out.size()) * 40) } };
         const double contrast = body[u"recipe"_s][u"contrast"_s].toDouble();
-        for (qsizetype i = 0; rest == "/steps"_L1 && contrast > 80 && i < out.size(); ++i) // un contraste fort brûle l'objet
+        const double core = body[u"recipe"_s][u"core"_s].toDouble();
+        for (qsizetype i = 0; rest == "/steps"_L1 && core < 20 && i < out.size(); ++i) // un cœur mal protégé
+            if (out[i][u"id"_s] == "light"_L1)
+                out[i] = QJsonObject { { u"id"_s, u"light"_s }, { u"image"_s, out[i][u"image"_s] }, { u"burnt"_s, u"core"_s } };
+        for (qsizetype i = 0; rest == "/steps"_L1 && core >= 20 && contrast > 80 && i < out.size(); ++i) // un contraste fort brûle l'objet
             if (out[i][u"id"_s] == "tone"_L1)
-                out[i] = QJsonObject { { u"id"_s, u"tone"_s }, { u"image"_s, out[i][u"image"_s] }, { u"burnt"_s, true } };
+                out[i] = QJsonObject { { u"id"_s, u"tone"_s }, { u"image"_s, out[i][u"image"_s] }, { u"burnt"_s, u"contrast"_s } };
         return text(out);
     }
     if (rest == "/exports"_L1) // ces fichiers n'existent pas : la corbeille les refuse

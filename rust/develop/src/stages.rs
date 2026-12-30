@@ -14,7 +14,7 @@
 
 use crate::filters::{gaussian, median5, wavelet, Rgb, LAYERS};
 use crate::measure::percentile;
-use crate::pixel::{between, clip, pack, pow, ramp, unpack};
+use crate::pixel::{between, clip, ln, pack, pow, ramp, unpack};
 use crate::settings::{broad, mono, palette_mix, part, Recipe, BLUEGOLD, DUO_SOURCES, HUES, HYDROGEN, PALETTES};
 use crate::surface::{fit, fit_auto, fit_glow, Found, Surface};
 use crate::view::{Area, Region};
@@ -376,6 +376,8 @@ pub struct Curve {
     black: f64,
     white: f64,
     m: f64,
+    /// Éclat du plus vif de l'objet une fois étiré, pour protéger son cœur ; 0 = pas demandé
+    peak: f64,
 }
 
 /// Éclat donné au ciel par l'étirement.
@@ -403,7 +405,16 @@ pub fn measure_light(x: &Linear, r: &Recipe) -> Vec<Curve> {
     // Marge au-dessus du plus brillant de l'objet : son cœur garde du détail
     let white = (2.5 * limits.iter().map(|l| l.1).fold(f64::MIN, f64::max)).max(2.0);
     x.stacks.iter().zip(limits).map(|(s, (black, _, middle))| {
-        Curve { name: s.name.clone(), black, white, m: midtone((middle - black) / (white - black), sky_target(r)) }
+        let m = midtone((middle - black) / (white - black), sky_target(r));
+        let peak = if r.get("core") > 0.0 {
+            // Lissé, comme la lumière d'ensemble que la courbe étire
+            let mut calm = gaussian(&x.sky(s), SOFT / 2.0).data;
+            let top = ((percentile(&mut calm, 99.99) - black) / (white - black)).clamp(0.0, 1.0);
+            (m - 1.0) * top / ((2.0 * m - 1.0) * top - m)
+        } else {
+            0.0
+        };
+        Curve { name: s.name.clone(), black, white, m, peak }
     }).collect()
 }
 
@@ -570,6 +581,80 @@ impl Composer {
     }
 }
 
+/// Protège le cœur : adoucit le haut de la courbe, pour qu'un objet très vif garde ses détails et ses couleurs.
+///
+/// La même courbe pour toute l'image : ce qui est plus clair le reste, sans anneau ni tache sombre autour.
+#[derive(Clone, Copy)]
+pub struct Shelter {
+    force: f32,
+    /// Éclat du plus vif de l'objet au-dessus du seuil, sur l'échelle de `rise`
+    end: f32,
+    /// De combien la montée est freinée
+    brake: f32,
+}
+
+impl Shelter {
+    /// Éclat à partir duquel la courbe change, et celui que le plus vif ne dépasse guère.
+    const KNEE: f32 = 0.5;
+    const TOP: f32 = 0.86;
+    /// Place gardée aux détails du plus vif. Davantage durcit le centre des galaxies en un point (NGC 5078, M 31).
+    const EVEN: f32 = 0.15;
+    /// Taille des nuages creusés, en pixels d'origine : voir `overlap` dans `developer.rs`
+    const WIDE: f64 = 28.0;
+    const RELIEF: f32 = 1.5;
+
+    /// L'objet est-il assez vif pour que ce réglage y change quelque chose ?
+    pub fn useful(curves: &[Curve]) -> bool {
+        curves.iter().any(|c| c.peak > Shelter::TOP as f64 + 0.03)
+    }
+
+    /// None : réglage à zéro, ou objet trop pâle pour en avoir besoin.
+    pub fn new(r: &Recipe, curves: &[Curve]) -> Option<Shelter> {
+        let peak = curves.iter().map(|c| c.peak).fold(0.0, f64::max).min(0.9999) as f32;
+        let end = Shelter::rise(peak);
+        let brake = (1.0 - Shelter::KNEE) * end / (Shelter::TOP - Shelter::KNEE);
+        // Entre un objet qui n'en a pas besoin et un autre, l'effet vient peu à peu
+        let force = (r.get("core") / 100.0) as f32 * ramp(peak, Shelter::TOP, 10.0);
+        (force > 0.0).then_some(Shelter { force, end, brake })
+    }
+
+    /// Distance au seuil, étirée vers le blanc : là, des écarts infimes portent encore du détail.
+    #[inline(always)]
+    fn rise(v: f32) -> f32 {
+        ln((1.0 - Shelter::KNEE) / (1.0 - v).max(1e-5))
+    }
+
+    /// Part de l'effet pour un éclat d'ensemble : rien sous le seuil.
+    #[inline(always)]
+    fn part(&self, calm: f32) -> f32 {
+        self.force * ramp(calm, Shelter::KNEE, 5.0)
+    }
+
+    /// Dans la zone adoucie, creuse un peu les nuages : la lumière d'ensemble baisse, eux non.
+    fn relief(&self, sky: &mut Rgb, step: usize) {
+        let light = grey(sky, 0.0);
+        let base = gaussian(&light, Shelter::WIDE / step as f64);
+        each_row(sky, |y, rgb| {
+            let (light, base) = (light.row(y), base.row(y));
+            let [r, g, b] = rgb;
+            for i in 0..r.len() {
+                let more = self.force * Shelter::RELIEF * ramp(base[i], 0.55, 5.0) * (light[i] - base[i]);
+                let more = if more > 0.0 { more * (2.0 * (1.0 - light[i])).clamp(0.0, 1.0) } else { more }; // éclaircir moins près du blanc
+                let k = (light[i] + more).max(0.0) / light[i].max(1e-3);
+                (r[i], g[i], b[i]) = ((r[i] * k).min(1.0), (g[i] * k).min(1.0), (b[i] * k).min(1.0));
+            }
+        });
+    }
+
+    #[inline(always)]
+    fn soften(&self, v: f32) -> f32 {
+        let s = Shelter::rise(v).max(0.0) / self.end;
+        // La première part prolonge la courbe d'avant ; la seconde garde de la place pour les détails du plus vif
+        let rise = (1.0 - Shelter::EVEN) * self.brake * s / (1.0 + (self.brake - 1.0) * s) + Shelter::EVEN * s;
+        v.min(Shelter::KNEE + (Shelter::TOP - Shelter::KNEE) * rise)
+    }
+}
+
 /// Étirement d'une pile, prêt à calculer.
 struct Stretch {
     black: f32,
@@ -606,6 +691,7 @@ impl Stretch {
 
 struct LightPlan {
     curves: Vec<Stretch>,
+    shelter: Option<Shelter>,
     main: Composer,
     /// Couleurs des étoiles ; None = comme le ciel
     plain: Option<Composer>,
@@ -633,6 +719,7 @@ fn light_body(plan: &LightPlan, calm: &[&[f32]], fine: &[&[f32]], lights: &[Vec<
     let count = plan.curves.len();
     let zero = [0.0; LANES];
     let (mut soft, mut sharp) = (vec![zero; count], vec![zero; count]);
+    let mut bare = soft.clone();
     let mut at = 0;
     while at < width {
         let n = LANES.min(width - at);
@@ -645,6 +732,19 @@ fn light_body(plan: &LightPlan, calm: &[&[f32]], fine: &[&[f32]], lights: &[Vec<
             }
         }
         let (mut gain, mut smooth, mut sky) = (zero, [zero; 3], [zero; 3]);
+        if let Some(shelter) = &plan.shelter {
+            bare.copy_from_slice(&soft); // les étoiles gardent la courbe d'origine
+            for (s, curve) in plan.curves.iter().enumerate() {
+                let x = load(fine[s], at, n);
+                for i in 0..LANES {
+                    let part = shelter.part(soft[s][i]);
+                    // Le grain ne compte pas dans une zone si claire : la courbe s'y lit pixel par pixel
+                    let own = shelter.soften(curve.curve(curve.level(x[i])));
+                    sharp[s][i] += part * (own - sharp[s][i]);
+                    soft[s][i] += part * (shelter.soften(soft[s][i]) - soft[s][i]);
+                }
+            }
+        }
         // Le rapport luminance / couleur se lit sur un ciel lissé : lu pixel par pixel, il grossirait
         // le bruit en grains colorés
         plan.main.compose(&soft, &mut gain, false, &mut smooth);
@@ -663,8 +763,8 @@ fn light_body(plan: &LightPlan, calm: &[&[f32]], fine: &[&[f32]], lights: &[Vec<
             o[at..at + n].copy_from_slice(&a[..n]);
         }
         let stars = plan.plain.as_ref().unwrap_or(&plan.main);
-        if plan.plain.is_some() {
-            stars.compose(&soft, &mut gain, false, &mut smooth);
+        if plan.plain.is_some() || plan.shelter.is_some() {
+            stars.compose(if plan.shelter.is_some() { &bare } else { &soft }, &mut gain, false, &mut smooth);
         }
         // Couche d'étoiles telle que « écran(ciel, étoiles) » redonne l'image complète
         for (k, layer) in out.stars.iter_mut().enumerate() {
@@ -716,6 +816,7 @@ pub fn light(x: Linear, r: &Recipe, curves: &[Curve], step: usize) -> Colour {
             slope: (c.m * (1.0 - c.m)) as f32,
             unit: s.unit,
         })).collect(),
+        shelter: Shelter::new(r, curves),
         main: Composer::new(model, r, &stacks, custom),
         // Retirer un gaz fausserait la couleur des étoiles
         plain: (model == "BLUEGOLD").then(|| Composer::new("SHO", r, &stacks, false)),
@@ -751,6 +852,9 @@ pub fn light(x: Linear, r: &Recipe, curves: &[Curve], step: usize) -> Colour {
         light_row(&plan, &calm, &fine, &lights, out);
     });
     drop(rows);
+    if let Some(shelter) = &plan.shelter {
+        shelter.relief(&mut sky, step);
+    }
     Colour { sky: Arc::new(sky), stars: Arc::new(stars) }
 }
 
@@ -1168,7 +1272,7 @@ mod tests {
     #[test]
     fn le_grain_ne_teinte_pas_le_ciel() {
         let gases = ["SII", "Ha", "OIII"];
-        let curves: Vec<Curve> = gases.iter().map(|n| Curve { name: n.to_string(), black: -0.1, white: 2.4, m: 0.2 }).collect();
+        let curves: Vec<Curve> = gases.iter().map(|n| Curve { name: n.to_string(), black: -0.1, white: 2.4, m: 0.2, peak: 0.0 }).collect();
         for (palette, _) in PALETTES.iter().filter(|(_, need)| need.iter().all(|n| gases.contains(n))) {
             let r = recipe(json!({"palette": palette}));
             let colour = |force: f32| {

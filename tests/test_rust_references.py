@@ -247,6 +247,23 @@ def test_embellir(tools, versions, tmp_path, label):
     same(f"embellir, {label}", found, versions["develop"])
 
 
+def test_proteger_le_coeur(tools, versions, tmp_path):
+    """Un objet très vif, protégé ou non : aperçu, loupe et export."""
+    built = [witness.stack(tmp_path, "RGB", 3, core=1.2)]
+    dev, found = tools.value("open", built=built, folder=str(tmp_path))["id"], {}
+    for recipe in ({}, {"core": 0}, {"core": 100, "contrast": 70}, {"core": 100, "palette": "DUO"}):
+        ways = {"preview": {}, "full": {},
+                "loupe": {"x": 0.5, "y": 0.5, "width": 400, "height": 300}}
+        for what, more in ways.items():
+            [image] = tools.run(what, id=dev, recipe=recipe, **more)[1]
+            whole = 65535 if what == "full" else 255
+            found[f"{what} {json.dumps(recipe)}"] = picture(
+                np.rint(image.transpose(1, 2, 0) * whole).astype("<u2"))
+    assert found["full {}"] != found['full {"core": 0}']
+    tools.run("close", id=dev)
+    same("embellir, cœur vif", found, versions["develop"])
+
+
 def test_reglages(tools):
     """Recettes nettoyées, palettes et mélanges."""
     messy = [{}, *witness.RECIPES.values(), witness.MIX,

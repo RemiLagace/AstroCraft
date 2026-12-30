@@ -30,7 +30,8 @@ ColumnLayout {
     }
     Note { // sous le curseur : sur un téléphone, il doit rester à portée du pouce
         visible: Dev.burntStep !== "" && Dev.burntStep === Dev.node
-        text: Tr.t("develop.burnt.warning")
+        text: Tr.t("develop.burnt.warning") + " " + (Dev.burntBy === "core" ? Tr.t("develop.burnt.core")
+            : Tr.t("develop.burnt.lower", { setting: Tr.t("param." + (Dev.burntBy || "contrast")) }))
         color: Theme.alert
         Layout.fillWidth: true
     }

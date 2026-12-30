@@ -18,6 +18,7 @@ QtObject {
     property bool mask: false // regarder le masque des étoiles plutôt que l'image
     property bool burnt: false // regarder les zones toutes blanches plutôt que l'image
     property string burntStep: "" // étape qui les a blanchies, d'après le moteur ; vide : aucune
+    property string burntBy: "" // réglage à changer : `core` à monter, un autre à baisser
     property var histogram: null // pixels du noir au blanc, sans les étoiles
     property var auto_: null // fond « auto » : doute, puis cercle à proposer ; gardé pour « sur mesure »
     property var states: ({})
@@ -96,6 +97,7 @@ QtObject {
             mask = false
             burnt = false
             burntStep = ""
+            burntBy = ""
             histogram = null
             auto_ = null
             states = {}
@@ -242,7 +244,9 @@ QtObject {
             for (const x of found)
                 next[x.id] = x.image
             thumbs = next
-            burntStep = found.find(x => x.burnt)?.id ?? ""
+            const wrong = found.find(x => x.burnt)
+            burntBy = wrong?.burnt ?? ""
+            burntStep = wrong?.id ?? ""
         }
         // Les vignettes sont un confort : l'aperçu signale déjà les pannes
         Net.post(Store.path("/steps"), { recipe: Recipe.value, width: 160 }).then(finish, () => finish(null))
