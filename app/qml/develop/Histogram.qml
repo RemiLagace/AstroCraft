@@ -14,13 +14,20 @@ ColumnLayout {
         : white < 0.1 ? Tr.t("histogram.few", { part: Tr.num(0.1, 1) }) : Tr.t("histogram.white", { part: Tr.num(white, 1) })
 
     spacing: 4
-    Accessible.role: Accessible.Graphic
+    Accessible.role: Accessible.Grouping
     Accessible.name: Tr.t("histogram.title") + ", " + words
 
-    RowLayout {
-        spacing: 10
-        Txt { text: Tr.t("histogram.title"); kind: Txt.Strong; Layout.fillWidth: true }
-        Txt { objectName: "white"; text: board.words; kind: Txt.Small; color: board.white >= 0.1 ? Theme.text : Theme.muted }
+    RowLayout { // toujours une seule ligne : le curseur, dessous, ne doit pas bouger sous le doigt
+        spacing: 8
+        Txt { text: Tr.t("histogram.title"); kind: Txt.Strong; wrapMode: Text.NoWrap; elide: Text.ElideRight; Layout.fillWidth: true }
+        Txt { objectName: "white"; text: board.words; kind: Txt.Small; wrapMode: Text.NoWrap; color: board.white >= 0.1 ? Theme.text : Theme.muted }
+        Toggle {
+            text: Tr.t("develop.burnt")
+            on: Dev.burnt
+            Layout.topMargin: (24 - implicitHeight) / 2 // assez grand pour le doigt, sans épaissir la ligne
+            Layout.bottomMargin: Layout.topMargin
+            onFlipped: Dev.lookBurnt(!Dev.burnt)
+        }
     }
     Rectangle {
         color: "#000000"

@@ -93,7 +93,7 @@ kept, in the `AstroCraft` folder of your home folder.
 - **Share**: JPEG, PNG, 16-bit TIFF, or wallpaper (iPhone, computer...). Every image carries its **recipe**: with the raw photos, it can
   remake the image. It contains neither your folders nor your location.
   Same photos and same settings: the same image down to the pixel. Tried with 90 photos of one object: a Linux PC and a Galaxy S9
-  export the same image; Windows and macOS make the same stacks, sharpening and star removal. The “Speed first” setting, off by
+  export the same image. Tried with M42 and M106 from a Seestar S50 Pro: Linux, Windows and macOS make the same image. The “Speed first” setting, off by
   default, gives that up to sharpen stars faster on a computer.
   The AstroCraft version and commit are there too, in the “Software” field that other programs show.
 - *Experimental option:* **control a telescope** through Alpaca (ASCOM) or INDI, with protection against the Sun.
@@ -105,10 +105,10 @@ kept, in the `AstroCraft` folder of your home folder.
 | Photos from Seestar S50 and S30 Pro, Dwarf mini, Stellina, ASIAIR + ASI533, mono cameras | Tried with real public files |
 | Alpaca and INDI control | Official simulators. On real hardware, a single Seestar S50 Pro: connection, test photos, filters and focus; **pointing and a session under the sky have never been tried** |
 | Copying photos from a Seestar | A single S50 Pro, on Linux, with photos and videos of the Sun. The separate photos of a deep-sky object (“_sub” folder): fake telescope only |
-| Star removal with the catalogue | Five objects from real telescopes (M42, M31, NGC 5078, IC 4605, Sh2-124), on a computer. On one phone only (Galaxy S9): the download and Sh2-124. Never with photos from a smart telescope |
+| Star removal with the catalogue | Five objects from real telescopes (M42, M31, NGC 5078, IC 4605, Sh2-124), on a computer. On one phone only (Galaxy S9): the download and Sh2-124. From a smart telescope: five objects from a single Seestar S50 Pro, on a computer |
 | App, Linux | From the photo folder to the export, with real photos; simulated telescope only. AppImage: opened on Ubuntu 22.04 and Debian 12 in containers, and under Wayland |
 | App, Android | One real phone only, a Galaxy S9 (Android 10, 4 GB): 90 photos of 61 MP, from the folder to the Gallery, including 16 minutes of stacking. Never with a real telescope |
-| App, Windows | Opened on one computer only (Windows 11, virtual machine), where the calculation and screen tests pass. Not yet tried with real photos or a telescope |
+| App, Windows | One computer only (Windows 11, virtual machine): photos of M42 and M106 from a Seestar S50 Pro, sorted and stacked by the engine outside the window, then M42 opened in the app and exported. Never with a telescope |
 | App, macOS | One Mac only (Apple silicon, macOS 27), with Homebrew's Qt: 159 photos of 4 MP from a mono camera (NGC 6946), from the photo folder to the export. No telescope, no Intel Mac, no other Mac |
 | App, iOS | One iPad Pro (2nd generation, iPadOS 27) and one iPhone 15 Pro Max (iOS 27), with real photos from a mono camera: 23 photos on both, and 90 photos of 61 MP on the iPhone, from the folder to the export. Same images as on a Mac, down to the pixel. Built and installed from a Mac only, never through the App Store. Never with a real telescope |
 

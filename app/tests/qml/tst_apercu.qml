@@ -112,7 +112,8 @@ Project {
         const words = () => shown(panel).find(i => i.text === Tr.t("develop.burnt.warning"))
         const button = () => shown(panel).find(i => i.Accessible.role === Accessible.CheckBox && i.text === Tr.t("develop.burnt"))
         tryVerify(() => Dev.thumbKey !== "" && !Dev.thumbBusy)
-        compare([mark(), words(), button()], [undefined, undefined, undefined])
+        compare([mark(), words()], [undefined, undefined])
+        verify(!button().on)
         compare(white(), Tr.t("histogram.none"))
         const bars = shown(panel).filter(i => i.objectName === "bar") // les dernières, vides, gardent leur place
         compare(bars.length, 64)
@@ -135,12 +136,34 @@ Project {
         verify(button().on)
         button().clicked()
         compare(seen(), undefined)
-        compare(button(), undefined)
+        verify(!button().on)
         Dev.lookBurnt(true)
         Dev.select("palette") // une étape qui ne blanchit rien
         compare(seen(), undefined)
         Dev.select("light")
         compare(seen(), undefined)
+        tryVerify(() => !Dev.preview.busy && !Dev.thumbBusy)
+        Dev.active = false
+    }
+    function test_le_curseur_reste_en_place_sous_l_histogramme() {
+        Recipe.edit({ contrast: 35, off: [] })
+        Dev.enter(false)
+        Dev.select("tone")
+        tryVerify(() => !Dev.preview.busy && !Dev.thumbBusy && Dev.histogram !== null)
+        const panel = createTemporaryObject(steps, test.parent, { width: 300 }) // l'étroit panneau d'un ordinateur
+        const place = i => i.mapToItem(panel, 0, 0).y
+        const slider = () => shown(panel).find(i => i.name === "contrast" && i.limits)
+        const button = () => shown(panel).find(i => i.Accessible.role === Accessible.CheckBox && i.text === Tr.t("develop.burnt"))
+        tryVerify(() => slider() !== undefined && place(slider()) > 0)
+        const sky = Array(62).fill(5000)
+        const seen = [[0, 0], [1, 2], [9000, 9000]].map(end => { // rien, presque rien, beaucoup de blanc
+            Dev.histogram = sky.concat(end)
+            waitForRendering(panel)
+            return place(slider())
+        })
+        compare(seen, [seen[0], seen[0], seen[0]])
+        verify(button() !== undefined && place(button()) < seen[0]) // sans faire défiler
+        Dev.select("light")
         tryVerify(() => !Dev.preview.busy && !Dev.thumbBusy)
         Dev.active = false
     }

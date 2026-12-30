@@ -34,14 +34,6 @@ ColumnLayout {
         color: Theme.alert
         Layout.fillWidth: true
     }
-    ViewSwitch {
-        visible: Dev.canBurn && (Dev.burnt || Dev.burntStep === Dev.node)
-        text: Tr.t("develop.burnt")
-        help: Tr.t("develop.burnt.help")
-        on: Dev.burnt
-        Layout.fillWidth: true
-        onFlipped: Dev.lookBurnt(!Dev.burnt)
-    }
     Disclosure {
         visible: panel.extra.length > 0
         title: Tr.t("develop.balance")
