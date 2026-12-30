@@ -108,7 +108,8 @@ def test_machines_de_github():
     assert f"rustup toolchain install {check.RUST} " in text
     assert "secrets." not in text and "pull_request_target" not in text
     assert "permissions:\n  contents: read\n" in text
-    assert all(re.search(r"@[0-9a-f]{40}\b", line) for line in text.splitlines() if "uses:" in line)
+    used = [line for line in text.splitlines() if "uses:" in line]
+    assert used and all(re.search(r"@[0-9a-f]{40}\b", line) for line in used)
 
 
 def test_aucun_fichier_de_tests_oublie():
