@@ -15,6 +15,7 @@ fabriquée remplace celle de dist/ : pour garder l'ancienne, travailler dans une
 """
 
 import argparse
+import hashlib
 import os
 import platform
 import re
@@ -299,6 +300,8 @@ def main() -> int:
              f"Application  : {word(made)}" + (
                  f" ({made.name}, {made.stat().st_size / 1e6:.0f} Mo)" if made else ""),
              f"Durée        : {time.monotonic() - started:.0f} s"]
+    if made:  # lue par release.py : le fichier publié est bien celui qui a été vérifié
+        lines.append(f"Empreinte    : {hashlib.sha256(made.read_bytes()).hexdigest()}")
     if not unchanged:
         lines.append("Attention : le dossier a changé pendant la vérification")
     if local:

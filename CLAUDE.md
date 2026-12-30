@@ -21,6 +21,7 @@ sh packaging/linux/build-qt.sh             # AppImage of the native app in dist/
 powershell -ExecutionPolicy Bypass -File packaging\windows\build-qt.ps1   # zip of the native app in dist/ (Qt)
 sh packaging/macos/build-qt.sh             # .dmg of the native app in dist/ (Qt from Homebrew): three minutes, then one
 sh packaging/android/build.sh              # arm64 APK in dist/; x86_64 as an argument for the emulator
+uv run --no-project packaging/release.py   # draft, send, finish: a draft release on GitHub, never published by us (docs/RELEASE.md)
 cd rust && cargo test                      # Rust engine; -p astrocraft-core, -rig, -archives, -develop
 cd native && cargo test --release          # separate from rust/: image fingerprints
 ENREGISTRER=1 uv run pytest tests/test_rust_references.py   # after a calculation changed on purpose, its version increased

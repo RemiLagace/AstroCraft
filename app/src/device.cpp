@@ -63,7 +63,7 @@ bool addToAlbum(const QString &image)
 {
     const QString type = image.endsWith(QLatin1String(".png"), Qt::CaseInsensitive) ? QStringLiteral("image/png") : QStringLiteral("image/jpeg");
     return QJniObject::callStaticMethod<jboolean>(
-        "org/astrocraft/app/Album", "add", "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Z",
+        "io/github/remilagace/astrocraft/Album", "add", "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Z",
         activity().object(), QJniObject::fromString(image).object<jstring>(), QJniObject::fromString(type).object<jstring>());
 }
 

@@ -33,7 +33,10 @@ On a Mac, `packaging/macos/build-qt.sh` (`.dmg`) uses `qt/6.…/macos` from the 
 copies only the Qt modules in its list: a new `import Qt…` in `qml/` must be added there, and the script reminds you.
 
 The APK is signed with a test key, `android/essai.keystore`: keep it, otherwise you will have to uninstall the app, and lose
-your projects.
+your projects. For a real release, with its own key: [docs/RELEASE.md](../docs/RELEASE.md).
+
+On Windows, `packaging/windows/build-msi.ps1` then makes an installer (`.msi`) from the zip. It needs the
+[.NET SDK](https://dotnet.microsoft.com/download).
 
 ## Building for development
 

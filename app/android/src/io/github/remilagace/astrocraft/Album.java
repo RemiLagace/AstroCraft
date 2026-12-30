@@ -1,4 +1,4 @@
-package org.astrocraft.app;
+package io.github.remilagace.astrocraft;
 
 import android.content.ContentResolver;
 import android.content.ContentValues;

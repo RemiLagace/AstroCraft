@@ -1,5 +1,6 @@
 #!/bin/sh
-# Fabrique dist/AstroCraft-<version>-android-<puce>.apk, signé avec une clé d'essai.
+# Fabrique dist/AstroCraft-<version>-android-<puce>.apk, signé avec une clé d'essai, ou avec la vraie clé si
+# $ASTROCRAFT_KEYSTORE la donne (docs/RELEASE.md). $ASTROCRAFT_KEYSTORE_PASS : fichier qui contient son mot de passe.
 #   sh packaging/android/build.sh [arm64_v8a|x86_64]     (x86_64 : émulateur seulement)
 # Outils (Qt, SDK et NDK Android, JDK, Rust) : $ASTROCRAFT_DEV, ~/.local/share/astrocraft-dev sinon.
 set -eu
@@ -23,13 +24,20 @@ ninja -C "$work" apk
 
 # Android n'installe qu'un programme signé. Garder cette clé : une autre obligerait à désinstaller, et à
 # perdre les projets du téléphone.
-key="$dev/android/essai.keystore"
 mkdir -p "$dev/android" "$root/dist"
+key=${ASTROCRAFT_KEYSTORE:-}
+if [ -n "$key" ]; then
+    pass=file:${ASTROCRAFT_KEYSTORE_PASS:?fichier du mot de passe de la clé}
+    [ -f "$key" ] && [ -f "${pass#file:}" ] || { echo "clé ou mot de passe introuvable" >&2; exit 1; }
+    case $(realpath "$key") in "$root"/*) echo "la clé ne doit jamais être dans le dépôt" >&2; exit 1 ;; esac
+else
+    key="$dev/android/essai.keystore" pass=pass:android
+fi
 [ -f "$key" ] || keytool -genkeypair -keystore "$key" -storepass android -keypass android -alias essai \
     -keyalg RSA -keysize 2048 -validity 10000 -dname CN=AstroCraft
 out="$root/dist/AstroCraft-$version-android-$abi.apk"
 tools=$(ls -d "$dev"/sdk/build-tools/* | sort -V | tail -1)
-"$tools/apksigner" sign --ks "$key" --ks-pass pass:android --out "$out" \
+"$tools/apksigner" sign --ks "$key" --ks-pass "$pass" --out "$out" \
     "$(find "$work/android-build" -name '*release-unsigned.apk' | head -1)"
 rm -f "$out.idsig"
 echo "$out"

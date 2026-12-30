@@ -1,0 +1,56 @@
+# Making a release
+
+Nothing here publishes anything: `packaging/release.py` prepares a **draft** on GitHub, and a person publishes it by hand.
+
+| File | Made on | With |
+|---|---|---|
+| `AstroCraft-qt-…-x86_64.AppImage` | Linux | `packaging/check.py` |
+| `AstroCraft-…-android-arm64_v8a.apk` | Linux | `packaging/android/build.sh`, with the release key |
+| `AstroCraft-qt-…-macos-arm64.dmg` | Mac | `packaging/check.py` |
+| `AstroCraft-qt-…-windows-x86_64.zip` | Windows | `packaging/check.py` |
+| `AstroCraft-qt-…-windows-x86_64.msi` | Windows | `packaging/windows/build-msi.ps1`, from that same zip |
+| `SHA256SUMS.txt` | any | `packaging/release.py finish` |
+
+There is no file for iPhone and iPad, and no `.deb` or `.rpm`: the AppImage works on Ubuntu, Debian and Fedora.
+
+## Before the first release
+
+- **The Android key.** See below. It cannot be changed afterwards.
+- **The repository must be public**, otherwise nobody else can download the files.
+- **On the Mac, use Qt from qt.io** rather than Homebrew's: the app then opens on older versions of macOS.
+- The Windows and Mac files are not signed by a known developer: say so in the notes, with what the user will see.
+
+## The Android key
+
+Android only installs an update signed with the same key. If the key is lost, users must uninstall the app and **lose the projects on their
+phone**. Create it once, outside the repository, and keep two copies of the key and of its password in two different places:
+
+```
+keytool -genkeypair -keystore ~/astrocraft-release.keystore -alias astrocraft -keyalg RSA -keysize 4096 -validity 10000 -dname CN=AstroCraft
+```
+
+`keytool` is in `~/.local/share/astrocraft-dev/jdk21/bin`. Put the password in a file that only you can read, then:
+
+```
+ASTROCRAFT_KEYSTORE=~/astrocraft-release.keystore ASTROCRAFT_KEYSTORE_PASS=~/astrocraft-release.pass sh packaging/android/build.sh
+```
+
+Without these variables the APK is signed with the test key, and `release.py` refuses it. The script refuses a key kept inside the repository.
+
+The name `io.github.remilagace.astrocraft` (`app/CMakeLists.txt`) and the `UpgradeCode` of the installer (`astrocraft.wxs`) are permanent too:
+another value would make another app, installed next to the first. A test in `tests/test_release.py` watches over both.
+
+## Steps
+
+1. **Version.** Raise it in `app/CMakeLists.txt`, `rust/Cargo.toml`, `native/Cargo.toml` and `pyproject.toml`, with their lock files. Android's
+   number follows by itself: 1.2.3 gives 10203. Merge into `main` as usual, after three “RÉUSSI”.
+2. **Draft**, once, on `main`: `uv run --no-project packaging/release.py draft`. It notes the commit; every file must come from it.
+3. **On each system**, exactly at that commit: `uv run --no-project packaging/check.py`, then
+   - on Windows, `powershell -ExecutionPolicy Bypass -File packaging\windows\build-msi.ps1`;
+   - on Linux, the APK with the release key, as above;
+   - then `uv run --no-project packaging/release.py send`. It refuses a file that is not the one `check.py` verified.
+4. **Finish**, once: `uv run --no-project packaging/release.py finish`. It downloads everything, checks it again, adds `SHA256SUMS.txt` and
+   removes the reports.
+5. **Read the draft again, install each file once, then publish it by hand.** GitHub creates the tag at that moment.
+
+A published release never changes: to correct something, raise the version and start again.

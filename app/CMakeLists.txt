@@ -104,14 +104,16 @@ if(WIN32) # icône du fichier .exe ; celle de la fenêtre vient de main.cpp
     target_sources(astrocraft PRIVATE windows/astrocraft.rc)
 endif()
 
+# Android refuse une mise à jour dont ce numéro n'a pas augmenté : 1.2.3 donne 10203
+math(EXPR version_code "${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}")
 set_target_properties(astrocraft PROPERTIES
     QT_ANDROID_PACKAGE_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/android
-    QT_ANDROID_PACKAGE_NAME org.astrocraft.app
+    QT_ANDROID_PACKAGE_NAME io.github.remilagace.astrocraft # définitif : un autre nom ferait une autre application
     QT_ANDROID_APP_NAME AstroCraft
     QT_ANDROID_MIN_SDK_VERSION 28
     QT_ANDROID_TARGET_SDK_VERSION 36
     QT_ANDROID_VERSION_NAME ${PROJECT_VERSION}
-    QT_ANDROID_VERSION_CODE 1
+    QT_ANDROID_VERSION_CODE ${version_code}
     MACOSX_BUNDLE_GUI_IDENTIFIER org.astrocraft.app
     MACOSX_BUNDLE_BUNDLE_NAME AstroCraft
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
