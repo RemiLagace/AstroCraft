@@ -59,13 +59,13 @@ pub const PARAMS: [(&str, &[(&str, Limits)]); 9] = [
     ("stars", &[("stars", Some((0, 100, 70))), ("starcolour", Some((0, 100, 40)))]),
 ];
 
-type Style = (&'static str, [i64; 6]);
-const STYLE_KEYS: [&str; 6] = ["brightness", "contrast", "saturation", "detail", "denoise", "stars"];
+type Style = (&'static str, [i64; 7]);
+const STYLE_KEYS: [&str; 7] = ["brightness", "core", "contrast", "saturation", "detail", "denoise", "stars"];
 pub const STYLES: [Style; 4] = [
-    ("natural", [50, 35, 55, 35, 50, 70]),
-    ("vivid", [60, 60, 78, 55, 55, 55]),
-    ("soft", [48, 12, 42, 8, 80, 45]),
-    ("starless", [58, 50, 68, 45, 60, 0]),
+    ("natural", [50, 50, 35, 55, 35, 50, 70]),
+    ("vivid", [60, 50, 60, 78, 55, 55, 55]),
+    ("soft", [48, 50, 12, 42, 8, 80, 45]),
+    ("starless", [58, 50, 50, 68, 45, 60, 0]),
 ];
 
 pub fn place(step: &str) -> usize {
@@ -434,6 +434,13 @@ mod tests {
         assert_eq!(r["gradient"], json!(5));
         assert_eq!(r["stars"], json!(70.0));
         assert_eq!(sanitize(&r), r);
+    }
+
+    #[test]
+    fn chaque_style_protege_le_coeur() {
+        let styles = describe()["styles"].clone();
+        assert!(styles.as_object().unwrap().values().all(|s| s["core"] == json!(50) && s.as_object().unwrap().len() == 7));
+        assert_eq!(styles["starless"]["stars"], json!(0));
     }
 
     #[test]

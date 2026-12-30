@@ -144,3 +144,9 @@ def test_errors_are_translated():
     codes |= {"unexpected", "stop_unconfirmed", "offline", "unknown"}
     assert len(codes) > 60
     assert not sorted(c for c in codes if f"err.{c}" not in ENGLISH)
+
+
+def test_french_quotes_do_not_break():
+    """Une espace ordinaire laisserait un guillemet seul au bout d'une ligne."""
+    texts = json.dumps(LOCALES["fr"], ensure_ascii=False)
+    assert not re.findall(r".{0,20}(?:« | »).{0,20}", texts)

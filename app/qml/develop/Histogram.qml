@@ -52,5 +52,18 @@ ColumnLayout {
             }
         }
     }
-    Txt { visible: !Theme.compact; text: Tr.t("histogram.help"); kind: Txt.Small; Layout.fillWidth: true }
+    Item { // l'aide, ou l'avertissement à la même place
+        visible: !Theme.compact
+        implicitHeight: Math.max(help.implicitHeight, warning.implicitHeight)
+        Layout.fillWidth: true
+        Txt {
+            id: help
+            width: parent.width
+            opacity: warning.shown ? 0 : 1
+            text: Tr.t("histogram.help")
+            kind: Txt.Small
+            Accessible.ignored: warning.shown
+        }
+        BurntNote { id: warning; width: parent.width }
+    }
 }

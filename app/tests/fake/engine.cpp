@@ -101,7 +101,7 @@ void begin()
             {"id": "colour", "can_skip": true, "params": {"saturation": [0, 100, 55], "red": [-100, 100, 0]}},
             {"id": "tone", "can_skip": true, "params": {"contrast": [0, 100, 35]}},
             {"id": "stars", "can_skip": true, "params": {"stars": [0, 100, 70]}}],
-        "styles": {"natural": {"brightness": 50, "saturation": 55}, "vivid": {"brightness": 60, "saturation": 80}}})").toObject();
+        "styles": {"natural": {"brightness": 50, "core": 50, "saturation": 55}, "vivid": {"brightness": 60, "core": 50, "saturation": 80}}})").toObject();
 }
 
 QJsonArray frames()

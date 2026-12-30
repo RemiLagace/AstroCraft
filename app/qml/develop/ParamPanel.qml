@@ -28,11 +28,8 @@ ColumnLayout {
             Component { id: levels; GradientPanel { limits: entry.modelData.limits } }
         }
     }
-    Note { // sous le curseur : sur un téléphone, il doit rester à portée du pouce
-        visible: Dev.burntStep !== "" && Dev.burntStep === Dev.node
-        text: Tr.t("develop.burnt.warning") + " " + (Dev.burntBy === "core" ? Tr.t("develop.burnt.core")
-            : Tr.t("develop.burnt.lower", { setting: Tr.t("param." + (Dev.burntBy || "contrast")) }))
-        color: Theme.alert
+    BurntNote { // sur un ordinateur, il prend la place de l'aide de l'histogramme
+        visible: Dev.canBurn && Theme.compact
         Layout.fillWidth: true
     }
     Disclosure {

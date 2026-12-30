@@ -109,7 +109,7 @@ Project {
         const panel = createTemporaryObject(steps, test.parent)
         const mark = () => shown(tile).find(i => i.objectName === "alert")
         const white = () => shown(panel).find(i => i.objectName === "white").text
-        const words = () => shown(panel).find(i => i.text !== undefined && String(i.text).startsWith(Tr.t("develop.burnt.warning")))
+        const words = () => shown(panel).find(i => i.text !== undefined && i.glyph === "warn" && i.opacity > 0 && String(i.text).startsWith(Tr.t("develop.burnt.warning")))
         const button = () => shown(panel).find(i => i.Accessible.role === Accessible.CheckBox && i.text === Tr.t("develop.burnt"))
         tryVerify(() => Dev.thumbKey !== "" && !Dev.thumbBusy)
         compare([mark(), words()], [undefined, undefined])
@@ -146,11 +146,11 @@ Project {
         Dev.active = false
     }
     function test_l_alerte_nomme_le_reglage_a_changer() {
-        const said = () => String(shown(panel).find(i => String(i.text ?? "").startsWith(Tr.t("develop.burnt.warning")))?.text)
         Recipe.edit({ contrast: 90, core: 50, off: [] })
         Dev.enter(false)
         Dev.select("tone")
         const panel = createTemporaryObject(steps, test.parent)
+        const said = () => String(shown(panel).find(i => i.glyph === "warn" && i.opacity > 0 && String(i.text ?? "").startsWith(Tr.t("develop.burnt.warning")))?.text)
         tryCompare(Dev, "burntStep", "tone")
         verify(said().includes(Tr.t("param.contrast")))
         Recipe.edit({ core: 0 }) // protéger le cœur passe avant
@@ -184,6 +184,45 @@ Project {
         Dev.select("light")
         tryVerify(() => !Dev.preview.busy && !Dev.thumbBusy)
         Dev.active = false
+    }
+    function test_l_avertissement_ne_deplace_pas_les_curseurs_data() {
+        return [{ tag: "ordinateur", wide: 1280 }, { tag: "téléphone", wide: 400 }]
+    }
+    function test_l_avertissement_ne_deplace_pas_les_curseurs(data) {
+        const before = Theme.width
+        Theme.width = data.wide
+        Recipe.edit({ contrast: 35, core: 0, off: [] })
+        Dev.enter(false)
+        Dev.select("light")
+        const panel = createTemporaryObject(steps, test.parent, { width: data.wide === 400 ? 372 : 303 })
+        const slider = () => shown(panel).find(i => i.name === "core" && i.limits)
+        const note = () => shown(panel).find(i => i.glyph === "warn" && String(i.text).startsWith(Tr.t("develop.burnt.warning")))
+        const layout = () => [slider().mapToItem(panel, 0, 0).y, panel.implicitHeight]
+        tryCompare(Dev, "burntStep", "light")
+        tryVerify(() => slider() !== undefined && note()?.opacity === 1)
+        waitForRendering(panel)
+        const with_ = layout()
+        if (data.wide > 900) // au-dessus des curseurs : rien à faire défiler
+            verify(note().mapToItem(panel, 0, 0).y < with_[0])
+        Recipe.edit({ core: 50 }) // corrigé : il se tait
+        tryCompare(Dev, "burntStep", "")
+        waitForRendering(panel)
+        compare(layout(), with_)
+        compare(note().opacity, 0)
+        verify(shown(note()).filter(i => i.text && i.kind !== undefined).every(i => i.Accessible.ignored)) // ni lu à voix haute
+        Theme.width = before
+        tryVerify(() => !Dev.preview.busy && !Dev.thumbBusy)
+        Dev.active = false
+    }
+    function test_un_style_protege_le_coeur() {
+        Recipe.edit({ core: 0 })
+        verify(!Recipe.hasStyle("natural"))
+        Recipe.useStyle("natural")
+        compare(Recipe.value.core, 50)
+        verify(Recipe.hasStyle("natural"))
+        Recipe.undo()
+        compare(Recipe.value.core, 0)
+        Recipe.edit({ core: 50 })
     }
     function test_au_telephone_l_alerte_se_voit_sans_faire_defiler() {
         Recipe.edit({ contrast: 90, off: [] })

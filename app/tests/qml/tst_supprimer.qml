@@ -36,7 +36,7 @@ Item {
             tryVerify(() => dialog = find(place.Window.window.contentItem, "Supprimer"))
             tryVerify(() => dialog.enabled)
             const shown = texts(place.Window.window.contentItem).join("\n")
-            for (const part of ["« Essai » ira dans la corbeille", "2,1\u202fGo", "12 photos prises", "1 image enregistrée partira", "Voisin"])
+            for (const part of ["« Essai » ira dans la corbeille", "2,1\u202fGo", "12 photos prises", "1 image enregistrée partira", "Voisin"])
                 verify(shown.includes(part), part)
 
             dialog.clicked()

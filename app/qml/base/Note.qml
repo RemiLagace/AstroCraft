@@ -7,6 +7,7 @@ RowLayout {
     property string text
     property string glyph: "warn"
     property color color: Theme.accent
+    property bool silent: false // invisible, mais garde sa place : les lecteurs d'écran ne la lisent pas
 
     spacing: 10
 
@@ -19,6 +20,7 @@ RowLayout {
     Txt {
         text: note.text
         kind: Txt.Muted
+        Accessible.ignored: note.silent
         Layout.fillWidth: true
     }
 }

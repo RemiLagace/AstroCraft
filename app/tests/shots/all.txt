@@ -76,7 +76,7 @@ click Fond du ciel
 click Auto
 wait 300
 shot auto
-click Essayer « Douce »
+click Essayer « Douce »
 wait 200
 click Auto
 wait 300
