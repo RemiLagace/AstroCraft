@@ -103,7 +103,7 @@ def test_nom_de_windows(build, name):
 
 
 def test_machines_de_github():
-    """La même version de Rust qu'ici, et aucun secret : ce fichier et ses résultats sont publics."""
+    """La même version de Rust qu'ici, et aucun secret : tout y est public."""
     text = (ROOT / ".github" / "workflows" / "check.yml").read_text(encoding="utf-8")
     assert f"rustup toolchain install {check.RUST} " in text
     assert "secrets." not in text and "pull_request_target" not in text
