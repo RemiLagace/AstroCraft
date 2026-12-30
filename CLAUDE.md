@@ -128,11 +128,14 @@ One session per computer (Linux, Windows, macOS), without GitHub Actions.
 - The tests make their own photos (`tests/synth.py`). They do not replace a try on real FITS files.
 - An interface change is looked at in the app (screenshots: `tests/shots`, see [app/README.md](app/README.md)), in French and
   in English, large and in phone format, without any warning.
-- Windows: tests and executable tried on a single virtual machine, with real mono photos.
-- macOS: tests and app tried on a single Apple silicon Mac, with real mono photos.
-- Android: two real phones (Galaxy S9, Android 10; Galaxy S10+, Android 12), real mono photos up to the Gallery.
-  Never with a real telescope.
-- iOS: a real iPad Pro (iPadOS 27) and a real iPhone 15 Pro Max (iOS 27), real mono photos up to the share sheet. `check.py` does not build this
-  app, on any system: a change in `app/src`, `app/ios` or the paths kept by the engine must be tried there by hand. Never with a real telescope.
-- Telescope: a single real one (Seestar S50 Pro, Alpaca) for connecting, test photos, filters,
-  focusing and copying its photos (of the Sun only). Never tried: pointing, tracking, a session under the sky, real INDI. Do not suggest otherwise.
+- Windows: tests and executable tried on a single virtual machine, with real mono photos and those of a Seestar S50 Pro.
+- macOS: tests and app tried on a single Apple silicon Mac, with the same kinds of photos.
+- Android: two real phones (Galaxy S9, Android 10; Galaxy S10+, Android 12), real mono photos up to the Gallery;
+  on the S9 only, also M42 from the Seestar S50 Pro.
+- iOS: a real iPad Pro (iPadOS 27) and a real iPhone 15 Pro Max (iOS 27), real mono photos up to the share sheet; on the iPhone
+  only, also M42 from the Seestar S50 Pro. `check.py` does not build this
+  app, on any system: a change in `app/src`, `app/ios` or the paths kept by the engine must be tried there by hand.
+- Telescope: **the current app has never controlled a real one**, on any system. Its first version, in Python, did, on a single Seestar S50 Pro
+  (Alpaca): connecting, test photos, filters and focusing. The current app has only copied photos from it (of the Sun, on Linux). Never tried with
+  any version: pointing, tracking, a session under the sky, real INDI. The deep-sky photos of the S50 Pro come from ZWO's official app.
+  Do not suggest otherwise.
