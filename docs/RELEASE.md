@@ -17,7 +17,8 @@ There is no file for iPhone and iPad, and no `.deb` or `.rpm`: the AppImage work
 
 - **The Android key.** See below. It cannot be changed afterwards.
 - **The repository must be public**, otherwise nobody else can download the files.
-- **On the Mac, use Qt from qt.io** rather than Homebrew's: the app then opens on older versions of macOS.
+- **On the Mac, use Qt from qt.io** rather than Homebrew's: the app then opens from macOS 14.4, instead of only the version of the Mac that made
+  it. `packaging/macos/build-qt.sh` takes it from `~/.local/share/astrocraft-dev/qt/6.…/macos` when it is there.
 - The Windows and Mac files are not signed by a known developer: say so in the notes, with what the user will see.
 
 ## The Android key
@@ -37,7 +38,7 @@ ASTROCRAFT_KEYSTORE=~/astrocraft-release.keystore ASTROCRAFT_KEYSTORE_PASS=~/ast
 
 Without these variables the APK is signed with the test key, and `release.py` refuses it. The script refuses a key kept inside the repository.
 
-The name `io.github.remilagace.astrocraft` (`app/CMakeLists.txt`) and the `UpgradeCode` of the installer (`astrocraft.wxs`) are permanent too:
+The name `io.github.remilagace.astrocraft` (`app/CMakeLists.txt`, for Android and the Mac) and the `UpgradeCode` of the installer (`astrocraft.wxs`) are permanent too:
 another value would make another app, installed next to the first. A test in `tests/test_release.py` watches over both.
 
 ## Steps

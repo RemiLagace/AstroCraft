@@ -101,7 +101,8 @@ def test_noms_des_scripts():
 def test_identifiants_definitifs():
     """Changés après une première release, ils feraient une autre application."""
     cmake = (ROOT / "app" / "CMakeLists.txt").read_text(encoding="utf-8")
-    assert "QT_ANDROID_PACKAGE_NAME io.github.remilagace.astrocraft" in cmake
+    for name in ("QT_ANDROID_PACKAGE_NAME", "MACOSX_BUNDLE_GUI_IDENTIFIER"):
+        assert f"    {name} io.github.remilagace.astrocraft " in cmake
     installer = (ROOT / "packaging/windows/astrocraft.wxs").read_text(encoding="utf-8")
     assert 'UpgradeCode="E39A47D0-846A-4CD7-A201-D0F8FFFEDB75"' in installer
 
