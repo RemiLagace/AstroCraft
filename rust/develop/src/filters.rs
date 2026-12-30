@@ -18,7 +18,7 @@ pub type Rgb = [Plane; 3];
 /// Une ligne d'un filtre symétrique : colonnes, puis lignes. `rows` : lignes au-dessus et
 /// au-dessous, du centre vers l'extérieur ; `gap` : écart entre deux points du noyau.
 #[inline(always)]
-fn separable_body(centre: &[f32], rows: &[(&[f32], &[f32])], k: &[f32], gap: usize, wide: &mut [f32], out: &mut [f32]) {
+pub fn separable_body(centre: &[f32], rows: &[(&[f32], &[f32])], k: &[f32], gap: usize, wide: &mut [f32], out: &mut [f32]) {
     let (w, half) = (out.len(), rows.len() * gap);
     {
         let middle = &mut wide[half..half + w];
@@ -79,7 +79,7 @@ dispatch! {
 }
 
 /// `k` : moitié du noyau, à partir du centre.
-fn separable(a: &Plane, k: &[f32], gap: usize) -> Plane {
+pub fn separable(a: &Plane, k: &[f32], gap: usize) -> Plane {
     let (w, h) = (a.width, a.height);
     let mut out = Plane::new(w, h);
     if w == 0 || h == 0 {

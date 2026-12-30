@@ -12,7 +12,7 @@
 //! une image par paquet de pixels (voir `packets`), chacune avec sa couche d'étoiles, et `stars`
 //! en fait la moyenne.
 
-use crate::filters::{gaussian, median5, wavelet, Rgb, LAYERS};
+use crate::filters::{separable, gaussian, median5, wavelet, Rgb, LAYERS};
 use crate::measure::percentile;
 use crate::pixel::{between, clip, ln, pack, pow, ramp, unpack};
 use crate::settings::{broad, mono, palette_mix, part, Recipe, BLUEGOLD, DUO_SOURCES, HUES, HYDROGEN, PALETTES};
@@ -898,20 +898,32 @@ pub fn measure_denoise(sky: &Rgb) -> Vec<f64> {
     layers.par_iter().map(|a| above_zero(stats::mad(&a.data))).collect()
 }
 
+/// Force des détails autour de chaque point : moyenne quadratique de 3 x 3 points, écartés de `gap`, fois `k`.
+fn neighbours(layer: &Plane, gap: usize, k: f32) -> Plane {
+    let mut power = layer.clone();
+    power.data.par_chunks_mut(1 << 14).for_each(|a| a.iter_mut().for_each(|v| *v *= *v));
+    let mut out = separable(&power, &[1.0 / 3.0, 1.0 / 3.0], gap);
+    out.data.par_chunks_mut(1 << 14).for_each(|a| a.iter_mut().for_each(|v| *v = k * v.max(0.0).sqrt()));
+    out
+}
+
 /// Seuil et force de chaque taille ; force nulle = détail gardé tel quel.
 type Limits = [(f32, f32); LAYERS];
 
 #[inline(always)]
-fn denoise_body(layers: &[&[f32]; LAYERS], limits: &Limits, y: &mut [f32]) {
+fn denoise_body(layers: &[&[f32]; LAYERS], around: &[&[f32]; LAYERS], limits: &Limits, y: &mut [f32]) {
     let n = y.len();
     let layers = layers.map(|a| &a[..n]);
+    let around = around.map(|a| &a[..n]);
     for i in 0..n {
         let bright = ramp(y[i], 0.12, 1.0 / 0.33);
         for j in 0..LAYERS {
             let (limit, strength) = limits[j];
             // Seuil progressif : un détail net dépasse le bruit et reste intact
             let (v, limit) = (layers[j][i], limit * (1.0 - 0.5 * bright));
-            let size = v.abs();
+            // Un vrai détail a des voisins qui lui ressemblent ; un grain plus fort que les autres est seul. Gardé, il
+            // ferait un point sombre ou clair sur un ciel devenu lisse
+            let size = v.abs().min(around[j][i]);
             let keep = clip((size - limit) / size.max(1e-9));
             let calm = if size < 2.0 * limit { 1.0 - 0.5 * strength } else { 1.0 };
             y[i] += v * keep * calm;
@@ -919,7 +931,7 @@ fn denoise_body(layers: &[&[f32]; LAYERS], limits: &Limits, y: &mut [f32]) {
     }
 }
 
-dispatch! { fn denoise_row(layers: &[&[f32]; LAYERS], limits: &Limits, y: &mut [f32]) => denoise_body }
+dispatch! { fn denoise_row(layers: &[&[f32]; LAYERS], around: &[&[f32]; LAYERS], limits: &Limits, y: &mut [f32]) => denoise_body }
 
 pub fn denoise(mut x: Colour, r: &Recipe, noise: &[f64], step: usize) -> Colour {
     let amount = r.get("denoise") / 100.0;
@@ -934,11 +946,14 @@ pub fn denoise(mut x: Colour, r: &Recipe, noise: &[f64], step: usize) -> Colour 
     });
     let mut layers = Vec::with_capacity(LAYERS);
     let mut y = wavelet(y, |_, layer| layers.push(layer));
+    // De quoi garder un grain isolé sous le seuil, sans plus : quand le seuil monte, il y suffit presque seul
+    let k = (1.3 * (2.0 * amount).max(1.0)) as f32;
+    let around: Vec<Plane> = layers.iter().enumerate().map(|(j, a)| neighbours(a, 1 << j, k)).collect();
     let width = y.width.max(1);
     y.data.par_chunks_mut(width).enumerate().with_min_len(8).for_each(|(n, y)| {
-        denoise_row(&std::array::from_fn(|j| layers[j].row(n)), &limits, y);
+        denoise_row(&std::array::from_fn(|j| layers[j].row(n)), &std::array::from_fn(|j| around[j].row(n)), &limits, y);
     });
-    drop(layers);
+    drop((layers, around));
     let sigma = 9.0 * amount / step as f64;
     for c in &mut rgb {
         if sigma > 0.3 {

@@ -17,7 +17,7 @@ mod tiff;
 mod view;
 
 /// Version du rendu, écrite dans la recette.
-pub const VERSION: i64 = 11;
+pub const VERSION: i64 = 12;
 
 pub use developer::{Developer, Open, Preview};
 pub use output::{export_kind, jpeg, Image, Image16, Screen, FORMATS};

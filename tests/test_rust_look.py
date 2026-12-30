@@ -531,3 +531,24 @@ def test_coeur_protege_fidele_a_l_export(tools, tmp_path):
     relief = [(a - cv2.GaussianBlur(a, (0, 0), 25)).std() for a in middle]
     assert relief[1] > 1.5 * relief[0], relief
     tools.run("close", id=dev.id)
+
+
+def test_pas_de_points_sombres_dans_un_ciel_lisse(tools, tmp_path):
+    """Un grain plus fort que les autres ne reste pas seul ; un filament fin, lui, reste."""
+    yy, xx = np.mgrid[:700, :900]
+    thread = 0.0022 * np.exp(-((yy - 350 - 12 * np.sin(xx / 60)) ** 2) / 4.5)
+    sky = 0.03 + thread + np.random.default_rng(8).normal(0, 4e-4, yy.shape)
+    built = {"filter": "Ha", "count": 4, "exposure": 480, "margin": 0}
+    for key in ("stack", "full", "starless"):
+        built[key] = f"{key}.fit"
+        synth.write(tmp_path / built[key], sky, floating=True)
+    dev = Look(tools, tmp_path, [built])
+    raw, done = (dev.full({"autocrop": 0, "gradient": 0, "off": off}).mean(axis=2)
+                 for off in (["denoise", "detail", "tone"], []))
+    calm = done[20:280, 20:880]
+    gap = calm - cv2.medianBlur(calm.astype(np.float32), 5)
+    assert (np.abs(gap) > 8 / 255).sum() < 300  # 3600 quand chaque grain est jugé seul
+    line = [np.median([a[350 + round(12 * np.sin(x / 60)), x] - np.median(a[:280, x])
+                       for x in range(50, 850)]) for a in (raw, done)]
+    assert line[1] > 0.85 * line[0]
+    tools.run("close", id=dev.id)
