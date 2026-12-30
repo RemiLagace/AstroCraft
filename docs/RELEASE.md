@@ -73,10 +73,14 @@ same windows.
 ## What has been tried
 
 - The `.msi`, on one Windows 11 virtual machine: installing without an administrator, updating, refusing an older version, uninstalling without
-  touching the projects. Not yet: a file downloaded with a browser, or an update while the app is open. Its progress window is in English.
+  touching the projects. The published 0.1.0, downloaded with Edge: Edge warned during the download, Windows showed no warning when opening it, and the
+  app works. Others may still see the blue SmartScreen window. Not yet: another browser, or an update while the app is open. Its progress window is
+  in English.
 - The `.dmg` made with Qt from qt.io, on one Mac with macOS 27: it asks for macOS 14.4, opens in a real window, finds the user's
-  projects again and exports a JPEG. Never tried on an older macOS. The version that only keeps the code for Apple silicon, about half the size, has not been opened in a window yet.
-- The APK signed with the release key, on a Galaxy S9: M42 stacked and exported to the Gallery.
-- `release.py`: the whole path, up to a complete draft. Nothing has been published yet.
+  projects again and exports a JPEG. Never tried on an older macOS. The version that only keeps the code for Apple silicon, about
+  half the size, opens and exports too. Not yet: the published file, downloaded with a browser.
+- The APK signed with the release key, on a Galaxy S9: M42 stacked and exported to the Gallery, then the published 0.1.0 installed over it, and M42
+  exported again. Not yet: a file downloaded with a browser.
+- `release.py`: the whole path, for 0.1.0, published on 2026-12-30 as a pre-release, while the repository was still private.
 
 A published release never changes: to correct something, raise the version and start again.
