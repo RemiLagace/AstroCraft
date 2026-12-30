@@ -103,8 +103,8 @@ kept, in the `AstroCraft` folder of your home folder.
 | | Status |
 |---|---|
 | Photos from Seestar S50 and S30 Pro, Dwarf mini, Stellina, ASIAIR + ASI533, mono cameras | Tried with real public files |
-| Photos from a Seestar S50 Pro | Tried with its owner's photos of five objects (M42, M51, M106, IC 3568, LBN 811), 47 to 126 photos of 10 seconds each. They were not taken through AstroCraft |
-| Alpaca and INDI control | Official simulators. On real hardware, a single Seestar S50 Pro: connection, test photos, filters and focus; **pointing and a session under the sky have never been tried** |
+| Photos from a Seestar S50 Pro | Tried with its owner's photos of five objects (M42, M51, M106, IC 3568, LBN 811), 47 to 126 photos of 10 seconds each. They were taken with ZWO's official app, not with AstroCraft |
+| Alpaca and INDI control | Official simulators. **The current app has never controlled a real telescope.** Its first version, in Python, was tried on a single Seestar S50 Pro: connection, test photos, filters and focus, but neither pointing nor a session under the sky |
 | Copying photos from a Seestar | A single S50 Pro, on Linux, with photos and videos of the Sun. The separate photos of a deep-sky object (“_sub” folder): fake telescope only |
 | Star removal with the catalogue | Five objects from real telescopes (M42, M31, NGC 5078, IC 4605, Sh2-124), on a computer. On one phone only (Galaxy S9): the download and Sh2-124. From a smart telescope: five objects from a single Seestar S50 Pro, on a computer |
 | App, Linux | From the photo folder to the export, with real photos, including those of the Seestar S50 Pro. Telescope control: simulator only. AppImage: opened on Ubuntu 22.04 and Debian 12 in containers, and under Wayland |
