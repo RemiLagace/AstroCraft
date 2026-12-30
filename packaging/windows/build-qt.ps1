@@ -1,4 +1,4 @@
-﻿# Fabrique dist\AstroCraft-qt-VERSION-windows-x86_64.zip : l'application native, sans Python ni navigateur.
+﻿# Fabrique dist\AstroCraft-VERSION-windows-x86_64.zip : l'application native, sans Python ni navigateur.
 #
 #   powershell -ExecutionPolicy Bypass -File packaging\windows\build-qt.ps1
 #
@@ -129,7 +129,7 @@ try {
     if ($said -match 'qrc:|QQmlApplicationEngine|module') { throw "avertissements au lancement :`n$said" }
 
     $version = [regex]::Match((Get-Content app\CMakeLists.txt -Raw), 'project\(AstroCraft VERSION ([0-9.]+)').Groups[1].Value
-    $name = "AstroCraft-qt-$version-windows-x86_64.zip"
+    $name = "AstroCraft-$version-windows-x86_64.zip"
     if (Test-Path "$work\$name") { Remove-Item "$work\$name" }
     # Pas avec .NET : dans PowerShell 5, il sépare les dossiers du zip par « \ », que tous les logiciels ne comprennent pas
     Push-Location "$work\zip"

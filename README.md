@@ -40,14 +40,14 @@ listed in [app/README.md](app/README.md). Copy this file to the phone, open it a
 
 ### On a Linux computer
 
-`sh packaging/linux/build-qt.sh` makes `dist/AstroCraft-qt-….AppImage`, a single file for 64-bit (x86) Linux: Ubuntu 22.04,
+`sh packaging/linux/build-qt.sh` makes `dist/AstroCraft-….AppImage`, a single file for 64-bit (x86) Linux: Ubuntu 22.04,
 Debian 12, Fedora 35 or later. You need podman or docker, and Qt ([app/README.md](app/README.md)). Double-click the
 file to open it; if needed, first allow it to run in its properties. Your projects are in the `AstroCraft` folder of your
 home folder.
 
 ### On a Windows computer
 
-`powershell -ExecutionPolicy Bypass -File packaging\windows\build-qt.ps1` makes `dist\AstroCraft-qt-…-windows-x86_64.zip`, for 64-bit
+`powershell -ExecutionPolicy Bypass -File packaging\windows\build-qt.ps1` makes `dist\AstroCraft-…-windows-x86_64.zip`, for 64-bit
 (x86) Windows. The tools it needs are listed in [app/README.md](app/README.md). Extract the whole zip file, then open
 `astrocraft.exe` in the `AstroCraft` folder: there is nothing else to install. The `.msi` of the Releases page adds AstroCraft to the Start menu
 instead, and does not ask for an administrator. The program is not signed: Windows may show a
@@ -55,7 +55,7 @@ warning the first time. Your projects are in the `AstroCraft` folder of your hom
 
 ### On a Mac
 
-`sh packaging/macos/build-qt.sh` makes `dist/AstroCraft-qt-…-macos-arm64.dmg` (`x86_64` on an Intel Mac). You need
+`sh packaging/macos/build-qt.sh` makes `dist/AstroCraft-…-macos-arm64.dmg` (`x86_64` on an Intel Mac). You need
 [Rust](https://rustup.rs), the Xcode tools (`xcode-select --install`), CMake, Ninja and Qt: `brew install qt cmake ninja` installs the
 last three. Open the file and drag AstroCraft to Applications; if the old Python version is there, it is replaced. Your projects are
 kept, in the `AstroCraft` folder of your home folder.

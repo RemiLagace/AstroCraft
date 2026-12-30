@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fabrique dist/AstroCraft-qt-VERSION-x86_64.AppImage : l'application native, sans Python ni navigateur.
+# Fabrique dist/AstroCraft-VERSION-x86_64.AppImage : l'application native, sans Python ni navigateur.
 #
 # Il faut podman (ou docker) et Qt dans $ASTROCRAFT_DEV, ~/.local/share/astrocraft-dev sinon : voir app/README.md.
 # Qt demande glibc 2.34 : Ubuntu 22.04, Debian 12, Fedora 35 ou plus récents.

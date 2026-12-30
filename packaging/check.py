@@ -248,7 +248,13 @@ def build(env: dict) -> Path | None:
     started = time.time() - 2  # certains disques arrondissent l'heure
     if not run("application", command, env):
         return None
-    made = [p for p in (ROOT / "dist").glob("AstroCraft-qt-*") if p.stat().st_mtime >= started]
+    return latest(ROOT / "dist", started)
+
+
+def latest(folder: Path, started: float) -> Path | None:
+    """L'application de ce système faite depuis `started` : ni l'APK, ni le .msi, faits à côté."""
+    kind = {"darwin": ".dmg", "win32": ".zip"}.get(sys.platform, ".AppImage")
+    made = [p for p in folder.glob(f"AstroCraft-*{kind}") if p.stat().st_mtime >= started]
     return max(made, key=lambda p: p.stat().st_mtime, default=None)
 
 

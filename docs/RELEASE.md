@@ -4,11 +4,11 @@ Nothing here publishes anything: `packaging/release.py` prepares a **draft** on 
 
 | File | Made on | With |
 |---|---|---|
-| `AstroCraft-qt-…-x86_64.AppImage` | Linux | `packaging/check.py` |
+| `AstroCraft-…-x86_64.AppImage` | Linux | `packaging/check.py` |
 | `AstroCraft-…-android-arm64_v8a.apk` | Linux | `packaging/android/build.sh`, with the release key |
-| `AstroCraft-qt-…-macos-arm64.dmg` | Mac | `packaging/check.py` |
-| `AstroCraft-qt-…-windows-x86_64.zip` | Windows | `packaging/check.py` |
-| `AstroCraft-qt-…-windows-x86_64.msi` | Windows | `packaging/windows/build-msi.ps1`, from that same zip |
+| `AstroCraft-…-macos-arm64.dmg` | Mac | `packaging/check.py` |
+| `AstroCraft-…-windows-x86_64.zip` | Windows | `packaging/check.py` |
+| `AstroCraft-…-windows-x86_64.msi` | Windows | `packaging/windows/build-msi.ps1`, from that same zip |
 | `SHA256SUMS.txt` | any | `packaging/release.py finish` |
 
 There is no file for iPhone and iPad, and no `.deb` or `.rpm`: the AppImage works on Ubuntu, Debian and Fedora.
@@ -78,9 +78,11 @@ same windows.
   in English.
 - The `.dmg` made with Qt from qt.io, on one Mac with macOS 27: it asks for macOS 14.4, opens in a real window, finds the user's
   projects again and exports a JPEG. Never tried on an older macOS. The version that only keeps the code for Apple silicon, about
-  half the size, opens and exports too. Not yet: the published file, downloaded with a browser.
+  half the size, opens and exports too. The published 0.1.0, downloaded with a browser, works.
 - The APK signed with the release key, on a Galaxy S9: M42 stacked and exported to the Gallery, then the published 0.1.0 installed over it, and M42
   exported again. Not yet: a file downloaded with a browser.
-- `release.py`: the whole path, for 0.1.0, published on 2026-12-30 as a pre-release, while the repository was still private.
+- The published AppImage, downloaded on Fedora 45: it works.
+- `release.py`: the whole path, for 0.1.0, published on 2026-12-30 as a pre-release, while the repository was still private. Its files
+  were then renamed on GitHub, without `-qt`: the scripts of the `v0.1.0` tag still make the old names.
 
 A published release never changes: to correct something, raise the version and start again.

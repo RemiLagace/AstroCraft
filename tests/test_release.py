@@ -118,6 +118,9 @@ def test_noms_des_scripts():
     for part in ("-x86_64.AppImage", "-macos-$(uname -m).dmg", "-windows-x86_64.zip",
                  "-windows-x86_64", "-android-$abi.apk"):
         assert part in made
+    # Les noms que les gens voient : « AstroCraft », la version, le système
+    assert all(n.startswith("AstroCraft-1.2.3-") for n in release.names("1.2.3").values())
+    assert "AstroCraft-qt" not in made
     assert re.fullmatch(r"\d+\.\d+\.\d+", release.version())
 
 

@@ -34,10 +34,10 @@ def version(root: Path = ROOT) -> str:
 
 def names(number: str) -> dict[str, str]:
     """Les fichiers d'une release. Les trois premiers sont ceux que check.py vérifie."""
-    return {"linux": f"AstroCraft-qt-{number}-x86_64.AppImage",
-            "macos": f"AstroCraft-qt-{number}-macos-arm64.dmg",
-            "windows": f"AstroCraft-qt-{number}-windows-x86_64.zip",
-            "installer": f"AstroCraft-qt-{number}-windows-x86_64.msi",
+    return {"linux": f"AstroCraft-{number}-x86_64.AppImage",
+            "macos": f"AstroCraft-{number}-macos-arm64.dmg",
+            "windows": f"AstroCraft-{number}-windows-x86_64.zip",
+            "installer": f"AstroCraft-{number}-windows-x86_64.msi",
             "android": f"AstroCraft-{number}-android-arm64_v8a.apk"}
 
 

@@ -119,7 +119,7 @@ ARCH=x86_64 "$cache/appimagetool" --appimage-extract-and-run --no-appstream \
     --runtime-file "$cache/runtime" $app new.AppImage >tool.log 2>&1 || { cat tool.log >&2; exit 1; }
 number=$(sed -n 's/^project(AstroCraft VERSION \([0-9.]*\).*/\1/p' app/CMakeLists.txt)
 # Remplacé d'un coup, à la fin : l'ancien fichier est peut-être ouvert
-name=AstroCraft-qt-$number-x86_64.AppImage
+name=AstroCraft-$number-x86_64.AppImage
 cp new.AppImage "/dist/.$name"
 mv -f "/dist/.$name" "/dist/$name"
 echo "dist/$name"

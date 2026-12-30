@@ -1,6 +1,7 @@
 """Script de vérification : il doit refuser ce qui fausserait la comparaison entre systèmes."""
 
 import importlib.util
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -32,6 +33,20 @@ def copy(tmp_path, monkeypatch):
     git(copy, "commit", "-m", "a")
     git(copy, "push", "origin", "essai")
     return copy
+
+
+@pytest.mark.parametrize("system, name", [
+    ("linux", "AstroCraft-1.2.3-x86_64.AppImage"), ("darwin", "AstroCraft-1.2.3-macos-arm64.dmg"),
+    ("win32", "AstroCraft-1.2.3-windows-x86_64.zip")])
+def test_application_de_ce_systeme(tmp_path, monkeypatch, system, name):
+    """Un APK ou un .msi plus récent, dans le même dossier, n'est pas l'application vérifiée."""
+    monkeypatch.setattr(check.sys, "platform", system)
+    others = ("AstroCraft-1.2.3-android-arm64_v8a.apk", "AstroCraft-1.2.3-windows-x86_64.msi")
+    for age, made in enumerate((name, *others)):
+        (tmp_path / made).touch()
+        os.utime(tmp_path / made, (1000 + age, 1000 + age))
+    assert check.latest(tmp_path, 1000) == tmp_path / name
+    assert check.latest(tmp_path, 1001) is None
 
 
 def test_dossier_identique_a_github(copy):

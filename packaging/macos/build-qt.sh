@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fabrique dist/AstroCraft-qt-VERSION-macos-arm64.dmg (ou x86_64, selon le Mac) : l'application native, sans
+# Fabrique dist/AstroCraft-VERSION-macos-arm64.dmg (ou x86_64, selon le Mac) : l'application native, sans
 # Python ni navigateur. Il faut Rust, CMake, Ninja, les outils de Xcode et Qt :
 #   $ASTROCRAFT_DEV/qt/6.…/macos (~/.local/share/astrocraft-dev sinon), ou celui de Homebrew (brew install qt).
 #
@@ -148,7 +148,7 @@ wait $run 2>/dev/null || true
 ! grep -q 'qrc:\|QQmlApplicationEngine failed\|module\|plugin' "$work/run.txt" || { cat "$work/run.txt" >&2; exit 1; }
 
 number=$(sed -n 's/^project(AstroCraft VERSION \([0-9.]*\).*/\1/p' app/CMakeLists.txt)
-name=AstroCraft-qt-$number-macos-$(uname -m).dmg
+name=AstroCraft-$number-macos-$(uname -m).dmg
 ln -s /Applications "$work/image/Applications"
 rm -f "$work/$name"
 hdiutil create -quiet -volname AstroCraft -srcfolder "$work/image" -format UDZO "$work/$name"
