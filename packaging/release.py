@@ -1,7 +1,8 @@
 """Prépare une release sur GitHub, en brouillon : c'est l'utilisateur qui la publie, à la main.
 
     uv run --no-project packaging/release.py draft    # le brouillon, au commit de main
-    uv run --no-project packaging/release.py send     # sur chaque système, après check.py
+    uv run --no-project packaging/release.py fetch    # les fichiers faits par GitHub Actions
+    uv run --no-project packaging/release.py send     # ou bien : sur chaque système, après check.py
     uv run --no-project packaging/release.py finish   # une fois : tout vérifier, SHA256SUMS.txt
 
 Chaque fichier doit venir du même commit, avec un rapport « RÉUSSI » de check.py qui porte son
@@ -11,6 +12,7 @@ empreinte. Mode d'emploi complet : docs/RELEASE.md.
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -19,6 +21,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+WORKFLOW = "check.yml"  # .github/workflows : fabrique les fichiers, sans jamais les publier
 SYSTEMS = {"linux": "linux", "darwin": "macos", "win32": "windows"}
 TEST_KEY = b"AstroCraft-essai"  # nom écrit dans la clé d'essai de android/build.sh
 
@@ -140,21 +143,77 @@ def draft(tag: str) -> None:
     print(f"Brouillon {tag} créé, au commit {commit[:7]}")
 
 
+def gather(folder: Path, system: str, number: str, commit: str, temporary: Path) -> list[Path]:
+    """Ce que `folder`, le dossier dist/ d'un système, donne à la release, une fois vérifié."""
+    files, checked = names(number), folder / "cache" / "check" / "rapport.txt"
+    made, report = folder / files[system], temporary / f"rapport-{system}.txt"
+    check_report(checked, made, commit)
+    report.write_bytes(checked.read_bytes())
+    if system != "windows":
+        return [made, report]
+    msi = folder / files["installer"]
+    note = folder / f"{msi.name}.txt"
+    check_installer(note, msi, made)
+    return [made, report, msi, note]
+
+
 def send(tag: str, folder: Path) -> None:
-    commit, files, system = current(tag), names(tag[1:]), SYSTEMS[sys.platform]
-    made = folder / files[system]
-    check_report(folder / "cache" / "check" / "rapport.txt", made, commit)
+    commit, system = current(tag), SYSTEMS[sys.platform]
     with tempfile.TemporaryDirectory() as temporary:
-        report = Path(temporary) / f"rapport-{system}.txt"
-        report.write_bytes((folder / "cache" / "check" / "rapport.txt").read_bytes())
-        chosen = [made, report]
-        if system == "windows":
-            msi = folder / files["installer"]
-            check_installer(folder / f"{msi.name}.txt", msi, made)
-            chosen += [msi, folder / f"{msi.name}.txt"]
+        chosen = gather(folder, system, tag[1:], commit, Path(temporary))
         if system == "linux":  # le seul système qui fabrique l'APK
-            check_apk(folder / files["android"], commit)
-            chosen.append(folder / files["android"])
+            apk = folder / names(tag[1:])["android"]
+            check_apk(apk, commit)
+            chosen.append(apk)
+        tell("gh", "release", "upload", tag, "--clobber", *map(str, chosen))
+    print("Envoyé :", ", ".join(f.name for f in chosen))
+
+
+def made_by_github(commit: str) -> int:
+    """La dernière exécution réussie, à ce commit, qui a gardé ses fichiers."""
+    runs = json.loads(tell("gh", "run", "list", "--workflow", WORKFLOW, "--commit", commit,
+                           "--event", "workflow_dispatch", "--status", "success",
+                           "--json", "databaseId"))
+    for run in runs:
+        kept = json.loads(tell("gh", "api", "repos/{owner}/{repo}/actions/runs/"
+                                            f"{run['databaseId']}/artifacts"))
+        if any(a["name"] == "release-android" and not a["expired"] for a in kept["artifacts"]):
+            return run["databaseId"]
+    raise Refused(f"GitHub n'a pas de fichiers pour {commit[:7]} : gh workflow run {WORKFLOW} "
+                  "--ref main -f release=true")
+
+
+def check_origin(file: Path, repository: str, commit: str) -> None:
+    """L'attestation de GitHub : fabriqué par notre fichier check.yml, à partir de ce commit."""
+    tell("gh", "attestation", "verify", str(file), "--repo", repository, "--source-digest", commit,
+         "--signer-workflow", f"{repository}/.github/workflows/{WORKFLOW}",
+         "--deny-self-hosted-runners")
+
+
+def collect(number: str, commit: str, folder: Path) -> list[Path]:
+    """Télécharge et vérifie les fichiers faits par GitHub, puis signe l'APK sur cet ordinateur."""
+    if not (os.environ.get("ASTROCRAFT_KEYSTORE") and os.environ.get("ASTROCRAFT_KEYSTORE_PASS")):
+        raise Refused("ASTROCRAFT_KEYSTORE et ASTROCRAFT_KEYSTORE_PASS : voir docs/RELEASE.md")
+    run = str(made_by_github(commit))
+    repository = tell("gh", "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner")
+    tell("gh", "run", "download", run, "--dir", str(folder), "--pattern", "release-*")
+    apk = folder / names(number)["android"]
+    unsigned = folder / "release-android" / f"{apk.stem}-unsigned.apk"
+    chosen = [file for system in SYSTEMS.values()
+              for file in gather(folder / f"release-{system}", system, number, commit, folder)]
+    for file in [*chosen, unsigned]:
+        if file.suffix != ".txt":
+            check_origin(file, repository, commit)
+    tell("sh", "packaging/android/sign.sh", str(unsigned), str(apk))
+    check_apk(apk, commit)
+    return [*chosen, apk]
+
+
+def fetch(tag: str) -> None:
+    commit = current(tag)
+    (ROOT / "dist").mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=ROOT / "dist") as temporary:  # /tmp est souvent petit
+        chosen = collect(tag[1:], commit, Path(temporary))
         tell("gh", "release", "upload", tag, "--clobber", *map(str, chosen))
     print("Envoyé :", ", ".join(f.name for f in chosen))
 
@@ -178,12 +237,13 @@ def main() -> int:
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description="Prépare une release d'AstroCraft, en brouillon.")
-    parser.add_argument("step", choices=["draft", "send", "finish"])
+    parser.add_argument("step", choices=["draft", "fetch", "send", "finish"])
     parser.add_argument("--folder", type=Path, default=ROOT / "dist",
                         help="où sont les fichiers à envoyer (dist)")
     chosen, tag = parser.parse_args(), f"v{version()}"
     try:
-        {"draft": lambda: draft(tag), "send": lambda: send(tag, chosen.folder.resolve()),
+        {"draft": lambda: draft(tag), "fetch": lambda: fetch(tag),
+         "send": lambda: send(tag, chosen.folder.resolve()),
          "finish": lambda: finish(tag)}[chosen.step]()
     except Refused as e:
         print(f"Refusé : {e}", file=sys.stderr)

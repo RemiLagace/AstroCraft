@@ -1,11 +1,19 @@
 # packaging/check.py sur les machines de GitHub, gratuites pour un dépôt public. Un complément : elles n'ont ni vraies photos,
-# ni écran que quelqu'un regarde, ni téléphone. Les fichiers des releases sont fabriqués ailleurs (docs/RELEASE.md).
+# ni écran que quelqu'un regarde, ni téléphone.
+#
+# Lancé à la main avec « release », il garde aussi les fichiers fabriqués, pour packaging/release.py fetch (docs/RELEASE.md).
+# Il ne touche jamais aux releases : il n'a pas le droit d'écrire dans le dépôt.
 #
 # Aucun secret ici, et surtout pas la clé Android : n'importe qui peut lire ce fichier et ses résultats.
 name: Check
 
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Keep the files, for a release
+        type: boolean
+        default: false
   push:
     branches-ignore: [main]  # `main` ne reçoit que des commits déjà vérifiés
     paths-ignore: ["**.md"]
@@ -14,7 +22,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 env:
@@ -28,9 +36,9 @@ jobs:
       fail-fast: false  # un échec ne cache pas les résultats des autres systèmes
       matrix:
         include:
-          - {name: Linux, machine: ubuntu-24.04, qt: linux desktop, kit: linux_gcc_64}
-          - {name: macOS, machine: macos-26, qt: mac desktop, kit: clang_64}
-          - {name: Windows, machine: windows-2025, qt: windows desktop, kit: win64_msvc2022_64}
+          - {name: Linux, system: linux, machine: ubuntu-24.04, qt: linux desktop, kit: linux_gcc_64}
+          - {name: macOS, system: macos, machine: macos-26, qt: mac desktop, kit: clang_64}
+          - {name: Windows, system: windows, machine: windows-2025, qt: windows desktop, kit: win64_msvc2022_64}
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 90
@@ -59,6 +67,9 @@ jobs:
           uvx --python 3.12 --from "$AQT" aqt install-qt ${{ matrix.qt }} "$QT" ${{ matrix.kit }} -O "$RUNNER_TEMP/astrocraft-dev/qt"
       - name: packaging/check.py
         run: uv run --no-project packaging/check.py
+      - name: Installer
+        if: inputs.release && runner.os == 'Windows'
+        run: powershell -ExecutionPolicy Bypass -File packaging/windows/build-msi.ps1
       - name: Report
         if: always()
         run: |
@@ -72,3 +83,74 @@ jobs:
             dist/cache/check/rapport.txt
             dist/cache/check/*.log
           retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: inputs.release
+        with:
+          name: release-${{ matrix.system }}
+          path: |
+            dist/AstroCraft-*
+            dist/cache/check/rapport.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  android:
+    name: Android
+    if: inputs.release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: false
+      - name: Rust, Qt and the Android tools, where build.sh looks for them
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal --target aarch64-linux-android
+          rustup default 1.100.1
+          dev=$RUNNER_TEMP/astrocraft-dev
+          mkdir -p "$dev"
+          ln -s "$ANDROID_HOME" "$dev/sdk"
+          ln -s "$JAVA_HOME_21_X64" "$dev/jdk21"
+          ln -s "$HOME/.rustup" "$dev/rustup"
+          ln -s "$HOME/.cargo" "$dev/cargo"
+          echo "ASTROCRAFT_DEV=$dev" >> "$GITHUB_ENV"
+          cd "$RUNNER_TEMP"
+          uvx --python 3.12 --from "$AQT" aqt install-qt linux desktop "$QT" linux_gcc_64 -O "$dev/qt"
+          uvx --python 3.12 --from "$AQT" aqt install-qt linux android "$QT" android_arm64_v8a -O "$dev/qt"
+      - name: APK, not signed
+        run: ASTROCRAFT_KEYSTORE=none sh packaging/android/build.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: release-android
+          path: dist/AstroCraft-*-unsigned.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  # À part : ce droit d'attester n'est donné à aucune étape qui lance notre code ou celui de nos dépendances
+  attest:
+    name: Attest
+    needs: [check, android]
+    if: inputs.release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: release-*
+          path: files
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-path: |
+            files/**/AstroCraft-*.AppImage
+            files/**/AstroCraft-*.dmg
+            files/**/AstroCraft-*.zip
+            files/**/AstroCraft-*.msi
+            files/**/AstroCraft-*.apk

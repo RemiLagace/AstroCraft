@@ -107,7 +107,10 @@ def test_machines_de_github():
     text = (ROOT / ".github" / "workflows" / "check.yml").read_text(encoding="utf-8")
     assert f"rustup toolchain install {check.RUST} " in text
     assert "secrets." not in text and "pull_request_target" not in text
-    assert "permissions:\n  contents: read\n" in text
+    assert "permissions:\n  contents: read\n" in text and "contents: write" not in text
+    # Le droit d'attester n'est donné qu'à la dernière partie, qui ne lance rien de notre code
+    before, attest = text.split("\n  attest:\n")
+    assert ": write" not in before and "run:" not in attest and "checkout" not in attest
     used = [line for line in text.splitlines() if "uses:" in line]
     assert used and all(re.search(r"@[0-9a-f]{40}\b", line) for line in used)
 

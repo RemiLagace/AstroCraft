@@ -110,6 +110,76 @@ def test_brouillon_cree_ou_repris(monkeypatch, exists):
         assert len(written) == 1 and "create v1.2.3 --draft --prerelease" in written[0]
 
 
+@pytest.fixture
+def github(folder, tmp_path_factory, monkeypatch):
+    """Les mêmes fichiers, rangés comme GitHub Actions les garde. `said` : les commandes lancées."""
+    kept, said, files = tmp_path_factory.mktemp("github"), [], release.names("1.2.3")
+    for system in release.SYSTEMS.values():
+        part = kept / f"release-{system}"
+        (part / "cache" / "check").mkdir(parents=True)
+        (folder / f"rapport-{system}.txt").rename(part / "cache" / "check" / "rapport.txt")
+        (folder / files[system]).rename(part / files[system])
+    for name in (files["installer"], f"{files['installer']}.txt"):
+        (folder / name).rename(kept / "release-windows" / name)
+    (kept / "release-android").mkdir()
+    unsigned = files["android"].replace(".apk", "-unsigned.apk")
+    (folder / files["android"]).rename(kept / "release-android" / unsigned)
+
+    def tell(*command):
+        said.append(command)
+        if command[0] == "sh":
+            Path(command[3]).write_bytes(Path(command[2]).read_bytes())
+        return {"run list": json.dumps([{"databaseId": 8}, {"databaseId": 7}]),
+                "repo view": "moi/AstroCraft",
+                "api repos/{owner}/{repo}/actions/runs/8/artifacts": json.dumps(
+                    {"artifacts": [{"name": "report-Linux", "expired": False}]}),
+                "api repos/{owner}/{repo}/actions/runs/7/artifacts": json.dumps(
+                    {"artifacts": [{"name": "release-android", "expired": False}]}),
+                }.get(" ".join(command[1:3]), "")
+
+    monkeypatch.setattr(release, "tell", tell)
+    monkeypatch.setenv("ASTROCRAFT_KEYSTORE", "cle")
+    monkeypatch.setenv("ASTROCRAFT_KEYSTORE_PASS", "mot")
+    return kept, said
+
+
+def test_fichiers_de_github(github):
+    kept, said = github
+    names = {f.name for f in release.collect("1.2.3", COMMIT, kept)}
+    assert names == {*release.names("1.2.3").values(), "rapport-linux.txt", "rapport-macos.txt",
+                     "rapport-windows.txt", "AstroCraft-1.2.3-windows-x86_64.msi.txt"}
+    assert ("gh", "run", "download", "7") in [c[:4] for c in said]  # la 8 n'a rien gardé
+    # Chaque programme est attesté, l'APK avant d'être signé
+    proven = [Path(c[3]).name for c in said if c[1] == "attestation"]
+    assert len(proven) == 5 and proven[-1].endswith("-unsigned.apk")
+    assert all(COMMIT in c and "moi/AstroCraft/.github/workflows/check.yml" in c
+               for c in said if c[1] == "attestation")
+    assert [c[0] for c in said].index("sh") == len(said) - 1
+
+
+def test_fichier_de_github_sans_attestation(github, monkeypatch):
+    """Rien n'est signé si un seul fichier ne vient pas de notre code."""
+    kept, said = github
+    fake = release.tell
+
+    def tell(*command):
+        if command[1] == "attestation" and command[3].endswith("-unsigned.apk"):
+            raise release.Refused("gh attestation verify : introuvable")
+        return fake(*command)
+
+    monkeypatch.setattr(release, "tell", tell)
+    with pytest.raises(release.Refused, match="attestation"):
+        release.collect("1.2.3", COMMIT, kept)
+    assert "sh" not in [c[0] for c in said]
+
+
+def test_sans_la_cle_android(github, monkeypatch):
+    monkeypatch.delenv("ASTROCRAFT_KEYSTORE_PASS")
+    with pytest.raises(release.Refused, match="ASTROCRAFT_KEYSTORE"):
+        release.collect("1.2.3", COMMIT, github[0])
+    assert not github[1]
+
+
 def test_noms_des_scripts():
     """Un script de fabrication qui renomme son fichier doit être suivi ici."""
     scripts = ("linux/inside-qt.sh", "macos/build-qt.sh", "windows/build-qt.ps1",

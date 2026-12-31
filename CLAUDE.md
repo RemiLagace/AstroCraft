@@ -21,7 +21,7 @@ sh packaging/linux/build-qt.sh             # AppImage of the native app in dist/
 powershell -ExecutionPolicy Bypass -File packaging\windows\build-qt.ps1   # zip of the native app in dist/ (Qt)
 sh packaging/macos/build-qt.sh             # .dmg of the native app in dist/ (Qt from Homebrew): three minutes, then one
 sh packaging/android/build.sh              # arm64 APK in dist/; x86_64 as an argument for the emulator
-uv run --no-project packaging/release.py   # draft, send, finish: a draft release on GitHub, never published by us (docs/RELEASE.md)
+uv run --no-project packaging/release.py   # draft, fetch or send, finish: a draft release on GitHub, never published by us (docs/RELEASE.md)
 cd rust && cargo test                      # Rust engine; -p astrocraft-core, -rig, -archives, -develop
 cd native && cargo test --release          # separate from rust/: image fingerprints
 ENREGISTRER=1 uv run pytest tests/test_rust_references.py   # after a calculation changed on purpose, its version increased
@@ -110,7 +110,8 @@ again after an intended change. Tools (Qt, Android SDK, Rust, `s9` emulator): `~
 ## Three systems
 
 One session per computer (Linux, Windows, macOS). GitHub Actions also runs `packaging/check.py` on the three systems for each branch pushed
-(`.github/workflows/check.yml`). It is an extra: it replaces neither the three reports below nor the files of a release. Never a secret there.
+(`.github/workflows/check.yml`). It is an extra: it does not replace the three reports below. Started by hand with `release`, it also makes the files of a release
+(docs/RELEASE.md). Never a secret there, above all not the Android key.
 
 - The common branch is `main` (`BASE` in `packaging/check.py`).
   Nobody pushes to it directly: one short branch per topic.

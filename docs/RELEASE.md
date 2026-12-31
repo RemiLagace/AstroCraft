@@ -47,13 +47,23 @@ another value would make another app, installed next to the first. A test in `te
    number follows by itself: 1.2.3 gives 10203. Merge into `main` as usual, after three “RÉUSSI”.
 2. **Draft**, once, on `main`: `uv run --no-project packaging/release.py draft`. It notes the commit; every file must come from it.
    Run again after a correction, it empties the draft and moves it to the new commit; the notes stay.
-3. **On each system**, exactly at that commit: `uv run --no-project packaging/check.py`, then
+3. **The files**, either made by GitHub Actions or on our own computers.
+
+   **GitHub Actions**: `gh workflow run check.yml --ref main -f release=true`. It runs `check.py` on the three systems, makes the five files,
+   keeps them for 14 days and attests where they come from. It cannot change a release, and never has the Android key. When it is done, on Linux:
+   `ASTROCRAFT_KEYSTORE=… ASTROCRAFT_KEYSTORE_PASS=… uv run --no-project packaging/release.py fetch`. It checks each report and each attestation,
+   signs the APK on this computer, and sends everything to the draft.
+
+   **Our own computers**: on each system, exactly at that commit, `uv run --no-project packaging/check.py`, then
    - on Windows, `powershell -ExecutionPolicy Bypass -File packaging\windows\build-msi.ps1`;
    - on Linux, the APK with the release key, as above;
    - then `uv run --no-project packaging/release.py send`. It refuses a file that is not the one `check.py` verified.
 4. **Finish**, once: `uv run --no-project packaging/release.py finish`. It downloads everything, checks it again, adds `SHA256SUMS.txt` and
    removes the reports.
 5. **Read the draft again, install each file once, then publish it by hand.** GitHub creates the tag at that moment.
+
+Anyone can check that a file made by GitHub Actions comes from this code: `gh attestation verify FILE --repo RemiLagace/AstroCraft`. This does not
+work for the APK, changed afterwards by its signature, nor for 0.1.0, made on our own computers.
 
 ## What to tell Mac users
 
