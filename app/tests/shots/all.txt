@@ -1,6 +1,9 @@
 # Ouvre chaque écran avec le moteur factice, en grand puis en format téléphone : aucun avertissement permis.
 size 1400 900
 until Store.projects !== null
+# Les textes cherchés sont en français, quelle que soit la langue du système
+eval Texts.choose("fr")
+wait 200
 shot accueil
 click Réglages
 wait 300
