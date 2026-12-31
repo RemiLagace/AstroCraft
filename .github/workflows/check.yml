@@ -55,6 +55,7 @@ jobs:
         run: |
           rustup toolchain install 1.100.1 --profile minimal
           echo "ASTROCRAFT_DEV=$RUNNER_TEMP/astrocraft-dev" >> "$GITHUB_ENV"
+          cd "$RUNNER_TEMP"  # aqt laisse un journal là où il est lancé, et check.py refuse un dossier modifié
           uvx --python 3.12 --from "$AQT" aqt install-qt ${{ matrix.qt }} "$QT" ${{ matrix.kit }} -O "$RUNNER_TEMP/astrocraft-dev/qt"
       - name: packaging/check.py
         run: uv run --no-project packaging/check.py
