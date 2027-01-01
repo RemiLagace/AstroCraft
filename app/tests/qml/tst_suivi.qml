@@ -40,7 +40,7 @@ Item {
             Store.watchJob()
             tryVerify(() => Store.job?.state !== "running")
             let started = false
-            Follow.start({ id: "a", name: "M_31" }).then(() => started = true)
+            Follow.start({ id: "a", name: "M_42" }).then(() => started = true)
             tryVerify(() => started)
             verify(Follow.mine)
         }
@@ -51,6 +51,23 @@ Item {
             verify(make("M 31", photos).followable)
             verify(!make("Solar_photo", photos).followable)
             verify(!make("M 31", [{ name: "pictures", count: 1, bytes: 10, chosen: true }]).followable)
+        }
+        function test_une_autre_cible_a_son_propre_projet() {
+            let read = false
+            Store.framesOnce().then(() => read = true)
+            tryVerify(() => read)
+            verify(Follow.joins({ name: "M_42" }), "le même objet, écrit autrement")
+            verify(!Follow.joins({ name: "M 45" }))
+            let tried = false
+            Follow.start({ id: "b", name: "M 45" }).then(() => tried = true)
+            tryVerify(() => tried)
+            compare(requests("projects").filter(r => r.method === "POST").map(r => r.body.name), ["M 45"])
+            compare(requests("projects/essai/follow").length, 0, "jamais dans le projet de M 42")
+            compare(requests("projects/neuf/follow").length, 1)
+        }
+        function test_un_projet_vide_recoit_la_premiere_cible() {
+            Store.setProject(Object.assign({}, Store.project, { counts: Object.assign({}, Store.project.counts, { light: 0 }) }))
+            verify(Follow.joins({ name: "M 45" }))
         }
         function test_une_image_par_arrivee() {
             begin()

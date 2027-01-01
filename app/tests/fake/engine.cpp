@@ -135,6 +135,12 @@ Answer route(const QString &method, const QString &path, const QUrlQuery &query,
         return text(json(R"({"connected": false, "driver": null, "session": null, "error": null})"));
     if (path == "projects"_L1 && method == "GET"_L1)
         return text(json(R"([{"id": "essai", "name": "Essai", "created": 1786000000, "stacked": true}])"));
+    if (path == "projects"_L1) { // un nouveau projet, encore vide
+        QJsonObject fresh = project;
+        fresh[u"id"_s] = u"neuf"_s;
+        fresh[u"name"_s] = body[u"name"_s];
+        return text(fresh);
+    }
     if (path == "browse"_L1)
         return text(json(R"({"path": "/photos", "parent": null, "folders": [{"name": "M42", "path": "/photos/M42"}, {"name": "M51", "path": "/photos/M51"}], "fits": 4, "shortcuts": [], "mount_first": false})"));
     if (path == "archives/sources"_L1)

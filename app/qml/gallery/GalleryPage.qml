@@ -6,7 +6,12 @@ import QtQuick.Layouts
 ScrollPage {
     id: page
     spacing: 14
-    Component.onCompleted: if (!Gallery.sets && !Gallery.searching) Gallery.search()
+    Component.onCompleted: {
+        if (!Gallery.sets && !Gallery.searching)
+            Gallery.search()
+        if (Store.hasProject) // pour savoir de quel objet est ce projet
+            Net.attempt(Store.framesOnce())
+    }
 
     Txt { text: Tr.t("gallery.title"); kind: Txt.H1; Layout.fillWidth: true }
     Txt { text: Tr.t("gallery.help"); kind: Txt.Muted; Layout.fillWidth: true }

@@ -156,6 +156,7 @@
   "gallery.failed.other": "{n} fichiers n’ont pas pu être copiés; les autres sont là.",
   "gallery.cancelled": "Copie arrêtée. Les fichiers déjà reçus sont gardés : relancez-la pour avoir la suite.",
   "follow.start": "Suivre la capture",
+  "follow.start.new": "Suivre dans un nouveau projet",
   "follow.start.help": "Pendant que le télescope photographie, chaque nouvelle photo est copiée et l’image se refait toute seule. Gardez AstroCraft ouvert.",
   "follow.received.one": "{name} : {n} photo reçue sur {total}",
   "follow.received.other": "{name} : {n} photos reçues sur {total}",

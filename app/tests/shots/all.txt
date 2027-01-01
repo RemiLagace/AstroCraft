@@ -108,7 +108,7 @@ eval Local.galleryHost = "127.0.0.1"
 eval Store.go("gallery")
 wait 400
 shot galerie
-eval Follow.start({ id: "a", name: "M_31" })
+eval Follow.start({ id: "a", name: "M_42" })
 wait 400
 eval Net.post("fake/follow", { project: "essai", set: "a", name: "M_31", state: "copying", received: 42, total: 130, error: null })
 until Follow.working

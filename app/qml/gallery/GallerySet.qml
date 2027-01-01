@@ -82,7 +82,7 @@ Rectangle {
                 Btn {
                     visible: card.followable
                     glyph: "telescope"
-                    text: Tr.t("follow.start")
+                    text: Tr.t(Follow.joins(card.found) ? "follow.start" : "follow.start.new")
                     enabled: !card.busy && !Follow.follows(card.found)
                     onClicked: {
                         card.busy = true

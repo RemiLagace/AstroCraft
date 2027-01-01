@@ -30,10 +30,17 @@ QtObject {
         function onJobDone(job) { if (job.kind === "follow") follow.finished(job) }
     }
 
-    /// Dans le projet ouvert, ou dans un nouveau.
+    /// Le projet ouvert est-il celui de cet objet, ou encore vide ? Après un changement de cible, les photos de l'une
+    /// iraient sinon dans le projet de l'autre.
+    function joins(found) {
+        const same = name => String(name ?? "").replace(/[\s_]+/g, "").toLowerCase()
+        const lights = (Store.frames ?? []).filter(f => f.kind === "light")
+        return Store.hasProject && (Store.project.counts.light === 0 || lights.some(f => same(f.object) === same(found.name)))
+    }
+    /// Dans le projet ouvert si c'est celui de cet objet, sinon dans un nouveau.
     function start(found) {
-        const project = Store.project ? Promise.resolve(Store.project) : Net.attempt(Store.createProject(Gallery.title(found)))
-        return project.then(p => {
+        const known = Store.hasProject ? Net.attempt(Store.framesOnce()) : Promise.resolve()
+        return known.then(() => joins(found) ? Store.project : Net.attempt(Store.createProject(Gallery.title(found)))).then(p => {
             if (!p)
                 return undefined
             return Net.attempt(Net.post(Store.path("/follow"), { set: found.id })).then(started => {
