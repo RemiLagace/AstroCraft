@@ -108,6 +108,18 @@ eval Local.galleryHost = "127.0.0.1"
 eval Store.go("gallery")
 wait 400
 shot galerie
+eval Follow.start({ id: "a", name: "M_31" })
+wait 400
+eval Net.post("fake/follow", { project: "essai", set: "a", name: "M_31", state: "copying", received: 42, total: 130, error: null })
+until Follow.working
+shot suivi
+size 400 860
+wait 300
+shot suivi-debout
+size 1400 900
+eval Follow.stop(true)
+eval Net.post("fake/job", {})
+until Store.job?.state !== "running"
 eval Store.saveSettings({night: true, language: "en"})
 size 400 860
 eval Store.go("share")

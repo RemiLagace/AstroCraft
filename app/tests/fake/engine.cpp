@@ -1,5 +1,5 @@
 // Moteur factice : assez de réponses pour ouvrir chaque écran et tester la logique, sans calcul.
-// `fake/log` rend les demandes reçues, `fake/job` choisit la tâche en cours ; l'aperçu dure 60 ms pour vérifier que seule la dernière compte.
+// `fake/log` rend les demandes reçues, `fake/job` choisit la tâche en cours, `fake/follow` le suivi ; l'aperçu dure 60 ms pour vérifier que seule la dernière compte.
 #include <astrocraft.h>
 
 #include <QBuffer>
@@ -37,6 +37,7 @@ QJsonArray requests;
 QJsonObject settings;
 QJsonObject project;
 QJsonObject job;
+QJsonObject follow;
 
 QJsonValue json(const char *text) { return QJsonDocument::fromJson(QByteArray("[") + text + "]").array().first(); }
 
@@ -80,6 +81,7 @@ void begin()
     settings = json(R"({"language": null, "night": false, "latitude": 45.51, "longitude": -73.57,
         "indi_host": "localhost", "indi_port": 7624, "auto_quit": true, "fast": false, "experimental": false, "backup_photos": false})").toObject();
     job = {};
+    follow = {};
     project = json(R"({"id": "essai", "name": "Essai", "path": "/projets/essai", "folders": ["/photos"], "credits": [],
         "picky": "normal", "rejection": "normal", "pixels": {"dead": true, "isolated": true, "keep": []},
         "trails": {"mask": true, "keep": []}, "clouds": {"mask": true, "keep": []},
@@ -147,6 +149,13 @@ Answer route(const QString &method, const QString &path, const QUrlQuery &query,
     if (path.startsWith("gallery/preview/"_L1))
         return picture(400, 300, 20);
 
+    if (path == "follow"_L1)
+        return text(follow.isEmpty() ? QJsonValue() : QJsonValue(follow));
+    if (path == "follow/stop"_L1) {
+        follow = {};
+        return text(QJsonValue());
+    }
+
     const QString mine = u"projects/essai"_s;
     if (!path.startsWith(mine))
         return failure(404, u"not_found"_s);
@@ -157,6 +166,11 @@ Answer route(const QString &method, const QString &path, const QUrlQuery &query,
                 project[it.key()] = it.value();
         return rest.isEmpty() || method == "POST"_L1 ? text(project) : text(frames());
     }
+    if (rest == "/follow"_L1)
+        return text(follow = json(R"({"project": "essai", "set": "a", "name": "M 31", "state": "waiting", "received": 0, "total": 0, "error": null})").toObject());
+    if (rest == "/follow/stack"_L1)
+        return text(job = json(R"({"id": "9", "kind": "follow", "project": "essai", "state": "running", "progress": 0.4,
+            "step": {"code": "stack.stack", "params": {"filter": "Ha", "count": 41}}, "error": null, "result": null})").toObject());
     if (rest == "/contents"_L1)
         return text(json(R"({"path": "/projets/essai", "bytes": 2100000000, "photos": 12, "exports": 1, "users": ["Voisin"]})"));
     if (rest == "/close"_L1) // ce dossier n'existe pas : la corbeille le refuse, rien de vrai n'y va jamais
@@ -216,6 +230,8 @@ Answer handle(const QString &method, const QUrl &url, const QByteArray &body)
     const QJsonObject sent = QJsonDocument::fromJson(body).object();
     if (path == "fake/job"_L1)
         return text(job = sent);
+    if (path == "fake/follow"_L1)
+        return text(follow = sent);
     requests << QJsonObject { { u"method"_s, method }, { u"path"_s, path }, { u"body"_s, sent } };
     return route(method, path, QUrlQuery(url), sent);
 }

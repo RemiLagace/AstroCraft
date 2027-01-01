@@ -10,7 +10,10 @@ Rectangle {
         : Tr.t(!heavy.filters.length || !heavy.filters.every(f => f.stack) ? "stale.photos"
             : heavy.filters.every(f => f.optics) ? "stale.stars" : "stale.optics")
 
-    visible: running || !heavy.ready
+    // Pendant un suivi, les nouvelles photos s'empilent toutes seules : `FollowBar` le dit déjà
+    readonly property bool followed: Store.jobRunning("follow") || Follow.mine && !heavy.error && !heavy.filters.every(f => f.stack)
+
+    visible: running || !heavy.ready && !followed
     implicitHeight: row.implicitHeight + 12
     color: Theme.accentSoft
 

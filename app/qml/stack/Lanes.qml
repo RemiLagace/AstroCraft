@@ -6,7 +6,7 @@ import QtQuick.Layouts
 ColumnLayout {
     id: lanes
     readonly property var heavy: Store.project?.heavy
-    readonly property string active: Store.jobRunning("build") ? Store.job.step.params?.filter ?? "" : ""
+    readonly property string active: Store.stacking ? Store.job.step.params?.filter ?? "" : ""
     spacing: 8
 
     Repeater {

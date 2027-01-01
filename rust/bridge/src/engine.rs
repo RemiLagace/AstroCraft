@@ -6,7 +6,7 @@ use astrocraft_core::jobs::JobRunner;
 use astrocraft_core::project::ProjectStore;
 use astrocraft_core::{json, quality, Error, Result, Value};
 use astrocraft_develop::Open;
-use astrocraft_rig::{Gallery, RigManager};
+use astrocraft_rig::{Follower, Gallery, RigManager};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -17,7 +17,8 @@ pub struct Engine {
     pub jobs: JobRunner,
     pub archives: Arc<Archives>,
     pub rig: RigManager,
-    pub gallery: Gallery,
+    pub gallery: Arc<Gallery>,
+    pub follower: Follower,
     pub open: Arc<Open>,
 }
 
@@ -35,7 +36,8 @@ impl Engine {
             jobs: JobRunner::default(),
             archives: Arc::default(),
             rig: RigManager::new(move || crate::system::settings(&folder), measure),
-            gallery: Gallery::default(),
+            gallery: Arc::default(),
+            follower: Follower::default(),
             open: Arc::default(),
         }
     }
@@ -45,6 +47,7 @@ impl Engine {
         if let Some(job) = self.jobs.current() {
             job.cancel();
         }
+        self.follower.stop();
         self.rig.disconnect();
     }
 
@@ -76,6 +79,8 @@ impl Engine {
             ("DELETE", ["catalogue"]) => done(self.remove_catalogue()?),
             ("POST", ["gallery"]) => done(self.find_gallery(&r.json()?)?),
             ("GET", ["gallery", "preview", id]) => Ok(Reply::jpeg(self.gallery.preview(id)?)),
+            ("GET", ["follow"]) => done(self.follower.status()),
+            ("POST", ["follow", "stop"]) => done(self.stop_following()),
             ("POST", ["recipes", "open"]) => done(self.open_recipe(r.body)?),
             ("GET", ["projects"]) => done(Value::Array(self.store.list())),
             ("POST", ["projects"]) => done(self.create(&r.json()?)?),
@@ -105,6 +110,8 @@ impl Engine {
             ("DELETE", ["folders"]) => done(self.remove_folder(&p, &r.json()?)?),
             ("POST", ["archives"]) => done(self.download(&p, &r.json()?)?),
             ("POST", ["gallery"]) => done(self.copy_gallery(&p, &r.json()?)?),
+            ("POST", ["follow"]) => done(self.follow(&p, &r.json()?)?),
+            ("POST", ["follow", "stack"]) => done(self.stack_followed(&p)?),
             ("GET", ["frames"]) => done(self.frames(&p)),
             ("POST", ["frames"]) => done(self.keep(&p, &r.json()?)?),
             ("GET", ["frames", frame, "image"]) => self.frame_image(&p, frame, r.whole_or("width", 400)?),

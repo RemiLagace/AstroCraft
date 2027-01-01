@@ -139,6 +139,7 @@ One session per computer (Linux, Windows, macOS). GitHub Actions also runs `pack
   only, also M42 from the Seestar S50 Pro. `check.py` does not build this
   app, on any system: a change in `app/src`, `app/ios` or the paths kept by the engine must be tried there by hand.
 - Telescope: **the current app has never controlled a real one**, on any system. Its first version, in Python, did, on a single Seestar S50 Pro
-  (Alpaca): connecting, test photos, filters and focusing. The current app has only copied photos from it (of the Sun, on Linux). Never tried with
+  (Alpaca): connecting, test photos, filters and focusing. The current app has only copied photos from it (of the Sun, on Linux; of M 31 on macOS,
+  also while ZWO's app was capturing them). Never tried with
   any version: pointing, tracking, a session under the sky, real INDI. The deep-sky photos of the S50 Pro come from ZWO's official app.
   Do not suggest otherwise.

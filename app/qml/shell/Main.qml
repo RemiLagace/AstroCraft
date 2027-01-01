@@ -70,9 +70,9 @@ ApplicationWindow {
         if (Qt.platform.os === "android" && Store.step !== "home") { // bouton Retour
             close.accepted = false
             Store.go("home")
-        } else if (Scope.running || Store.job?.state === "running") {
+        } else if (Scope.running || Follow.on || Store.job?.state === "running") {
             close.accepted = false
-            Ui.open(quitDialog, { lost: Scope.running ? "session" : "job" })
+            Ui.open(quitDialog, { lost: Scope.running ? "session" : Follow.on ? "follow" : "job" })
         } else if (Recipe.unsaved) { // fermer ne doit pas perdre le dernier réglage
             close.accepted = false
             leave()
@@ -131,25 +131,32 @@ ApplicationWindow {
             Layout.fillHeight: true
             Layout.topMargin: window.SafeArea.margins.top
         }
-        Loader {
-            id: page
+        ColumnLayout {
+            spacing: 0
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.columnSpan: Theme.rail ? 1 : 2
             Layout.topMargin: Theme.rail ? window.SafeArea.margins.top : 0
             Layout.bottomMargin: Theme.rail || !Theme.compact ? window.SafeArea.margins.bottom : 0
-            sourceComponent: Store.trouble ? troublePage : null
 
-            Connections {
-                target: Store
-                function onArrived() { page.show() }
-                function onStartedChanged() { page.show() }
-            }
-            function show() {
-                const alone = ["home", "capture", "archives", "gallery"].includes(Store.step)
-                sourceComponent = null
-                sourceComponent = alone || Store.project ? window.pages[Store.step] : needPage
-                Ui.announce(window.title)
+            FollowBar { Layout.fillWidth: true }
+            Loader {
+                id: page
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                sourceComponent: Store.trouble ? troublePage : null
+
+                Connections {
+                    target: Store
+                    function onArrived() { page.show() }
+                    function onStartedChanged() { page.show() }
+                }
+                function show() {
+                    const alone = ["home", "capture", "archives", "gallery"].includes(Store.step)
+                    sourceComponent = null
+                    sourceComponent = alone || Store.project ? window.pages[Store.step] : needPage
+                    Ui.announce(window.title)
+                }
             }
         }
         StepBar {
@@ -227,14 +234,14 @@ ApplicationWindow {
     Connections {
         target: Store
         function onJobDone(job) {
-            if (job.state === "done")
+            if (job.state === "done" && job.kind !== "follow")
                 Ui.announce(Tr.t("job.done"))
             if (job.state === "done" && job.kind === "catalogue")
                 Ui.toast(Tr.t("catalogue.done"))
-            if (job.state === "error")
+            if (job.state === "error" && job.kind !== "follow") // la barre du suivi le dit, et la photo suivante réessaiera
                 Ui.toast(Net.errorText(job.error), { error: true })
             if (job.state === "cancelled")
-                Ui.toast(Tr.t({ archives: "archive.cancelled", gallery: "gallery.cancelled", catalogue: "catalogue.cancelled" }[job.kind] ?? "job.cancelled"))
+                Ui.toast(Tr.t({ archives: "archive.cancelled", gallery: "gallery.cancelled", follow: "follow.stopped", catalogue: "catalogue.cancelled" }[job.kind] ?? "job.cancelled"))
         }
     }
     DropArea { // déposer une recette ou une image AstroCraft n'importe où l'ouvre

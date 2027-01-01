@@ -5,7 +5,7 @@ import QtQuick.Layouts
 ColumnLayout {
     id: saving
     readonly property bool exporting: Store.jobRunning("export")
-    readonly property bool running: exporting || Store.jobRunning("build")
+    readonly property bool running: exporting || Store.stacking
     readonly property var heavy: Store.project?.heavy ?? ({ ready: true })
 
     spacing: 12

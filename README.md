@@ -81,7 +81,7 @@ kept, in the `AstroCraft` folder of your home folder.
   with it first. The photos in the folders you chose stay where they are. A saved image is deleted the same way:
   swipe it to the left in the Share step. With a screen reader, a Delete button takes the place of the swipe.
 - *Experimental option:* copies the photos kept in a Seestar over Wi-Fi, with no cable and without deleting anything from the telescope. An
-  interrupted copy picks up where it stopped.
+  interrupted copy picks up where it stopped. It can also follow a capture: each new photo is copied, and the image is made again by itself.
 - Spots clouds that cover only part of a photo, and removes only that part.
 - **Enhance**: optical sharpening, noise reduction and star separation, palettes (Hubble, bicolour,
   natural, your own mix), cropping with rotation.
@@ -108,7 +108,7 @@ kept, in the `AstroCraft` folder of your home folder.
 | Photos from Seestar S50 and S30 Pro, Dwarf mini, Stellina, ASIAIR + ASI533, mono cameras | Tried with real public files |
 | Photos from a Seestar S50 Pro | Tried with its owner's photos of five objects (M42, M51, M106, IC 3568, LBN 811), 47 to 126 photos of 10 seconds each. They were taken with ZWO's official app, not with AstroCraft |
 | Alpaca and INDI control | Official simulators. **The current app has never controlled a real telescope.** Its first version, in Python, was tried on a single Seestar S50 Pro: connection, test photos, filters and focus, but neither pointing nor a session under the sky |
-| Copying photos from a Seestar | A single S50 Pro, on Linux, with photos and videos of the Sun. The separate photos of a deep-sky object (“_sub” folder): fake telescope only |
+| Copying photos from a Seestar | A single S50 Pro: photos and videos of the Sun on Linux, the separate photos of M 31 (“_sub” folder) on a Mac. Following a capture: M 31, one evening, on the same Mac |
 | Star removal with the catalogue | Five objects from real telescopes (M42, M31, NGC 5078, IC 4605, Sh2-124), on a computer. On one phone only (Galaxy S9): the download and Sh2-124. From a smart telescope: five objects from a single Seestar S50 Pro, on a computer |
 | App, Linux | From the photo folder to the export, with real photos, including those of the Seestar S50 Pro. Telescope control: simulator only. AppImage: opened on Ubuntu 22.04 and Debian 12 in containers, and under Wayland |
 | App, Android | One real phone only, a Galaxy S9 (Android 10, 4 GB): 90 photos of 61 MP, from the folder to the Gallery, including 16 minutes of stacking. Also M42 from the Seestar S50 Pro, stacked and exported. Never used to control a real telescope |

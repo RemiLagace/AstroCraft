@@ -7,7 +7,7 @@ RowLayout {
     readonly property var places: ({ scan: ["sort"], archives: ["sort"], gallery: ["sort"], build: ["stack", "develop"], export: ["share"] })
     readonly property var job: Store.job
     readonly property bool mine: job?.project === Store.projectId && (places[job?.kind] ?? []).includes(Store.step)
-    readonly property bool wanted: job?.state === "running" && !mine
+    readonly property bool wanted: job?.state === "running" && !mine && job.kind !== "follow" // `FollowBar` le montre partout
     readonly property string words: job ? Tr.label("job", job.kind) : ""
 
     spacing: 8

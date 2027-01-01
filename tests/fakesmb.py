@@ -18,6 +18,7 @@ class FakeShare:
         self.names: dict[str, str] = {}  # nom de fichier -> nom annoncé, pour un serveur hostile
         self.cut_after: int | None = None  # lectures avant de couper la connexion, une seule fois
         self.on_read = lambda path: None
+        self.on_list = lambda path: None  # avant de donner le contenu d'un dossier
         self.reads: list[str] = []
         self.writes = 0  # demandes qui pourraient changer quelque chose dans le télescope
         self.links: list[socket.socket] = []
@@ -107,6 +108,7 @@ class FakeShare:
             if told:
                 return NO_MORE, bytes(9)
             opened[handle][1] = True
+            self.on_list(path)
             data = self._listing(path)
             return 0, struct.pack("<HHI", 9, 72, len(data)) + data
         self.writes += command in (9, 17)  # écrire, renommer ou effacer

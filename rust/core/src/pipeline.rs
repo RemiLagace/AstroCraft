@@ -21,7 +21,7 @@ use crate::{cv, drives, memory, pictures, skymap, stars, Error, Job, Plane, Resu
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -626,6 +626,32 @@ fn prune(project: &Project, plan: &Plan) -> Result<()> {
     for path in current {
         if let Ok(f) = std::fs::File::options().append(true).open(path) {
             let _ = f.set_modified(std::time::SystemTime::now());
+        }
+    }
+    Ok(())
+}
+
+/// Après chaque empilement d'un suivi : efface ceux des tours d'avant. Une nuit en ferait des centaines, de plusieurs
+/// centaines de mégaoctets chacun. L'avant-dernier reste, car un aperçu peut encore le lire ; ceux que l'utilisateur a
+/// lancés lui-même ne sont jamais dans cette liste.
+pub fn forget_rounds(project: &Project, before: &Value) -> Result<()> {
+    let names = |built: &Value| -> BTreeSet<String> {
+        built.as_array().into_iter().flatten().flat_map(|b| ["stack", "full", "starless"].map(|k| b[k].as_str().map(String::from)))
+            .flatten().collect()
+    };
+    let (note, cache) = (project.path.join("cache/suivi.json"), project.dir("cache")?);
+    let mut rounds: Vec<BTreeSet<String>> = read_json(&note).ok().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+    let (old, now) = (names(before), names(&project.get("built")));
+    rounds.push(now.difference(&old).cloned().collect());
+    let gone = rounds.len().saturating_sub(2);
+    let past: Vec<String> = rounds.drain(..gone).flatten().filter(|n| !now.contains(n)).collect();
+    write_json(&note, &json!(rounds))?;
+    let stems: Vec<&str> = past.iter().filter_map(|n| n.strip_suffix(".fit")).collect();
+    for e in std::fs::read_dir(&cache)?.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        // L'image elle-même, ce qui la décrit, et les images réduites qui en viennent
+        if stems.iter().any(|s| name.strip_prefix(s).is_some_and(|rest| rest.starts_with('.')) || name.starts_with("reduit-") && name.contains(s)) {
+            let _ = std::fs::remove_file(e.path());
         }
     }
     Ok(())

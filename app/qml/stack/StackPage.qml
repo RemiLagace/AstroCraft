@@ -24,7 +24,7 @@ Loader {
         id: work
         ScrollPage {
             id: view
-            readonly property bool running: Store.jobRunning("build")
+            readonly property bool running: Store.stacking
             readonly property var heavy: Store.project?.heavy ?? ({ ready: false, filters: [], error: null })
             readonly property bool fine: !running && !heavy.error
 

@@ -21,7 +21,7 @@ app/ (Qt Quick) ─► rust/bridge ─► core, develop, archives, rig ─► na
 | `rust/core` | From the photos to the starless stacks, and the projects |
 | `rust/develop` | Enhance, export, recipe |
 | `rust/archives` | Public archives, and download of the star catalogue |
-| `rust/rig` | Telescopes: simulator, INDI, Alpaca. `gallery.rs` copies the photos kept in a Seestar, through `smb.rs` (network share, read-only) |
+| `rust/rig` | Telescopes: simulator, INDI, Alpaca. `gallery.rs` copies the photos kept in a Seestar, through `smb.rs` (network share, read-only); `follow.rs` keeps copying them during a capture |
 | `native/` | Inner loops shared by the engine. `math.rs`: mathematical functions that give the same digits on every system. `sep/`: star detection, in C |
 | `packaging/` | AppImage for Linux (`linux/build-qt.sh`), zip for Windows (`windows/build-qt.ps1`), `.dmg` for macOS (`macos/build-qt.sh`) and APK for Android (`android/build.sh`). `check.py`: full check on one system (style, tests, then the app). `notices.py`: licences shown by the app (`app/licenses/`) |
 | `tests/` | See [Tests](#tests) |
@@ -50,6 +50,9 @@ on its own or inside the image.
   together, never how they are divided: the height of the stacking bands slightly changes the image.
 - **Opening “Enhance”.** Making the preview from full-size stacks takes seconds on a phone. `Developer::reduced`
   keeps these reduced images in `cache/reduit-*.fit`, prepared at the end of stacking and made again if they are missing.
+- **Following a capture.** The copy (`follow.rs`) never waits for the calculation. The interface (`Follow.qml`) asks for a new stack when photos
+  have arrived and nothing else is running: a full stack each time, so the image is the same as the one made afterwards, and it
+  takes all the photos received meanwhile. Each round leaves hundreds of megabytes in the cache: `pipeline::forget_rounds` erases them.
 - **Star catalogue.** `skymap.rs` (`core`) reads it and `catalogue.rs` (`archives`) downloads it:
   `catalogue/g18.zip` in the AstroCraft folder, never unpacked to disk.
 - **Bright cores.** “Protect the core” (`Shelter` in `stages.rs`) softens the top of the light curve, the same for the whole image: what is

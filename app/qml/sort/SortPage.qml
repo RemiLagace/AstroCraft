@@ -10,7 +10,7 @@ Loader {
     readonly property bool blank: Store.hasProject && !Store.project.counts.light && !Store.project.counts.stacked && !Store.project.wanted
 
     // Sans projet, on est en train de quitter cet écran : rien à charger
-    sourceComponent: !Store.hasProject ? null : scanning ? scan : blank ? nothing : photos
+    sourceComponent: !Store.hasProject ? null : scanning ? scan : !blank ? photos : Follow.mine ? arriving : nothing
 
     function add() { Ui.open(picker, { done: folder => Store.addFolder(folder) }) }
 
@@ -28,6 +28,7 @@ Loader {
     }
     Component { id: picker; FolderPicker { } }
     Component { id: scan; Scanning { } }
+    Component { id: arriving; Empty { title: Tr.t("gallery.copying"); text: Tr.t("follow.first") } }
     Component { id: photos; PhotoGrid { onWanted: page.add() } }
     Component {
         id: nothing

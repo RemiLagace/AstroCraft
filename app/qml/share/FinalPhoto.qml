@@ -23,7 +23,7 @@ Rectangle {
     }
     Connections {
         target: Store
-        function onJobDone(job) { if (job.kind === "build" && job.state === "done") final.load() }
+        function onJobDone(job) { if (Store.restacked(job)) final.load() }
     }
     ZoomView {
         id: view

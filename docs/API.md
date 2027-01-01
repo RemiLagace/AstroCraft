@@ -24,7 +24,7 @@ Translation key: `err.<code>`, with `{need}` and `{free}` replaced. A rejected f
   file manager to appear).
 - `GET /api/job` → current job or `null`:
   `{id, kind, project, state: running|done|error|cancelled, progress: 0..1, step: {code, params}, error, result}`.
-  `kind`: `scan | build | export | archives | gallery | catalogue`. `POST /api/job/cancel`.
+  `kind`: `scan | build | export | archives | gallery | follow | catalogue`. `POST /api/job/cancel`.
   `step` codes: `starting, scan.read{done,total}, scan.measure{done,total}, archive.download{done,total,size}, archive.prepare{filter}, stack.calibrate{filter},
   stack.stars{done,total}, stack.stack{filter,count}, stars.locate, stars.optics{filter}, stars.remove{filter}, catalogue.download{size,total,left} (MB; `left` = seconds left or `null`), catalogue.check, develop.prepare,
   export.render, export.write{format}`.
@@ -97,7 +97,19 @@ The Seestar shares its storage on the local network (SMB, no password). Nothing 
 - `POST /api/projects/{id}/gallery {set, kinds?: [names]}`: `gallery` job. Copies into
   `<project>/telechargements/telescope-<object>/` the files that are not already there, then reads the photos like
   `POST folders`. Result: `{files, failed, folder, frames}`. If cancelled or cut off (`gallery_lost`), it keeps the
-  complete files: starting it again copies the rest.
+  complete files: starting it again copies the rest. `busy` while this project follows a capture.
+
+### Following a capture
+The photos of an object are copied while the telescope takes them. The copy has its own thread, not a job: over the Wi-Fi of a telescope,
+a photo takes almost as long to arrive as to be taken, so copying must go on during each stacking, and other jobs remain possible.
+- `POST /api/projects/{id}/follow {set}`: starts, and returns the state. Only one at a time: it replaces the previous one. Only the `photos` kind, in the
+  same folder as `POST gallery`. `busy` while this project copies from a telescope.
+- `GET /api/follow` → `null` or `{project, set, name, state: copying|waiting|lost|error, received, total, error}`. `total`: photos in the telescope;
+  `received`: those already copied. `lost`: the telescope does not answer, it is asked again every 10 s. `error`: stopped for good (disk full...).
+  A photo that has just appeared is only copied once its size and date have stopped changing.
+- `POST /api/follow/stop` → `null`. Nothing more is written in the project after the answer. Deleting or closing the project does the same.
+- `POST /api/projects/{id}/follow/stack`: `follow` job. Reads the photos received, then does the same as `build` and gives the same result;
+  `{built: null}` if nothing changed or if there is only one photo. Erases the stacks of the earlier rounds, except the last two.
 
 ## Photos
 - `GET /api/projects/{id}/frames` →

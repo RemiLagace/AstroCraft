@@ -146,7 +146,7 @@ QtObject {
     function followBuild() {
         const id = projectId
         return Net.get(path()).then(p => {
-            if (projectId === id && jobRunning("build") && !p.heavy.error)
+            if (projectId === id && stacking && !p.heavy.error)
                 keep("heavyFilters", p.heavy.filters)
         }).catch(() => null) // le prochain relevé recommencera
     }
@@ -197,6 +197,10 @@ QtObject {
     function jobRunning(kind) {
         return job?.state === "running" && (!kind || job.kind === kind) && job.project === project?.id
     }
+    /// Des photos se superposent, à la demande ou pendant le suivi d'une capture.
+    readonly property bool stacking: jobRunning("build") || jobRunning("follow")
+    /// Cette tâche a refait les piles du projet.
+    function restacked(job) { return job.state === "done" && (job.kind === "build" || job.kind === "follow" && Boolean(job.result?.built)) }
     /// Le catalogue d'étoiles arrive : cette tâche n'appartient à aucun projet.
     readonly property bool receiving: job?.kind === "catalogue" && job.state === "running"
     property bool watching: false
@@ -217,7 +221,7 @@ QtObject {
         return Net.get("job").then(found => {
             failures = 0
             job = found
-            if (jobRunning("build"))
+            if (stacking)
                 followBuild()
             if (found?.state === "running")
                 again.restart()
@@ -235,7 +239,7 @@ QtObject {
         job = done
         if (!done)
             return
-        if (done.kind === "build" && done.state === "done") {
+        if (restacked(done)) {
             const all = Object.assign({}, lastBuild)
             all[done.project] = done.result
             lastBuild = all

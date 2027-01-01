@@ -10,6 +10,8 @@ Rectangle {
     readonly property var used: found.kinds.filter(k => chosen.includes(k.name))
     property var chosen: found.kinds.filter(k => k.chosen).map(k => k.name)
     property bool busy: false
+    // Le Soleil et la Lune ne s'empilent pas ici
+    readonly property bool followable: found.kinds.some(k => k.name === "photos") && !Gallery.bright(found)
 
     function sum(key) { return used.reduce((n, k) => n + k[key], 0) }
 
@@ -71,10 +73,20 @@ Rectangle {
                     kind: "primary"
                     glyph: "download"
                     text: Tr.t(Store.hasProject ? "gallery.copy.here" : "gallery.copy")
-                    enabled: card.used.length > 0 && !card.busy
+                    enabled: card.used.length > 0 && !card.busy && !Follow.follows(card.found)
                     onClicked: {
                         card.busy = true
                         Gallery.copy(card.found, card.chosen).then(() => { if (card) card.busy = false })
+                    }
+                }
+                Btn {
+                    visible: card.followable
+                    glyph: "telescope"
+                    text: Tr.t("follow.start")
+                    enabled: !card.busy && !Follow.follows(card.found)
+                    onClicked: {
+                        card.busy = true
+                        Follow.start(card.found).then(() => { if (card) card.busy = false })
                     }
                 }
                 Txt {
@@ -84,6 +96,7 @@ Rectangle {
                     verticalAlignment: Text.AlignVCenter
                 }
             }
+            Txt { visible: card.followable; text: Tr.t("follow.start.help"); kind: Txt.Muted; Layout.fillWidth: true }
         }
     }
 }

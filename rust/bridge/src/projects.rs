@@ -7,8 +7,8 @@ use astrocraft_archives::{catalogue, Part, Watch};
 use astrocraft_core::choices::{CloudChoice, Fixes, TrailChoice};
 use astrocraft_core::project::{slugify, Project};
 use astrocraft_core::quality::Graded;
-use astrocraft_core::{json, library, pipeline, quality, skymap, stacking, Error, Map, Result, Value};
-use astrocraft_develop::{self as develop, recipefile};
+use astrocraft_core::{json, library, pipeline, quality, skymap, stacking, Error, Job, Map, Result, Value};
+use astrocraft_develop::{self as develop, recipefile, Open};
 use astrocraft_rig::gallery;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -63,6 +63,22 @@ fn scan(p: &Project, job: &dyn Watch) -> Result<Value> {
     pipeline::save(p, &pipeline::Stored { frames, ignored, measures })?;
     measured?;
     Ok(json!({"frames": total}))
+}
+
+/// Calcule ce qui manque, puis prépare « Embellir ».
+fn stack(project: &Project, open: &Open, wish: &pipeline::Wish, job: &Job) -> Result<Value> {
+    open.close(); // les aperçus rendent leur mémoire au calcul
+    let done = pipeline::build(project, wish, job)?;
+    // Embellir s'ouvrira alors tout de suite. Les piles, elles, sont déjà prêtes : tant pis en cas d'arrêt
+    let built = project.get("built");
+    let _ = open.get(&project.id, list(&built), &project.dir("cache")?).and_then(|dev| {
+        if dev.scale > 1 { // une petite image s'ouvre déjà vite
+            job.report(0.99, "develop.prepare", json!({}))?;
+            dev.prepare(|| job.check())?;
+        }
+        Ok(())
+    });
+    Ok(done)
 }
 
 impl Engine {
@@ -157,6 +173,9 @@ impl Engine {
         }
         if self.rig.status()["session"]["state"] == "running" {
             return Err(Error::user("rig_busy"));
+        }
+        if self.follower.project().is_some_and(|id| id == p.id) {
+            self.follower.stop(); // une copie recréerait le dossier
         }
         self.open.close();
         Ok(json!({"path": p.path}))
@@ -280,6 +299,9 @@ impl Engine {
     /// Copie des photos du télescope dans le projet, puis les lit.
     pub fn copy_gallery(&self, p: &Arc<Project>, body: &Value) -> Result<Value> {
         let choice = self.gallery.choose(body)?;
+        if self.follower.project().is_some_and(|id| id == p.id) {
+            return Err(Error::user("busy")); // deux copies écriraient les mêmes fichiers
+        }
         let project = p.clone();
         Ok(self.jobs.start("gallery", &p.id, move |job| {
             let folder = choice.folder(&project.path);
@@ -294,18 +316,40 @@ impl Engine {
 
     pub fn build(&self, p: &Arc<Project>) -> Result<Value> {
         let (project, open, wish) = (p.clone(), self.open.clone(), self.wish(p));
-        Ok(self.jobs.start("build", &p.id, move |job| {
-            open.close(); // les aperçus rendent leur mémoire au calcul
-            let done = pipeline::build(&project, &wish, job)?;
-            // Embellir s'ouvrira alors tout de suite. Les piles, elles, sont déjà prêtes : tant pis en cas d'arrêt
-            let built = project.get("built");
-            let _ = open.get(&project.id, built.as_array().map(Vec::as_slice).unwrap_or(&[]), &project.dir("cache")?).and_then(|dev| {
-                if dev.scale > 1 { // une petite image s'ouvre déjà vite
-                    job.report(0.99, "develop.prepare", json!({}))?;
-                    dev.prepare(|| job.check())?;
-                }
-                Ok(())
-            });
+        Ok(self.jobs.start("build", &p.id, move |job| stack(&project, &open, &wish, job))?.as_value())
+    }
+
+    // ----------------------------------------------------------- suivi d'une capture
+
+    /// Copie les photos d'un objet à mesure que le télescope les prend, jusqu'à `stop_following`.
+    pub fn follow(&self, p: &Arc<Project>, body: &Value) -> Result<Value> {
+        let set = text(body, "set", 64)?.ok_or_else(|| invalid("set"))?;
+        let folder = self.gallery.folder(set, &p.path)?;
+        if self.jobs.current().is_some_and(|j| j.running() && j.kind == "gallery" && j.project == p.id) {
+            return Err(Error::user("busy"));
+        }
+        std::fs::create_dir_all(&folder).map_err(|_| Error::user("save_failed"))?;
+        link_folder(p, &folder)?;
+        self.follower.start(&self.gallery, set, &p.id, folder)
+    }
+
+    pub fn stop_following(&self) -> Value {
+        self.follower.stop();
+        self.follower.status()
+    }
+
+    /// Lit les photos reçues, puis refait l'image s'il le faut. Une seule photo ne s'empile pas encore : rien à signaler.
+    pub fn stack_followed(&self, p: &Arc<Project>) -> Result<Value> {
+        let (project, open, wish) = (p.clone(), self.open.clone(), self.wish(p));
+        Ok(self.jobs.start("follow", &p.id, move |job| {
+            scan(&project, &Part { job, start: 0.0, end: 0.05 })?;
+            let state = pipeline::status(&project, &pipeline::graded(&project, &pipeline::load(&project)), &wish);
+            if state["ready"] == true || state["error"]["code"] == "not_enough_frames" {
+                return Ok(json!({"built": null}));
+            }
+            let before = project.get("built");
+            let done = stack(&project, &open, &wish, job)?;
+            pipeline::forget_rounds(&project, &before)?;
             Ok(done)
         })?.as_value())
     }

@@ -129,7 +129,7 @@ def test_engine_codes_are_translated(rust, tools):
         "kind": {t["kind"] for t in rust.get("targets")},
     }
     assert min(len(codes) for codes in families.values()) >= 2
-    assert {len(families[k]) for k in ("palette", "problem", "job", "format")} == {17, 6}
+    assert {len(families[k]) for k in ("palette", "problem", "job", "format")} == {17, 6, 7}
     missing = [f"{family}.{code}" for family, codes in families.items() for code in codes
                if not exists(f"{family}.{code}")]
     explained = ("node", "param", "palette", "style", "source", "gallery.kind", "starmethod")

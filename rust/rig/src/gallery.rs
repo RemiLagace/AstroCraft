@@ -88,9 +88,27 @@ pub struct Choice {
     files: Vec<Item>,
 }
 
+fn folder_of(name: &str, project: &Path) -> PathBuf {
+    project.join("telechargements").join(format!("telescope-{}", slugify(name)))
+}
+
 impl Choice {
     pub fn folder(&self, project: &Path) -> PathBuf {
-        project.join("telechargements").join(format!("telescope-{}", slugify(&self.set.name)))
+        folder_of(&self.set.name, project)
+    }
+
+    /// Fichiers qui ne sont pas encore, ou pas entiers, dans `folder`.
+    fn missing(&self, folder: &Path) -> Vec<&Item> {
+        let here = |f: &Item| fs::metadata(folder.join(&f.local)).is_ok_and(|m| m.is_file() && m.len() == f.size);
+        self.files.iter().filter(|f| !here(f)).collect()
+    }
+
+    pub fn len(&self) -> usize {
+        self.files.len()
+    }
+
+    pub fn received(&self, folder: &Path) -> usize {
+        self.files.len() - self.missing(folder).len()
     }
 }
 
@@ -193,6 +211,19 @@ fn walk(share: &mut Share, set: &mut Set, path: &str, local: &Path, depth: usize
     Ok(())
 }
 
+/// Relit les dossiers d'un seul objet : parcourir toute la mémoire prend de longues secondes.
+fn look_again(old: &Set) -> std::result::Result<Set, Trouble> {
+    let mut share = connect(&old.host)?;
+    let (mut set, mut total) = (Set { host: old.host.clone(), name: old.name.clone(), files: Vec::new(), thumbnail: None }, 0);
+    for folder in [old.name.clone(), format!("{}{SUBS}", old.name)] {
+        match walk(&mut share, &mut set, &format!("{ROOT}\\{folder}"), Path::new(&safe(&folder)), DEPTH, &mut total) {
+            Err(Trouble::Share(Fault::Refused(status))) if MISSING.contains(&status) => {} // l'un des deux suffit
+            walked => walked?,
+        }
+    }
+    Ok(set)
+}
+
 /// Ensembles d'un télescope, les plus récents d'abord.
 fn look(host: &str) -> std::result::Result<Vec<Set>, Trouble> {
     let mut share = connect(host)?;
@@ -249,6 +280,15 @@ impl Gallery {
         self.known.lock().unwrap().get(id).cloned().ok_or_else(|| Error::user("gallery_expired"))
     }
 
+    pub fn name(&self, id: &str) -> Result<String> {
+        Ok(self.set(id)?.name.clone())
+    }
+
+    /// Dossier des photos de cet ensemble dans un projet.
+    pub fn folder(&self, id: &str, project: &Path) -> Result<PathBuf> {
+        Ok(folder_of(&self.set(id)?.name, project))
+    }
+
     pub fn preview(&self, id: &str) -> Result<Vec<u8>> {
         let set = self.set(id)?;
         let none = || Error::user("not_found");
@@ -262,6 +302,25 @@ impl Gallery {
             return Err(none());
         }
         Ok(data)
+    }
+
+    /// Les photos à empiler de cet objet, relues dans le télescope, et leur nombre. Une photo qui vient d'apparaître, ou
+    /// qui a changé depuis la dernière lecture, est peut-être en train de s'écrire : comptée, mais pas encore choisie.
+    pub fn fresh(&self, id: &str) -> Result<(Choice, usize)> {
+        let old = self.set(id)?;
+        let now = Arc::new(look_again(&old).map_err(|e| match e {
+            Trouble::User(e) => e,
+            Trouble::Share(e) => {
+                note!("suivi de {} : {e}", old.name);
+                Error::user("gallery_lost")
+            }
+        })?);
+        let before: HashMap<&str, (u64, f64)> = old.files.iter().map(|f| (f.path.as_str(), (f.size, f.modified))).collect();
+        let photos: Vec<&Item> = now.files.iter().filter(|f| f.kind == "photos").collect();
+        let files = photos.iter().filter(|f| before.get(f.path.as_str()) == Some(&(f.size, f.modified))).map(|f| (*f).clone()).collect();
+        let total = photos.len();
+        self.known.lock().unwrap().insert(id.into(), now.clone());
+        Ok((Choice { set: now, files }, total))
     }
 
     /// `{set, kinds?}` : refuse tout de suite un choix vide.
@@ -285,8 +344,7 @@ impl Gallery {
 ///
 /// Arrêtée en route, elle garde ce qui est complet : des heures de photos ne se recopient pas.
 pub fn download(choice: &Choice, folder: &Path, report: &dyn Fn(f64, Value) -> Result<()>) -> Result<Value> {
-    let here = |f: &Item| fs::metadata(folder.join(&f.local)).is_ok_and(|m| m.is_file() && m.len() == f.size);
-    let missing: Vec<&Item> = choice.files.iter().filter(|f| !here(f)).collect();
+    let missing = choice.missing(folder);
     let total: u64 = missing.iter().map(|f| f.size).sum();
     fs::create_dir_all(folder).map_err(|_| Error::user("save_failed"))?;
     let (need, free) = (total + 200_000_000, free_space(folder)?);

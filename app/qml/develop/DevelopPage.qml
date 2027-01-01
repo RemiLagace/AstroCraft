@@ -16,7 +16,7 @@ Loader {
     Connections {
         target: Store
         function onJobDone(job) {
-            if (job.kind !== "build" || job.state !== "done")
+            if (job.project !== Store.projectId || !Store.restacked(job))
                 return
             Recipe.load()
             Dev.enter(Theme.compact)

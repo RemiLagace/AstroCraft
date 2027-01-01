@@ -7,6 +7,7 @@ mod alpaca;
 mod base;
 mod clock;
 pub mod epoch;
+mod follow;
 pub mod gallery;
 mod http;
 mod indi;
@@ -21,6 +22,7 @@ mod smb;
 mod sys;
 mod xml;
 
+pub use follow::Follower;
 pub use gallery::Gallery;
 pub use base::{Camera, Driver, Event, Focuser, Frame, Mount, Names, State};
 pub use manager::RigManager;
