@@ -10,12 +10,14 @@ use crate::settings::rounded;
 use astrocraft_core::{stats, Plane};
 use astrocraft_native::math;
 use rayon::prelude::*;
+use std::sync::Arc;
 
 const PIECES: (usize, usize) = (6, 8); // morceaux de la surface, petit et grand côté
 const STIFF: f64 = 0.3; // raideur : plus grand = plus lisse
 const BOXES: (usize, usize) = (20, 30); // zones de mesure, petit et grand côté
 const CALM: f64 = 60.0; // « Auto » : part des zones, les moins détaillées, où le ciel est jugé calme
-const DOUBT: f64 = 0.3; // désaccord, en bruits d'un pixel, au-delà duquel la nébuleuse a pu être entamée
+const DOUBT: f64 = 0.3; // désaccord, en bruits d'un pixel, au-delà duquel « Auto » ne se fie plus à sa surface
+const GENTLE: usize = 1; // degré de la correction « Douce »
 
 #[derive(Clone, Debug)]
 pub enum Surface {
@@ -165,7 +167,7 @@ fn details(a: &Plane) -> (Vec<f64>, f64) {
 }
 
 /// Fond suivi sur le ciel calme seulement : la nébuleuse, pleine de détails, ne l'attire pas.
-pub fn fit_auto(a: &Plane, u: &[f64], v: &[f64]) -> (Surface, Found) {
+fn fit_auto(a: &Plane, u: &[f64], v: &[f64]) -> (Surface, Found) {
     let (details, noise) = details(a);
     let points = boxes(a, u, v, BOXES);
     let among = |part: f64| {
@@ -184,9 +186,25 @@ pub fn fit_auto(a: &Plane, u: &[f64], v: &[f64]) -> (Surface, Found) {
     (Surface::Poly { degree: 3, k }, Found { details, doubt: spread / noise })
 }
 
-/// Le fond « auto » a-t-il pu entamer la nébuleuse ? Et le cercle [x, y, rayon] à proposer, autour de la
-/// région la plus riche en détails, tous filtres confondus.
-pub fn advise(found: &[&Found], u: &[f64], v: &[f64]) -> (bool, [f64; 3]) {
+/// Reste-t-il trop peu de ciel calme pour connaître le fond ? Un seul filtre qui doute suffit.
+pub fn doubtful<'a>(mut found: impl Iterator<Item = &'a Found>) -> bool {
+    found.any(|f| f.doubt > DOUBT)
+}
+
+/// Fond « auto » de toutes les piles d'une image.
+///
+/// Quand l'objet couvre presque tout (M 31), la surface souple invente une lueur dans les coins, là où rien ne la
+/// retient : on se contente alors de la correction « Douce ». Toutes les piles changent ensemble, sinon le ciel se teinterait.
+pub fn fit_together(skies: &[Arc<Plane>], u: &[f64], v: &[f64]) -> Vec<(Surface, Found)> {
+    let mut all: Vec<(Surface, Found)> = skies.par_iter().map(|a| fit_auto(a, u, v)).collect();
+    if doubtful(all.iter().map(|a| &a.1)) {
+        all.par_iter_mut().zip(skies).for_each(|((surface, _), a)| *surface = fit(a, u, v, GENTLE));
+    }
+    all
+}
+
+/// Cercle [x, y, rayon] à proposer, autour de la région la plus riche en détails, tous filtres confondus.
+pub fn advise(found: &[&Found], u: &[f64], v: &[f64]) -> [f64; 3] {
     let step = |p: &[f64]| (p[p.len() - 1] - p[0]) / (p.len() - 1).max(1) as f64;
     let ratio = step(u).abs() / step(v).abs().max(1e-12);
     let points: Vec<[f64; 2]> = places((u.len(), v.len()), BOXES).into_iter().map(|b| centre(b, u, v)).collect();
@@ -210,7 +228,7 @@ pub fn advise(found: &[&Found], u: &[f64], v: &[f64]) -> (bool, [f64; 3]) {
             }
         }
     }
-    (found.iter().any(|f| f.doubt > DOUBT), zone.map(|v| rounded(v, 4)))
+    zone.map(|v| rounded(v, 4))
 }
 
 /// Courbure de la surface : rappel ajouté aux équations.
@@ -429,8 +447,8 @@ mod tests {
         let least = (1..=3).map(|n| error(&fit(&image, &u, &v, n))).fold(f64::MAX, f64::min);
         let (surface, found) = fit_auto(&image, &u, &v);
         assert!(error(&surface) < 0.8 * least, "{} {least}", error(&surface));
-        let (doubt, [x, y, r]) = advise(&[&found], &u, &v);
-        assert!(!doubt && math::hypot(x - 0.35, (y - 0.6) * h as f64 / w as f64) < 0.08, "{x} {y}");
+        let [x, y, r] = advise(&[&found], &u, &v);
+        assert!(!doubtful([&found].into_iter()) && math::hypot(x - 0.35, (y - 0.6) * h as f64 / w as f64) < 0.08, "{x} {y}");
         assert!((0.1..0.25).contains(&r), "{r}");
     }
 
@@ -439,7 +457,40 @@ mod tests {
     fn auto_doute_quand_la_nebuleuse_est_partout() {
         let (u, v) = axes(720, 480);
         let found = fit_auto(&cloudy(3.0, 720, 480).1, &u, &v).1;
-        assert!(advise(&[&found], &u, &v).0);
+        assert!(doubtful([&found].into_iter()));
+    }
+
+    /// Une galaxie aussi grande que la photo, dans un ciel sans lueur : « Auto » n'en invente pas dans les coins.
+    #[test]
+    fn auto_n_invente_pas_de_lueur_autour_d_une_grande_galaxie() {
+        let (w, h) = (480, 960);
+        let (u, v) = axes(w, h);
+        let mut threads = vec![0.0f32; w * h];
+        for (seed, size) in [(13, 6.0), (14, 12.0)] {
+            threads.iter_mut().zip(gaussian(&noise(seed, w, h), size).data).for_each(|(t, v)| *t += v * size as f32);
+        }
+        let grain = noise(16, w, h);
+        let sky = |tint: f32| Arc::new(Plane::from_fn(w, h, |i, j| {
+            // Un disque penché, d'un bord à l'autre
+            let (x, y) = (u[i], v[j] * 2.0);
+            let (along, across) = (0.45 * x + 0.89 * y, 0.89 * x - 0.45 * y);
+            let disc = 0.04 * (-(along / 1.1).powi(2) - (across / 0.45).powi(2)).exp() as f32;
+            let n = j * w + i;
+            0.05 + tint * disc * (1.0 + 0.5 * threads[n]).max(0.0) + 0.002 * grain.data[n]
+        }));
+        let skies = [sky(1.0), sky(0.1)];
+        // Part inventée : écart du fond trouvé, entre les coins et le milieu, en bruits d'un pixel
+        let bend = |s: &Surface| {
+            let all = value(s, &u, &v);
+            let (low, high) = all.iter().fold((f64::MAX, f64::MIN), |(l, h), v| (l.min(*v), h.max(*v)));
+            (high - low) / 0.002
+        };
+        assert!(bend(&fit_auto(&skies[0], &u, &v).0) > 1.0, "l'essai ne montre plus le défaut");
+        let all = fit_together(&skies, &u, &v);
+        for (surface, _) in &all {
+            assert!(bend(surface) < 0.5, "{}", bend(surface));
+            assert!(matches!(surface, Surface::Poly { degree: GENTLE, .. }), "toutes les piles ensemble");
+        }
     }
 
     #[test]
@@ -448,8 +499,8 @@ mod tests {
         for level in [0.0, 0.2] {
             let (surface, found) = fit_auto(&Plane::filled(90, 60, level), &u, &v);
             assert!(value(&surface, &u, &v).iter().all(|v| (v - level as f64).abs() < 1e-6));
-            let (doubt, circle) = advise(&[&found], &u, &v);
-            assert!(!doubt && circle.iter().all(|v| v.is_finite()));
+            let circle = advise(&[&found], &u, &v);
+            assert!(!doubtful([&found].into_iter()) && circle.iter().all(|v| v.is_finite()));
         }
     }
 }

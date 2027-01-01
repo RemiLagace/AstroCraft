@@ -74,7 +74,7 @@ kept, in the `AstroCraft` folder of your home folder.
 - **Stack**: aligns the stars (rotation and meridian flip included) and rejects satellites and planes
   **pixel by pixel**: the rest of the photo is kept. Every trail can be checked and refused.
 - Flattens uneven glows: a circle protects your nebula, the rest of the sky is corrected.
-  In “Auto”, it follows the calm parts of the sky, and warns you when the nebula may have been affected.
+  In “Auto”, it follows the calm parts of the sky, and corrects only gently, telling you so, when the object leaves too little sky.
   You can view the removed glow on its own, to check that no part of the nebula went with it.
 - Searches and downloads public images from real observatories (Las Cumbres, Hubble, James Webb, DSS).
 - **Delete a project** from the home screen: it goes to the trash on a computer, and is erased for good on a phone. The app says what will go

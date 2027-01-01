@@ -24,19 +24,10 @@ ColumnLayout {
         Layout.fillWidth: true
 
         Note { text: Tr.t("develop.auto.doubt"); Layout.fillWidth: true }
-        Flow {
-            spacing: 18
-            Layout.fillWidth: true
+        LinkBtn {
+            text: Tr.t("develop.auto.circle")
             Layout.leftMargin: 28
-
-            LinkBtn {
-                text: Tr.t("develop.auto.circle")
-                onClicked: Dev.setGradient(Dev.customSky)
-            }
-            LinkBtn {
-                text: Tr.t("develop.auto.gentle")
-                onClicked: Dev.setGradient(1)
-            }
+            onClicked: Dev.setGradient(Dev.customSky)
         }
     }
     ViewSwitch {

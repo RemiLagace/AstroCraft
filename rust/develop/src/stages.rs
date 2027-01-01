@@ -16,7 +16,7 @@ use crate::filters::{separable, gaussian, median5, wavelet, Rgb, LAYERS};
 use crate::measure::percentile;
 use crate::pixel::{between, clip, ln, pack, pow, ramp, unpack};
 use crate::settings::{broad, mono, palette_mix, part, Recipe, BLUEGOLD, DUO_SOURCES, HUES, HYDROGEN, PALETTES};
-use crate::surface::{fit, fit_auto, fit_glow, Found, Surface};
+use crate::surface::{fit, fit_glow, fit_together, Found, Surface};
 use crate::view::{Area, Region};
 use astrocraft_core::{stats, Plane};
 use astrocraft_native::dispatch;
@@ -196,18 +196,15 @@ pub const AUTO_SKY: f64 = 5.0; // valeur de « gradient » pour un fond choisi s
 
 pub fn measure_gradient(x: &Linear, r: &Recipe, area: &Area) -> Surfaces {
     let (u, v) = area.uv();
+    if r.get("gradient") == AUTO_SKY {
+        let skies: Vec<Arc<Plane>> = x.stacks.iter().map(|s| x.sky(s)).collect();
+        return x.stacks.iter().zip(fit_together(&skies, &u, &v)).map(|(s, (surface, found))| (s.name.clone(), surface, Some(found))).collect();
+    }
     let degree = r.get("gradient") as usize;
     x.stacks.par_iter().map(|s| {
         let sky = x.sky(s);
-        let (surface, found) = match degree {
-            4 => (fit_glow(&sky, &u, &v, &r.zones), None),
-            5 => {
-                let (surface, found) = fit_auto(&sky, &u, &v);
-                (surface, Some(found))
-            }
-            _ => (fit(&sky, &u, &v, degree), None),
-        };
-        (s.name.clone(), surface, found)
+        let surface = if degree == 4 { fit_glow(&sky, &u, &v, &r.zones) } else { fit(&sky, &u, &v, degree) };
+        (s.name.clone(), surface, None)
     }).collect()
 }
 

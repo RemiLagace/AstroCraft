@@ -58,6 +58,9 @@ on its own or inside the image.
 - **Bright cores.** “Protect the core” (`Shelter` in `stages.rs`) softens the top of the light curve, the same for the whole image: what is
   brighter stays brighter, so no ring appears. It only acts on an object that would turn white; the stars keep the original curve. Check
   it on a nebula (M42) and on smooth galaxies (M31, NGC 5078), where too much of it leaves a hard point in the middle.
+- **“Auto” sky glow.** `fit_together` (`surface.rs`) fits a supple surface to the calm sky, and checks that it does not depend on the
+  areas chosen. If it does for one filter, the object fills the image (M31, Sh2-124) and the surface would invent a glow in the
+  corners: every filter then gets the gentle correction, all of them together, otherwise the sky would take a tint.
 - **Randomness.** The grain added under removed stars comes from the name of the filter: nothing to record in the recipe.
 
 ## Tests

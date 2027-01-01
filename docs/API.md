@@ -159,7 +159,7 @@ Steps, in order: `crop, gradient, palette, light, denoise, detail, colour, tone,
   preview widths. `view: "glow"` shows the glow removed by `gradient`, with the palette and light of the photo, on a
   plain sky; the same goes for the magnifier. Uniform if nothing is removed. Setting `gradient: 4` = “custom”: `zones: [[x, y, radius]]` protects the objects, in fractions of
   the original image (the radius, as a fraction of its width). Setting `gradient: 5` = “auto”: background fitted to the calm sky. `X-Auto`
-  header, in this case only: `1` if the nebula may have been affected, otherwise `0`, then the circle to suggest (x, y, radius).
+  header, in this case only: `1` if the object leaves too little calm sky (every stack then gets the gentle correction, `1`), otherwise `0`, then the circle to suggest (x, y, radius).
   Headers: `X-Computed: tone,stars` (steps calculated again, empty = everything from the cache), `X-Ms: 94`.
   `X-Histogram`: 64 pixel counts, from black to white, of the framed image without its stars; the last two bars are what
   `view: "burnt"` shows. Absent for `glow`, `mask` and the heavy steps.

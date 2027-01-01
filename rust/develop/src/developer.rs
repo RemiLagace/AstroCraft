@@ -13,7 +13,7 @@ use crate::output::{jpeg, Image, Image16};
 use crate::settings::{self, available_palettes, palette_mix, part, place, start_mix, Recipe};
 use crate::settings::{BURNT, CAN_SKIP, DUO_SOURCES, GLOW, HEAVY, MASK, STEPS};
 use crate::stages::{self, names, packets, pixel_noise, shares, star_light, Together, Colour, Curve, Linear, Stack, Surfaces, Units};
-use crate::surface::advise;
+use crate::surface::{advise, doubtful};
 use crate::view::{kept, Area, Region, View};
 use astrocraft_core::fits::{self, FitsImage};
 use astrocraft_core::{cv, stats, Error, Plane, Result, Value};
@@ -123,7 +123,7 @@ pub struct Preview {
     /// Étapes recalculées ; vide = tout en cache
     pub computed: Vec<&'static str>,
     pub ms: u64,
-    /// Fond « auto » : a-t-il pu entamer la nébuleuse ? Et le cercle à proposer
+    /// Fond « auto » : s'est-il contenté d'une correction douce ? Et le cercle à proposer
     pub auto: Option<(bool, [f64; 3])>,
     /// Pixels de l'objet et du ciel, sans les étoiles, du noir au blanc ; vide pour une vue calculée à part
     pub histogram: Vec<usize>,
@@ -984,7 +984,8 @@ impl Developer {
             let surfaces = self.surfaces(r)?;
             let used: Vec<_> = surfaces.iter().filter(|(n, ..)| names.contains(n)).filter_map(|(.., found)| found.as_ref()).collect();
             let (u, v) = self.preview_area(r)?.uv();
-            Ok((advise(&used, &u, &v), 0))
+            // Le doute d'un filtre change le fond de tous, même si la palette ne s'en sert pas
+            Ok(((doubtful(surfaces.iter().filter_map(|s| s.2.as_ref())), advise(&used, &u, &v)), 0))
         })?;
         Ok(Some(*found))
     }
